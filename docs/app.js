@@ -29,6 +29,8 @@ function h(tag, p, ...kids) {
   return e;
 }
 const P = {
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5h4"/>', spark: '<path d="M12 4l1.8 5.2L19 11l-5.2 1.8L12 18l-1.8-5.2L5 11l5.2-1.8z"/>', folder: '<path d="M5 7.5A2.5 2.5 0 0 1 7.5 5H10l2 2.5h4.5A2.5 2.5 0 0 1 19 10v6.5a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 16.5z"/>', lock: '<rect x="5.5" y="11" width="13" height="9" rx="3"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/>',
+  out: '<path d="M13 5H8a2.5 2.5 0 0 0-2.5 2.5v9A2.5 2.5 0 0 0 8 19h5M11 12h9M17 8.5l3.5 3.5-3.5 3.5"/>', clock: '<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>', down: '<path d="M12 4v11M7.5 11L12 15.5 16.5 11M5 20h14"/>', upl: '<path d="M12 16V5M7.5 9L12 4.5 16.5 9M5 20h14"/>', grid: '<rect x="5" y="4" width="14" height="16" rx="3"/><path d="M5 10h14M5 15h14M11 10v10"/>', bin: '<path d="M5 7h14M10 7V4.5h4V7M7 7l1 12.5h8L17 7"/>',
   chat: '<path d="M20 11.5a8 8 0 0 1-11.6 7.1L4 20l1.4-4.2A8 8 0 1 1 20 11.5z"/>', month: '<path d="M5 20V11M12 20V4M19 20v-6"/>',
   calc: '<rect x="5" y="3" width="14" height="18" rx="3"/><path d="M9 8h6M9 13h.01M12 13h.01M15 13h.01M9 17h.01M12 17h.01M15 17h.01"/>', set: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>', plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', menu: '<path d="M4 9h16M4 15h10"/>', pause: '<path d="M9 6v12M15 6v12" stroke-width="3.4"/>', pen: '<path d="M12 5H7.5A3.5 3.5 0 0 0 4 8.5v8A3.5 3.5 0 0 0 7.5 20h8a3.5 3.5 0 0 0 3.5-3.5V12"/><path d="M17.6 4.4a1.7 1.7 0 0 1 2.4 2.4l-7.6 7.6-3.1.7.7-3.1z"/>', stop: '<rect x="6" y="6" width="12" height="12" rx="3" fill="currentColor"/>', up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
@@ -707,23 +709,54 @@ function incomeBox() {
     once.map((x) => h('button', { class: 'line', 'aria-label': 'Edit ' + x.name, onclick: () => edit(x) }, h('span', {}, x.name, h('br'), h('span', { class: 'mut sm' }, 'One time, ' + niceDay(x.d))), h('span', { class: 'b', style: 'color:var(--g)' }, '+' + x.amt.toLocaleString('en-US')))),
     h('div', { class: 'line b' }, h('span', {}, 'Total this month'), h('span', {}, K.fmt(s.income))), h('div', { class: 'wrap' }, h('button', { class: 'pill dk', onclick: () => addIncome() }, 'Add other income'), h('button', { class: 'pill', onclick: () => { tab = 'setup'; render(); } }, 'Payday: day ' + st.payday)));
 }
+/* one line of the settings: icon, name, a short note, and a switch, a choice or an arrow */
+function setRow(i, name, note, end, o) {
+  o = o || {}; const inside = [h('span', { class: 'si' }, ic(i, 22)), h('span', { class: 'sn' }, h('span', {}, name), note ? h('span', { class: 'mut' }, note) : null), end === 'go' ? h('span', { class: 'mut si' }, ic('right', 18)) : end || null];
+  if (o.tap && end && end.nodeType) return h('div', { class: 'sr' }, h('button', { class: 'sb', onclick: o.tap }, inside.slice(0, 2)), end);
+  return o.tap ? h('button', { class: 'sr' + (o.red ? ' red' : ''), onclick: o.tap }, inside) : h('div', { class: 'sr' }, inside);
+}
+const setCard = (...l) => h('div', { class: 'sc' }, l.flat().filter(Boolean));
+const swI = (name, on, set) => h('input', { type: 'checkbox', class: 'sw', 'aria-label': name, checked: !!on, onclick: (e) => e.stopPropagation(), onchange: (e) => set(e.target.checked) });
+const page = (t) => () => { tab = t; render(); };
+const niceTime = () => { const [H, M] = st.remind.time.split(':').map(Number); return (H % 12 || 12) + ':' + String(M).padStart(2, '0') + (H < 12 ? ' am' : ' pm'); };
+function remindSheet() {
+  const time = h('input', { type: 'time', value: st.remind.time, 'aria-label': 'Reminder time' });
+  sheet('Daily reminder', (close) => [field('Time', time), N ? null : h('div', { class: 'mut sm' }, 'The web version cannot send alerts by itself. Add it to your calendar and your phone will remind you.'),
+    h('button', { class: 'bigb', onclick: () => { if (time.value) { st.remind.time = time.value; st.lastRemind = ''; } st.remind.on = true; pushRemind(); save(); close(); render(); } }, 'Save'), N ? null : h('button', { class: 'bigb soft', onclick: () => { if (time.value) st.remind.time = time.value; save(); close(); render(); calendar(); } }, 'Save and add to Calendar')]);
+}
+function nameSheet() { sheet('What should I call you?', (close) => { const [i, b, t] = askName(() => { close(); render(); }); b.textContent = 'Save'; return [h('label', { class: 'fld' }, i), b, t]; }); }
+/* who you are, at the top. No name yet: it asks here */
+function meCard() {
+  const n = first();
+  if (n || me) return h('button', { class: 'mc', 'aria-label': 'Change your name', onclick: nameSheet }, h('span', { class: 'av' }, (n || me.email || '?').slice(0, 1).toUpperCase()), h('span', { class: 'mt' }, h('b', {}, n || 'Add your name'), me ? h('span', {}, me.email) : null, h('span', { class: 'synced' }, me ? syncText() : 'Records are only on this phone')), ic('pen', 20));
+  const i = h('input', { placeholder: 'Your name', maxlength: '20', autocomplete: 'given-name', enterkeyhint: 'done', 'aria-label': 'Your name' }), go = (e) => { e.preventDefault(); if (!i.value.trim()) return i.focus(); st.name = i.value.trim(); save(); render(); ping(); toast('Hello, ' + first() + '!'); };
+  return h('div', { class: 'mc ask' }, h('div', {}, face(58), h('span', { class: 'mt' }, h('b', {}, 'What should I call you?'), h('span', {}, 'Records are only on this phone'))), h('form', { onsubmit: go }, i, h('button', { type: 'submit' }, 'Save')));
+}
 function setTab() {
-  const box = h('div', { class: 'body' }), [H, M] = st.remind.time.split(':').map(Number), nice = (H % 12 || 12) + ':' + String(M).padStart(2, '0') + (H < 12 ? ' am' : ' pm');
-  const time = h('input', { type: 'time', value: st.remind.time, 'aria-label': 'Reminder time', style: 'position:absolute;inset:0;opacity:0;width:100%;height:100%', onchange: (e) => { if (!e.target.value) return; st.remind.time = e.target.value; st.lastRemind = ''; pushRemind(); save(); render(); } });
-  box.append(h('div', { class: 'yel' }, h('div', { style: 'display:flex;justify-content:space-between;align-items:center' }, h('span', {}, 'Remind me every day at'), h('input', { type: 'checkbox', class: 'sw', 'aria-label': 'Daily reminder', checked: st.remind.on, onchange: (e) => { st.remind.on = e.target.checked; pushRemind(); save(); } })), h('div', { style: 'font-size:44px;line-height:52px;font-weight:600;letter-spacing:-1px' }, nice), h('div', { class: 'wrap', style: 'padding-top:6px' }, h('span', { class: 'pill', style: 'position:relative;background:#15171C;color:#fff;display:flex;align-items:center' }, 'Change time', time), N ? null : h('button', { class: 'pill', style: 'background:#15171C;color:#fff', onclick: calendar }, 'Add to Calendar'))));
-  if (!N) box.append(h('div', { class: 'mut sm', style: 'padding:0 4px' }, 'The web version cannot send alerts. Tap "Add to Calendar" and your phone will remind you. Kanjoos also asks inside the chat.'));
-  if (N) box.append(nativeAlerts());
-  { const a = accountBox(); if (a) box.append(a); }
-  box.append(
-    h('div', {}, h('div', { class: 'b' }, 'My data'), h('div', { class: 'mut sm' }, me ? 'Your records are saved on this phone and in your account.' : 'Your records are saved on this phone. Save a backup every week.'), lineB('History of changes', history), lineB('Save a backup file', backup), lineB('Restore from a backup', () => restore.click()), lineB('Export for Excel', () => share('kanjoos-' + today() + '.csv', 'text/csv', '\ufeff' + K.csv(st))),
-      lineB('Delete everything', () => sheet('Delete everything?', (close) => [h('div', {}, me ? 'This deletes your Kanjoos account and all your records, from our database and from this phone. You cannot undo this unless you have a backup.' : 'All expenses, income and chat will be gone from this phone. You cannot undo this unless you have a backup.'), h('button', { class: 'bigb red', onclick: async (e) => {
-        if (me) { const b = e.target; b.disabled = true; b.textContent = 'Deleting...'; const r = await api('gone', { token: me.token }); if (r.s !== 200 && r.s !== 401) { close(); return toast('Nothing was deleted. Check your internet and try again.'); } } forget(); close(); wipe(); } }, me ? 'Delete my account and records' : 'Delete everything')]), true)),
-    AI ? h('div', {}, sw('Kanjoos AI', 'For chat, voice and receipts. Sends your first name, messages, voice, receipt photos, totals and recent expenses to a free online AI, never pasted bank messages. Off means nothing goes to the AI.', st.ai && st.see, (v) => { st.ai = st.see = v; })) : null,
-    h('div', {}, h('div', { class: 'b' }, 'Voice language'), h('div', { class: 'wrap', style: 'padding-top:8px' }, [['ur-PK', 'Urdu'], ['en-PK', 'English']].map((v) => h('button', { class: 'pill' + (st.voice === v[0] ? ' sel' : ''), 'aria-pressed': String(st.voice === v[0]), onclick: () => { st.voice = v[0]; save(); render(); } }, v[1])))));
-  if (canCount) box.append(h('div', {}, h('div', { class: 'b' }, 'About you'), lineB('Call me: ' + (first() || 'no name yet'), () => sheet('What should I call you?', (close) => { const [i, b, t] = askName(() => { close(); render(); }); b.textContent = 'Save'; return [h('label', { class: 'fld' }, i), b, t]; })), sw('Count me as a user', 'Sends your name and a random ID when you use the app, so the maker knows how many people use Kanjoos. Never what you spend.', !st.uncount, (v) => { st.uncount = !v; if (v) ping(); else forget(); })));
-  box.append(h('div', { class: 'mut sm', style: 'text-align:center;padding:8px 0' }, 'Kanjoos is for everyone.'));
-  const restore = restoreFile();
-  box.append(restore); return box;
+  const flip = (v) => { st.remind.on = v; pushRemind(); save(); render(); }, ai = (v) => { if (v) { render(); return offerAI(() => render()); } st.ai = st.see = false; save(); render(); };
+  return h('div', { class: 'body set' }, meCard(), canLogin && !me ? googB() : null,
+    setCard(setRow('bell', 'Daily reminder', st.remind.on ? 'Every day at ' + niceTime() : 'Off', swI('Daily reminder', st.remind.on, flip), { tap: remindSheet }),
+      AI ? setRow('spark', 'Kanjoos AI', 'Chat, voice and receipts', swI('Kanjoos AI', st.ai && st.see, ai)) : null,
+      setRow('mic', 'Voice', '', h('span', { class: 'seg', role: 'group', 'aria-label': 'Voice language' }, [['ur-PK', 'Urdu'], ['en-PK', 'English']].map((v) => h('button', { class: st.voice === v[0] ? 'on' : '', 'aria-pressed': String(st.voice === v[0]), onclick: () => { st.voice = v[0]; save(); render(); } }, v[1]))))),
+    N ? h('div', { class: 'sc', style: 'padding-top:14px;padding-bottom:14px' }, nativeAlerts()) : null,
+    setCard(setRow('folder', 'My data', 'History, backup, Excel, delete', 'go', { tap: page('data') }), setRow('lock', 'Privacy', 'What is saved and who sees it', 'go', { tap: page('priv') }),
+      me && me.owner ? setRow('month', 'Kanjoos stats', 'Only you can see this', 'go', { tap: stats }) : null, me ? setRow('out', 'Log out', '', '', { tap: logout }) : null));
+}
+function dataTab() {
+  const file = restoreFile();
+  return h('div', { class: 'body set' }, setCard(setRow('clock', 'History of changes', 'Everything you changed, by date', 'go', { tap: history }), setRow('down', 'Save a backup', 'One file with all your records', 'go', { tap: backup }), setRow('upl', 'Restore a backup', '', 'go', { tap: () => file.click() }), setRow('grid', 'Export for Excel', '', 'go', { tap: () => share('kanjoos-' + today() + '.csv', 'text/csv', '\ufeff' + K.csv(st)) })),
+    setCard(setRow('bin', 'Delete everything', me ? 'Your account and all records' : 'All records on this phone', '', { red: 1, tap: deleteAll })), file);
+}
+function deleteAll() {
+  sheet('Delete everything?', (close) => [h('div', {}, me ? 'This deletes your Kanjoos account and all your records, from our database and from this phone. You cannot undo this unless you have a backup.' : 'All expenses, income and chat will be gone from this phone. You cannot undo this unless you have a backup.'), h('button', { class: 'bigb red', onclick: async (e) => {
+    if (me) { const b = e.target; b.disabled = true; b.textContent = 'Deleting...'; const r = await api('gone', { token: me.token }); if (r.s !== 200 && r.s !== 401) { close(); return toast('Nothing was deleted. Check your internet and try again.'); } } forget(); close(); wipe(); } }, me ? 'Delete my account and records' : 'Delete everything')]);
+}
+function privTab() {
+  const t = (a, b) => h('div', { class: 'pv' }, h('b', {}, a), h('span', { class: 'mut' }, b));
+  return h('div', { class: 'body set' }, setCard(t('Your records', me ? 'Saved on this phone and in your account. The maker of Kanjoos runs the database, and could technically open it. They are never sold or shared.' : 'Saved only on this phone. If you lose the phone, they are gone, so log in or save a backup.'),
+    AI ? t('Kanjoos AI', st.ai && st.see ? 'On. Your first name, messages, voice, receipt photos, totals and recent expenses go to a free online AI run by Cloudflare. Pasted bank messages never do.' : 'Off. Nothing goes to the AI.') : null,
+    canCount ? t('Counting users', 'The maker sees your name, the day you started and the days you used Kanjoos. Never what you spend.') : null),
+    setCard(canCount ? setRow('chat', 'Share my name and days used', '', swI('Share my name and days used', !st.uncount, (v) => { st.uncount = !v; save(); if (v) ping(); else forget(); })) : null, setRow('lock', 'Full privacy policy', '', 'go', { tap: () => open('privacy.html', '_blank', 'noopener') })));
 }
 async function share(name, type, text) {
   if (N) return N.shareFile(name, type, text);
@@ -797,14 +830,12 @@ async function sync() {
   } catch (e) { } finally { syncing = false; if (ok) sent = Date.now(); const e = $('.synced'); if (e) e.textContent = syncText(ok); }
   return ok;
 }
-const syncText = (ok) => ok || sent ? 'Your records are safe in your account.' : navigator.onLine ? 'Saving to your account...' : 'No internet. I will save to your account later.';
+const syncText = (ok) => ok || sent ? 'Records saved in your account' : navigator.onLine ? 'Saving to your account' : 'No internet, I will save later';
 function wipe() { const th = st.theme; me = null; sent = 0; clearTimeout(soon); st = K.fresh(); shot = null; st.theme = th; for (const k of ['', '-me', '-base', '-go', '-id', '-ping', '-n']) kept(k, null); if (N) N.clearAll(); tab = 'chat'; back = 0; render(); }
-function accountBox() {
-  if (!canLogin) return null;
-  if (!me) return h('div', {}, h('div', { class: 'b' }, 'Your account'), h('div', { class: 'mut sm', style: 'padding-bottom:10px' }, 'Log in to keep your records safe if you lose this phone, and to use them on another one.'), googB());
-  return h('div', {}, h('div', { class: 'b' }, first() || 'Your account'), h('div', { class: 'mut sm' }, me.email), h('div', { class: 'mut sm synced' }, syncText()), me.owner ? lineB('Kanjoos stats', stats) : null, lineB('Log out', () => sheet('Log out?', (close) => [h('div', {}, 'Your records stay in your account and are removed from this phone. Log in again to get them back.'), h('button', { class: 'bigb', onclick: async (e) => {
+function logout() {
+  sheet('Log out?', (close) => [h('div', {}, 'Your records stay in your account and are removed from this phone. Log in again to get them back.'), h('button', { class: 'bigb', onclick: async (e) => {
     const b = e.target; b.disabled = true; b.textContent = 'Saving first...'; for (let i = 0; i < 20 && syncing; i++) await new Promise((r) => setTimeout(r, 500));
-    if (!(await sync())) { close(); return toast('I could not save your last changes, so I did not log you out. Check your internet.'); } const t = me.token; close(); wipe(); api('out', { token: t }); } }, 'Log out')])));
+    if (!(await sync())) { close(); return toast('I could not save your last changes, so I did not log you out. Check your internet.'); } const t = me.token; close(); wipe(); api('out', { token: t }); } }, 'Log out')]);
 }
 /* ---------- counting people: a random ID, the name they chose and the day. Never what they spend ---------- */
 const canCount = !!AI && (!!N || location.host === HOME || location.hostname === 'localhost');
@@ -821,7 +852,7 @@ async function forget() { const id = kept('-id'), token = me ? me.token : undefi
 function askName(done) {
   const i = h('input', { value: first(), placeholder: 'Your name', maxlength: '20', autocomplete: 'given-name', enterkeyhint: 'done', 'aria-label': 'Your name' }), go = () => { st.name = i.value.trim(); save(); done(); ping(); };
   i.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
-  return [i, h('button', { class: 'bigb', onclick: go }, 'Continue'), h('div', { class: 'mut', style: 'font-size:13px;line-height:19px;text-align:center' }, 'Your name and a random ID go to the maker of Kanjoos, to count the people using it. Never what you spend. You can turn this off in Settings. ', h('a', { href: 'privacy.html', target: '_blank', rel: 'noopener', style: 'color:inherit' }, 'Privacy'))];
+  return [i, h('button', { class: 'bigb', onclick: go }, 'Continue'), h('div', { class: 'mut', style: 'font-size:13px;line-height:19px;text-align:center' }, 'Your name and a random ID go to the maker of Kanjoos, to count the people using it. Never what you spend. You can turn this off in Settings, Privacy. ', h('a', { href: 'privacy.html', target: '_blank', rel: 'noopener', style: 'color:inherit' }, 'Privacy'))];
 }
 function nameTab() {
   const go = () => { tab = 'setup'; render(); }, [i, b, t] = askName(go);
@@ -891,19 +922,25 @@ function setupTab() {
     h('button', { class: 'bigb dk', style: 'margin-top:auto', onclick: () => { st.income = v.income; st.goal = Math.min(v.goal, v.income + K.extra(st)); st.payday = v.payday; if (first && v.spent) addTx({ t: 'out', amt: v.spent, name: 'Before Kanjoos', cat: 'Other', d: K.cycle(st, today(), 0).start, src: 'setup' }); st.setup = true; if (first) { st.lastRemind = today(); st.calc.save = Math.min(100000, Math.max(1000, st.goal || 1000)); } save(); pushRemind(); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { }); ping(); tab = N && first && !N.alertsAllowed() ? 'allow' : 'chat'; if (N && first) N.askNotifications(); render(); if (first) offerOnce(); } }, first ? 'Start' : 'Save'));
 }
 function isDark() { return st.theme ? st.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; }
+/* the bar behind the clock takes the page colour, so there is no line between them */
+let edged = null, edgeT = 0;
+function edge(dark, again) {
+  if (!iOS || !standalone || (edged === dark && !again)) return; edged = dark; document.querySelectorAll('.edge').forEach((e) => e.remove()); clearTimeout(edgeT);
+  requestAnimationFrame(() => { const e = h('div', { class: 'edge', 'aria-hidden': 'true' }); document.body.append(e); edgeT = setTimeout(() => e.remove(), 600); });
+}
 function render(end) {
   const app = $('#app'), old = $('.body'), at = old && old.dataset.tab === tab ? old.scrollTop : 0, dark = isDark();
-  document.documentElement.classList.toggle('dark', dark); { const c = dark ? '#121317' : '#FFFFFF', o = $('meta[name=theme-color]'); if (o.content !== c) { const n = o.cloneNode(); n.content = c; o.replaceWith(n); } } if (N) N.setDark(dark);
-  const s = K.summary(st, today(), 0), inApp = st.setup && ['chat', 'month', 'calc', 'set'].includes(tab);
-  const title = !st.setup ? '' : tab === 'chat' ? (s.leftToday >= 0 ? K.fmt(s.leftToday) + ' left today' : K.fmt(-s.leftToday) + ' over today') : { calc: 'Plan', set: 'Settings' }[tab] || '';
+  document.documentElement.classList.toggle('dark', dark); { const c = dark ? '#121317' : '#FFFFFF', o = $('meta[name=theme-color]'); if (o.content !== c) { const n = o.cloneNode(); n.content = c; o.replaceWith(n); } } if (N) N.setDark(dark); edge(dark);
+  const s = K.summary(st, today(), 0), inApp = st.setup && ['chat', 'month', 'calc', 'set', 'data', 'priv'].includes(tab), sub = inApp && (tab === 'data' || tab === 'priv');
+  const title = !st.setup ? '' : tab === 'chat' ? (s.leftToday >= 0 ? K.fmt(s.leftToday) + ' left today' : K.fmt(-s.leftToday) + ' over today') : { calc: 'Plan', set: 'Settings', data: 'My data', priv: 'Privacy' }[tab] || '';
   const m = K.cycle(st, today(), back);
   const head = tab === 'month' && inApp ? h('div', { class: 'cap months' }, h('button', { class: 'ic', 'aria-label': 'Month before', onclick: () => { back--; render(); } }, ic('left', 20)), h('div', {}, m.name), h('button', { class: 'ic', 'aria-label': 'Month after', disabled: back >= 0, onclick: () => { back++; render(); } }, ic('right', 20))) : title ? h('div', { class: 'cap' }, title) : h('span');
   const mode = h('button', { class: 'mode', 'aria-label': dark ? 'Switch to light mode' : 'Switch to dark mode', onclick: () => { st.theme = dark ? 'light' : 'dark'; save(); render(); } }, h('span', {}, ic(dark ? 'sun' : 'moon', 19)));
-  const top = h('div', { class: 'top' }, inApp && tab === 'chat' ? h('button', { class: 'mode', 'aria-label': 'Chats', onclick: drawer }, h('span', {}, ic('menu', 20))) : h('span'), head, inApp && tab === 'chat' && st.chat.length ? h('button', { class: 'mode', 'aria-label': 'New chat', onclick: newChat }, h('span', {}, ic('pen', 19))) : mode);
-  const body = !st.setup ? (iOS && !standalone && !seen && !N && !me && !logging ? installTab() : tab === 'name' && !me ? nameTab() : tab === 'setup' || me ? setupTab() : welcomeTab()) : { chat: chatTab, month: monthTab, calc: calcTab, set: setTab, setup: setupTab, allow: allowTab }[tab]();
+  const top = h('div', { class: 'top' }, inApp && tab === 'chat' ? h('button', { class: 'mode', 'aria-label': 'Chats', onclick: drawer }, h('span', {}, ic('menu', 20))) : sub ? h('button', { class: 'mode', 'aria-label': 'Back to settings', onclick: page('set') }, h('span', {}, ic('left', 20))) : h('span'), head, inApp && tab === 'chat' && st.chat.length ? h('button', { class: 'mode', 'aria-label': 'New chat', onclick: newChat }, h('span', {}, ic('pen', 19))) : mode);
+  const body = !st.setup ? (iOS && !standalone && !seen && !N && !me && !logging ? installTab() : tab === 'name' && !me ? nameTab() : tab === 'setup' || me ? setupTab() : welcomeTab()) : { chat: chatTab, month: monthTab, calc: calcTab, set: setTab, data: dataTab, priv: privTab, setup: setupTab, allow: allowTab }[tab]();
   body.dataset.tab = tab;
   /* the page runs under the chat box and tabs and fades out there */
-  const dock = inApp ? h('div', { class: 'dock' }, tab === 'chat' ? composer() : null, h('div', { class: 'nav' }, h('nav', { 'aria-label': 'Main' }, [['chat', 'Chat'], ['month', 'Month'], ['calc', 'Plan'], ['set', 'Settings']].map((x) => h('button', { class: tab === x[0] ? 'on' : '', 'aria-label': x[1], 'aria-current': tab === x[0] ? 'page' : null, onclick: () => { tab = x[0]; back = 0; render(tab === 'chat'); } }, ic(x[0], 25)))))) : null;
+  const dock = inApp ? h('div', { class: 'dock' }, tab === 'chat' ? composer() : null, h('div', { class: 'nav' }, h('nav', { 'aria-label': 'Main' }, [['chat', 'Chat'], ['month', 'Month'], ['calc', 'Plan'], ['set', 'Settings']].map((x) => h('button', { class: tab === x[0] || (sub && x[0] === 'set') ? 'on' : '', 'aria-label': x[1], 'aria-current': tab === x[0] ? 'page' : null, onclick: () => { tab = x[0]; back = 0; render(tab === 'chat'); } }, ic(x[0], 25)))))) : null;
   app.replaceChildren(top, body, ...(dock ? [dock] : []));
   if (watch) watch.disconnect();
   if (dock) { const fit = () => { const low = body.scrollHeight - body.scrollTop - body.clientHeight < 40; body.style.paddingBottom = dock.offsetHeight + 34 + 'px'; if (low && tab === 'chat') body.scrollTop = body.scrollHeight; }; fit(); if (window.ResizeObserver) { watch = new ResizeObserver(fit); watch.observe(dock); } }
@@ -912,11 +949,11 @@ function render(end) {
 function size() { const v = window.visualViewport; if (!v) return; const kb = innerHeight - v.height > 120; document.documentElement.style.setProperty('--vh', v.height + 'px'); document.documentElement.style.setProperty('--vt', (kb ? Math.max(0, v.offsetTop) : 0) + 'px'); document.documentElement.classList.toggle('kb', kb); if (kb) { if (scrollY) scrollTo(0, 0); const l = $('#log'); if (l) l.scrollTop = l.scrollHeight; } }
 if (window.visualViewport && !N) { visualViewport.addEventListener('resize', size); visualViewport.addEventListener('scroll', size); document.addEventListener('focusout', () => setTimeout(() => { scrollTo(0, 0); size(); }, 80)); }
 addEventListener('online', () => { later(500); ping(); });
-document.addEventListener('visibilitychange', () => { sync(); ping(document.hidden); if (!document.hidden) { pull(); const n = nudge(), r = reminder() || n; if (n) save(); if (!$('#layer').firstChild && document.activeElement.id !== 'say' && !['setup', 'allow'].includes(tab)) render(r); } });
+document.addEventListener('visibilitychange', () => { sync(); ping(document.hidden); if (!document.hidden) { edge(isDark(), true); pull(); const n = nudge(), r = reminder() || n; if (n) save(); if (!$('#layer').firstChild && document.activeElement.id !== 'say' && !['setup', 'allow'].includes(tab)) render(r); } });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (!st.theme) render(); });
 addEventListener('storage', (e) => { if (e.key === KEY) { st = load(); shot = K.snap(st); render(); } });
 setInterval(() => { if (!document.hidden && reminder() && tab === 'chat' && !$('#layer').firstChild && document.activeElement.id !== 'say') render(true); }, 30000);
-window.goBack = () => { if (shutDrawer) { shutDrawer(); return true; } if ($('#layer').firstChild) { $('#layer').replaceChildren(); return true; } if (st.setup && tab !== 'chat') { tab = 'chat'; back = 0; render(true); return true; } return false; };
+window.goBack = () => { if (shutDrawer) { shutDrawer(); return true; } if ($('#layer').firstChild) { $('#layer').replaceChildren(); return true; } if (st.setup && (tab === 'data' || tab === 'priv')) { tab = 'set'; render(); return true; } if (st.setup && tab !== 'chat') { tab = 'chat'; back = 0; render(true); return true; } return false; };
 try { shot = st.setup ? K.snap(st) : null; reminder(); if (nudge()) save(); render(true); pull(); moved(); landed().catch(() => { logging = false; render(); toast('That login did not finish. Please try again.'); }); sync(); ping(); nameOnce(); offerOnce(); } catch (e) {
   /* never leave a blank screen */
   $('#app').replaceChildren(h('div', { class: 'body', style: 'justify-content:center;text-align:center;padding:24px' }, h('div', {}, 'Kanjoos could not open this screen. Your records are safe.'), h('button', { class: 'bigb', onclick: () => location.reload() }, 'Open again')));
