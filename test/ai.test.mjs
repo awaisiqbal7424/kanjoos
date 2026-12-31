@@ -30,9 +30,16 @@ test('answers appear word by word, and a slow model is skipped', async () => {
 });
 test('receipts are read', async () => {
   const jpg = new Uint8Array(5000); jpg[0] = 0xff; jpg[1] = 0xd8; const snd = (b) => new Request('https://x.dev/see', { method: 'POST', headers: { origin: O, 'cf-connecting-ip': 'r' }, body: b }), say = (t) => ({ AI: { run: async () => ({ choices: [{ message: { content: t } }] }) } });
-  let j = await (await w.fetch(snd(jpg), say('```json\n{"receipt":true,"shop":"Imtiaz","date":"2026-12-30","total":"1,370","items":[{"name":"Milk <b>","amount":370,"category":"Food"},{"name":"","amount":5}]}\n```'))).json(); eq([j.shop, j.total, j.items], ['Imtiaz', 1370, [{ name: 'Milk b', amount: 370, category: 'Food' }]]);
+  let j = await (await w.fetch(snd(jpg), say('```json\n{"receipt":true,"shop":"Imtiaz","date":"2026-12-30","total":"1,370","items":[{"name":"Milk <b>","amount":370,"category":"Food"},{"name":"","amount":5}]}\n```'))).json(); eq([j.shop, j.total, j.items], ['Imtiaz', 1370, [{ name: 'Milk b', qty: 1, amount: 370, category: 'Food' }]]); eq([j.date, j.adds], ['2026-12-30', false]);
   j = await (await w.fetch(snd(jpg), say('{"shop":"A","total":50,"items":[{"name":"X","amount":20},{"name":"Y","am'))).json(); eq([j.total, j.items.length], [50, 1]); eq((await (await w.fetch(snd(jpg), say('{"receipt":false}'))).json()).receipt, false);
   eq((await w.fetch(snd(new Uint8Array(5000)), say('{}'))).status, 400); eq((await w.fetch(snd(jpg), say('sorry'))).status, 503);
+});
+
+test('a receipt is sent as close-ups, checked against its total, and read again when it does not add up', async () => {
+  const jpg = new Uint8Array(5000); jpg[0] = 0xff; jpg[1] = 0xd8; const f = new FormData(); for (let i = 0; i < 4; i++) f.append('p', new Blob([jpg], { type: 'image/jpeg' })); const seen = [];
+  const R = (items) => JSON.stringify({ receipt: true, shop: 'METRO', date: '26-12-2026', items: items.map((a) => ({ name: 'Garlic', qty: 1, amount: a, category: 'Food' })), extras: [{ name: 'POS fee', amount: 1 }], tax: 25.17, total: 302, points: 41 }), env = { AI: { run: async (m, i) => { seen.push(i.messages); return { response: seen.length === 1 ? R([200]) : R([200, 101.4]) }; } } };
+  const j = await (await w.fetch(new Request('https://x.dev/see', { method: 'POST', headers: { origin: O, 'cf-connecting-ip': 'q' }, body: f }), env)).json();
+  eq([j.adds, j.items.length, j.date, j.points, j.tax, j.extras[0].amount], [true, 2, '2026-12-26', 41, 25.17, 1]); eq([seen.length, seen[0][0].content.length], [2, 5]); ok(/200\.00 but your total is 302/.test(seen[1][2].content));
 });
 
 test('a late second pass is used while the AI is still busy; a lost number is never passed on as fine', async () => {
