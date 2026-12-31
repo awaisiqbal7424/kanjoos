@@ -30,7 +30,7 @@ const diff = (a, b) => Math.round((toDate(b) - toDate(a)) / 864e5);
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
-function fresh() { return { v: 1, setup: false, theme: '', income: 80000, goal: 20000, payday: 1, tx: [], plans: {}, chat: [], learn: {}, remind: { on: true, time: '21:30' }, lastRemind: '', calc: { save: 20000, years: 5, rate: 12, price: 650, times: 3 }, apps: {}, voice: 'ur-PK', lang: 'ur', extras: [] }; }
+function fresh() { return { v: 1, setup: false, theme: '', income: 80000, goal: 20000, payday: 1, tx: [], plans: {}, chat: [], learn: {}, remind: { on: true, time: '21:30' }, lastRemind: '', calc: { save: 20000, years: 5, rate: 12, price: 650, times: 3 }, apps: {}, voice: 'ur-PK', lang: 'ur', extras: [], bills: [], limit: 0, log: [], nudged: {} }; }
 
 /* The month runs from payday to payday. offset 0 is now, -1 the one before. */
 function paydayIn(y, m, p) { const last = new Date(y, m + 1, 0).getDate(); return new Date(y, m, Math.min(p, last)); }
@@ -56,15 +56,56 @@ function summary(st, today, offset) {
   const base = (salary || expected) + more, spent = sum((x) => x.t === 'out');
   const income = base + extraSpend + extraSave;
   const spendable = base - goal + extraSpend - setAside;
-  const left = spendable - spent;
+  /* unpaid monthly bills are set aside first, so they never look free to spend */
+  const bills = now ? billsNow(st, today, c, tx) : [], reserved = bills.reduce((a, b) => a + (b.paid || b.dup ? 0 : b.amt), 0);
+  const billsPaid = sum((x) => x.t === 'out' && (x.bill || x.cat === 'Bills'));
+  const left = spendable - spent - reserved;
   const saved = now ? goal + extraSave + setAside : income - spent;
   const cats = {}; tx.forEach((x) => { if (x.t === 'out') cats[x.cat] = (cats[x.cat] || 0) + x.amt; });
   const daysLeft = now ? diff(today, c.end) : 0;
   /* a big bill is spread over the rest of the month, not taken from today */
-  const spentToday = now ? sum((x) => x.t === 'out' && x.d === today && x.cat !== 'Bills') : 0;
+  const spentToday = now ? sum((x) => x.t === 'out' && x.d === today && x.cat !== 'Bills' && !x.bill) : 0;
   /* never more than a normal day's share, so money left at month end is not "free to spend today" */
-  const perDay = daysLeft ? Math.max(0, Math.min((left + spentToday) / daysLeft, spendable / c.days)) : 0;
-  return { c, tx, income, spent, left, saved, cats, daysLeft, spentToday, perDay, leftToday: now ? Math.floor(perDay - spentToday) : 0, spendable, any: tx.length > 0 || !!plan };
+  const auto = daysLeft ? Math.max(0, Math.min((left + spentToday) / daysLeft, (spendable - reserved - billsPaid) / c.days)) : 0;
+  const pot = Math.max(0, left + spentToday), mine = now && st.limit > 0, perDay = mine ? Math.min(st.limit, pot) : auto;
+  /* with your own limit: how many days before payday the money would run out */
+  const short = mine && daysLeft ? Math.max(0, daysLeft - Math.floor(pot / st.limit)) : 0;
+  return { c, tx, income, spent, left, saved, cats, daysLeft, spentToday, perDay, leftToday: now ? Math.floor(perDay - spentToday) : 0, spendable, reserved, bills, auto, mine, short, any: tx.length > 0 || !!plan };
+}
+const SAME = { kiraya: 'rent', electricity: 'bijli', electric: 'bijli', light: 'bijli', iesco: 'bijli', lesco: 'bijli', kesc: 'bijli', sui: 'gas', wifi: 'internet', ptcl: 'internet', net: 'internet', credit: 'card', cc: 'card', fees: 'fee', kist: 'installment', qist: 'installment' };
+const billWords = (n) => clean(n).split(/[\s,\-]+/).map((w) => SAME[w] || w).filter((w) => w.length > 2 && !/^(bill|bills|the|for|ghar|house|monthly)$/.test(w));
+function billsNow(st, today, c, tx) {
+  return (st.bills || []).map((b) => {
+    const s = toDate(c.start), at = (m) => day(paydayIn(s.getFullYear(), s.getMonth() + m, b.day)); let due = '';
+    if (b.day) { due = at(0); if (due < c.start) due = at(1); }
+    const paid = tx.filter((x) => x.bill === b.id);
+    return Object.assign({}, b, { due, paid: paid.length ? paid[paid.length - 1] : null, late: !paid.length && due ? diff(due, today) : -99 });
+  }).sort((a, b) => (a.paid ? 1 : 0) - (b.paid ? 1 : 0) || (a.due || 'z').localeCompare(b.due || 'z'));
+}
+/* which unpaid bill does this name mean? With an amount, it must be near the usual one. */
+function billFor(st, today, name, amt, d) {
+  const c = cycle(st, today, 0); if (d && (d < c.start || d >= c.end)) return null;
+  const w = billWords(name); if (!w.length) return null;
+  return billsNow(st, today, c, st.tx.filter((x) => x.d >= c.start && x.d < c.end)).find((b) => !b.paid && billWords(b.name).some((x) => w.includes(x)) && (!amt || (amt >= b.amt * 0.25 && amt <= b.amt * 4))) || null;
+}
+/* the record of who changed what: money settings, and expenses that were edited or deleted */
+const snap = (st) => ({ m: { Salary: st.income, 'Savings goal': st.goal, 'Daily limit': st.limit || 'Auto', Payday: 'Day ' + st.payday }, e: st.extras.map((x) => [x.id, x.name, x.amt]), b: st.bills.map((x) => [x.id, x.name, x.amt, x.day]), t: st.tx.map((x) => [x.id, x.name, x.amt, x.d]) });
+function changes(a, b) {
+  const o = [], n = (v) => typeof v === 'number' ? fmt(v) : v; for (const k in b.m) if (a.m[k] !== b.m[k]) o.push([k, n(a.m[k]), n(b.m[k])]);
+  const list = (x, y, tag, add) => {
+    const was = new Map(x.map((i) => [i[0], i])), is = new Map(y.map((i) => [i[0], i]));
+    y.forEach((i) => { const w = was.get(i[0]); if (!w) { if (add) o.push([tag + i[1], '', fmt(i[2])]); return; } if (w[2] !== i[2]) o.push([tag + i[1], fmt(w[2]), fmt(i[2])]); else if (w[3] !== i[3]) o.push([tag + i[1] + (add ? ', due day' : ', date'), String(w[3] || 'none'), String(i[3] || 'none')]); });
+    x.forEach((i) => { if (!is.has(i[0])) o.push([tag + i[1], fmt(i[2]), 'Deleted']); });
+  };
+  list(a.e, b.e, 'Income: ', true); list(a.b, b.b, 'Bill: ', true); list(a.t, b.t, 'Expense: ', false); return o;
+}
+function note(st, list, at) {
+  for (const [what, from, to] of list) {
+    /* several taps on + are one change */
+    const l = st.log[st.log.length - 1]; if (l && l.what === what && l.to === from && at - l.at < 180000) { l.to = to; l.at = at; if (l.from === l.to) st.log.pop(); continue; }
+    st.log.push({ at, what, from, to });
+  }
+  st.log = st.log.slice(-1000);
 }
 const extra = (st) => (st.extras || []).reduce((a, x) => a + x.amt, 0);
 function keepPlan(st, today) { const c = cycle(st, today, 0); st.plans[c.start] = { income: st.income, goal: st.goal, more: extra(st) }; }
@@ -263,10 +304,31 @@ function answer(r, st, today, seed) {
   return L(fmt(s.income) + ' came in, ' + fmt(s.spent) + ' went out, and ' + fmt(s.saved) + ' is saved. ', fmt(s.income) + ' aaye, ' + fmt(s.spent) + ' gaye, aur ' + fmt(s.saved) + ' bachat mein hain. ') + (s.left >= 0 ? L('You have ' + fmt(s.left) + ' for ' + day(s.daysLeft) + '. ', 'Ab ' + fmt(s.left) + ' hain ' + day(s.daysLeft) + ' ke liye. ') : L('You are ' + fmt(-s.left) + ' over. ', 'Tum ' + fmt(-s.left) + ' upar ho. ')) + L('Most of it went on ' + cat[0][0].toLowerCase() + '.', 'Zyada tar ' + cat[0][0].toLowerCase() + ' par gaya.');
 }
 const PLAN = /\b(ka?rn[iaey]|len[iae]|den[iae]|kh?aree?dn[iae]|jan[ae]|\w+wan[iae]) (hai|hain|hy|hay|he|h)\b|\b(want to|wanna|going to|gonna|planning|plan to|soch rah[aie]|(ka?rn[iae]|len[iae]|jana) chaht[aie])\b/;
+const MONTHLY = /\b(har mahin\w*|every month|monthly|per month|mahana|each month)\b/;
+const dayIn = (t) => { const m = /\b(\d{1,2}) ?(?:st|nd|rd|th|tareekh|tarikh|tareek|tarik|date)\b|\b(?:day|on the|date) (\d{1,2})\b/.exec(t), n = m ? Number(m[1] || m[2]) : 0; return n >= 1 && n <= 31 ? n : 0; };
+/* monthly bills and the daily limit */
+function plans(text, t, st, today) {
+  const c = st.ctx || {};
+  if (c.ask === 'billday') { const m = /^\D*(\d{1,2})\D*$/.exec(t); if (m && m[1] >= 1 && m[1] <= 31) return { do: 'billday', id: c.id, day: Number(m[1]) }; }
+  const d = dayIn(t), it = items(d ? t.replace(/\b\d{1,2} ?(st|nd|rd|th|tareekh|tarikh|tareek|tarik|date)\b( ko)?|\b(day|on the|date) \d{1,2}\b/, ' ') : text, st, today), n = it.length ? it[0].amt : 0;
+  if (c.ask === 'bill' && n && it.length === 1 && it[0].name === 'Expense') return { do: 'billpay', id: c.id, amt: n };
+  if (/\blimit\b/.test(t) && !/\b(credit|card)\b/.test(t)) return /\b(auto|automatic|hata\w*|remove|khatam|off)\b/.test(t) ? { do: 'limit', amt: 0 } : n ? { do: 'limit', amt: n } : { do: 'limit?' };
+  const billy = /\b(bills?|bijli|gas|internet|wifi|electricity)\b/.test(t);
+  if (n && it.length === 1 && MONTHLY.test(t) && (billy || !/\b(aat[aei]|aatay|milt[aei]|miltay|earn\w*|kamat[aei]|receive|get|freelanc\w*|income|salary|tankhwa|save|bachat|bachan\w*)\b/.test(t))) {
+    const nm = cap(it[0].name.toLowerCase().split(' ').filter((w) => !/^(har|mahin\w*|every|month|monthly|per|mahana|each|jata|jati|jate|hota|hoti|hote|aata|aati|aate|deta|deti|dete|bharta|bharna|bharni|pay|due|bill|bills)$/.test(w)).join(' ')) || 'Bill';
+    return { do: 'billadd', name: billy && !/\brent|kiraya\b/i.test(nm) && nm !== 'Bill' ? nm + ' bill' : nm, amt: n, day: d };
+  }
+  if (!n && st.bills.length) {
+    const b = billFor(st, today, t); if (b && /\b(paid|de di\w*|dediya|dedia|diya|bhar di\w*|ada|jama|pay kar\w*|kar diya|done)\b/.test(t)) return { do: 'billpaid', id: b.id };
+  }
+  if (!n && /\bbills\b|\bbill (kaun|kitn|baqi|list|reh)/.test(t) && !/\b(kharch\w*|spent|spend|gaye|gaya)\b/.test(t)) return { do: 'bills' };
+  return null;
+}
 function parse(text, st, today) {
   const t = clean(text), it = items(text, st, today), n = it.length ? it[0].amt : 0;
   if (!t) return { do: 'none' };
   if (looksLikeAlert(text)) { const a = parseAlert(text); if (a) return { do: 'alert', a }; }
+  const pl = plans(text, t, st, today); if (pl) return pl;
   /* "party karni hai" is a plan, not money already spent */
   if (st.ctx && st.ctx.ask === 'plan' && it.length === 1 && it[0].name === 'Expense') return { do: 'plan', amt: n, name: st.ctx.name };
   if (PLAN.test(t) && !/\b(sav\w*|bach\w*|salary|tankhwa|delete|hata\w*|change|edit|remove|kitn\w*|kya|kaise|how)\b/.test(t)) { const nm = (n ? it[0] : items(text + ' 1', st, today)[0] || {}).name || ''; if (nm && nm !== 'Expense') return n ? { do: 'plan', amt: n, name: nm } : { do: 'askplan', name: nm }; }
@@ -335,16 +397,19 @@ function parseReceipt(text, learn) {
 
 function future(m, years, rate) { const i = Math.pow(1 + rate / 100, 1 / 12) - 1; return i ? m * (Math.pow(1 + i, years * 12) - 1) / i : m * years * 12; }
 function big(n) { return n >= 1e7 ? 'Rs ' + (n / 1e7).toFixed(2) + ' crore' : 'Rs ' + (Math.round(n / 100) * 100).toLocaleString('en-US'); }
-function csv(st) { const q = (s) => { s = String(s == null ? '' : s); if (/^[=+\-@]/.test(s)) s = "'" + s; return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }; return 'Date,Type,Name,Category,Amount\n' + st.tx.slice().sort((a, b) => a.d < b.d ? -1 : 1).map((x) => [x.d, { out: 'Spent', in: 'Income', save: 'Saved' }[x.t], q(x.name), x.cat || '', x.amt].join(',')).join('\n'); }
+function csv(st) { const q = (s) => { s = String(s == null ? '' : s); if (/^[=+\-@]/.test(s)) s = "'" + s; return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }; return 'Date,Type,Name,Category,Amount\n' + st.tx.slice().sort((a, b) => a.d < b.d ? -1 : 1).map((x) => [x.d, { out: 'Spent', in: 'Income', save: 'Saved', pay: 'Card payment' }[x.t], q(x.name), x.cat || '', x.amt].join(',')).join('\n'); }
 function valid(o) {
   if (!o || typeof o !== 'object' || !Array.isArray(o.tx)) return null;
   const s = Object.assign(fresh(), o); const N = (v, d, a, b) => { v = Number(v); return isFinite(v) ? Math.min(b, Math.max(a, v)) : d; };
   s.income = N(s.income, 80000, 0, 1e9); s.extras = (Array.isArray(o.extras) ? o.extras : []).filter((x) => x && isFinite(x.amt) && x.amt > 0).map((x) => ({ id: String(x.id || uid()), name: String(x.name || 'Other income').slice(0, 40), amt: Number(x.amt) }));
   s.goal = N(s.goal, 0, 0, s.income + extra(s)); s.lang = o.lang === 'en' ? 'en' : 'ur'; s.payday = Math.round(N(s.payday, 1, 1, 31));
-  s.tx = o.tx.filter((x) => x && ['out', 'in', 'save'].includes(x.t) && isFinite(x.amt) && x.amt > 0 && /^\d{4}-\d{2}-\d{2}$/.test(x.d)).map((x) => ({ id: String(x.id || uid()), t: x.t, amt: Number(x.amt), name: String(x.name || '').slice(0, 60), cat: x.t === 'out' ? (CATS.includes(x.cat) ? x.cat : 'Other') : undefined, d: x.d, src: String(x.src || ''), kind: x.kind, use: x.use }));
+  s.tx = o.tx.filter((x) => x && ['out', 'in', 'save', 'pay'].includes(x.t) && isFinite(x.amt) && x.amt > 0 && /^\d{4}-\d{2}-\d{2}$/.test(x.d)).map((x) => ({ id: String(x.id || uid()), t: x.t, amt: Number(x.amt), name: String(x.name || '').slice(0, 60), cat: x.t === 'out' ? (CATS.includes(x.cat) ? x.cat : 'Other') : undefined, d: x.d, src: String(x.src || ''), kind: x.kind, use: x.use, bill: x.bill ? String(x.bill) : undefined }));
+  const A = (v) => Array.isArray(v) ? v : []; s.limit = N(s.limit, 0, 0, 1e8); s.nudged = o.nudged && typeof o.nudged === 'object' ? o.nudged : {};
+  s.bills = A(o.bills).filter((x) => x && isFinite(x.amt) && x.amt > 0).map((x) => ({ id: String(x.id || uid()), name: String(x.name || 'Bill').slice(0, 40), amt: Number(x.amt), day: Math.round(N(x.day, 0, 0, 31)), dup: !!x.dup }));
+  s.log = A(o.log).filter((x) => x && isFinite(x.at)).slice(-1000).map((x) => ({ at: Number(x.at), what: String(x.what || '').slice(0, 80), from: String(x.from || '').slice(0, 40), to: String(x.to || '').slice(0, 40) }));
   s.chat = Array.isArray(o.chat) ? o.chat.slice(-200) : []; for (const k of ['plans', 'learn', 'apps']) if (!s[k] || typeof s[k] !== 'object') s[k] = {};
   s.remind = Object.assign(fresh().remind, o.remind); s.calc = Object.assign(fresh().calc, o.calc); return s;
 }
-root.K = { CATS, fresh, cycle, summary, keepPlan, parse, items, category, looksLikeAlert, parseAlert, parseReceipt, answer, lang, pick, amounts, plainFood, onlyMeal, mealIn, extra, roman, spell, future, big, fmt, cap, day, toDate, addDays, diff, uid, csv, valid, clean };
+root.K = { CATS, billFor, snap, changes, note, fresh, cycle, summary, keepPlan, parse, items, category, looksLikeAlert, parseAlert, parseReceipt, answer, lang, pick, amounts, plainFood, onlyMeal, mealIn, extra, roman, spell, future, big, fmt, cap, day, toDate, addDays, diff, uid, csv, valid, clean };
 if (typeof module !== 'undefined') module.exports = root.K;
 })(typeof window !== 'undefined' ? window : globalThis);

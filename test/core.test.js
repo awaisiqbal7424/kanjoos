@@ -121,3 +121,28 @@ test('a plan is not an expense', () => {
   eq(p('5000 ke shoes lene hain'), ['plan', 'Shoes', 5000]); eq(p('I want to buy a phone for 40000'), ['plan', 'Phone', 40000]);
   eq(p('party ki 3000')[0], 'spend'); eq(p('paise save karne hain')[0] !== 'askplan', true);
 });
+
+test('monthly bills are set aside until paid', () => {
+  const f = Object.assign(K.fresh(), { income: 100000, goal: 20000, bills: [{ id: 'r', name: 'Rent', amt: 30000, day: 5 }, { id: 'b', name: 'Bijli bill', amt: 8000, day: 20 }, { id: 'c', name: 'Card bill', amt: 15000, day: 25, dup: true }] });
+  let s = K.summary(f, T, 0); eq([s.reserved, s.left], [38000, 42000]); eq(s.bills.map((b) => b.due), ['2027-01-05', '2027-01-20', '2027-01-25']); ok(s.bills[0].late === 7);
+  eq(K.billFor(f, T, 'Ghar ka kiraya', 30000, T).id, 'r'); eq(K.billFor(f, T, 'Electricity bill', 9500, T).id, 'b'); eq(K.billFor(f, T, 'Burger', 900, T), null); eq(K.billFor(f, T, 'Bijli bill', 100, T), null);
+  f.tx.push({ id: '1', t: 'out', amt: 9500, name: 'Bijli', cat: 'Bills', d: T, bill: 'b' }); s = K.summary(f, T, 0); eq([s.reserved, s.left, s.spentToday], [30000, 40500, 0]); eq(K.billFor(f, T, 'Bijli bill', 9500, T), null);
+  f.tx.push({ id: '2', t: 'pay', amt: 15000, name: 'Card bill', d: T, bill: 'c' }); eq(K.summary(f, T, 0).left, 40500);
+  f.payday = 25; eq(K.summary(f, '2027-01-28', 0).bills.find((b) => b.id === 'r').due, '2027-02-05');
+});
+test('bills and limit by chat', () => {
+  const f = K.fresh(), p = (t, c) => { f.ctx = c; const r = K.parse(t, f, T); return [r.do, r.name, r.amt, r.day].filter((x) => x !== undefined); };
+  eq(p('har mahine 30000 rent dena hota hai'), ['billadd', 'Rent', 30000, 0]); eq(p('monthly bijli bill 8000 20 tareekh ko'), ['billadd', 'Bijli bill', 8000, 20]);
+  eq(p('gas ka bill har mahine 3000 aata hai'), ['billadd', 'Gas bill', 3000, 0]); eq(p('har mahine 20,000 rent aata hai')[0], 'incomeplan');
+  eq(p('5', { ask: 'billday', id: 'x' }), ['billday', 5]); eq(p('daily limit 1500 kar do'), ['limit', 1500]); eq(p('limit hata do'), ['limit', 0]); eq(p('mere bills dikhao'), ['bills']);
+  f.bills = [{ id: 'r', name: 'Rent', amt: 30000, day: 5 }]; eq(p('rent de diya'), ['billpaid']); eq(p('30000 rent')[0], 'spend'); eq(p('bijli bill 4000')[0], 'spend');
+});
+test('my own daily limit', () => {
+  const f = Object.assign(K.fresh(), { income: 60000, goal: 0, limit: 1000 }); let s = K.summary(f, T, 0); eq([s.leftToday, s.mine, s.short], [1000, true, 0]);
+  f.limit = 5000; s = K.summary(f, T, 0); eq(s.short, 8); f.limit = 0; eq(K.summary(f, T, 0).mine, false);
+});
+test('history keeps what changed', () => {
+  const f = K.fresh(); f.tx = [{ id: 'a', t: 'out', amt: 500, name: 'Chai', d: T }]; let a = K.snap(f); f.income = 85000; K.note(f, K.changes(a, K.snap(f)), 1000); a = K.snap(f); f.income = 90000; K.note(f, K.changes(a, K.snap(f)), 2000);
+  eq(f.log, [{ at: 2000, what: 'Salary', from: 'Rs 80,000', to: 'Rs 90,000' }]); a = K.snap(f); f.tx = []; f.bills = [{ id: 'r', name: 'Rent', amt: 30000, day: 5 }]; f.limit = 1500; K.note(f, K.changes(a, K.snap(f)), 3000);
+  eq(f.log.slice(1).map((x) => [x.what, x.from, x.to]), [['Daily limit', 'Auto', 'Rs 1,500'], ['Bill: Rent', '', 'Rs 30,000'], ['Expense: Chai', 'Rs 500', 'Deleted']]); eq(K.valid(JSON.parse(JSON.stringify(f))).log.length, 4);
+});

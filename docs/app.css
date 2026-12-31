@@ -1,6 +1,6 @@
 @font-face{font-family:Rubik;src:url(fonts/rubik.woff2) format('woff2');font-weight:300 900;font-display:swap}
-:root{--y:#FFD02E;--ink:#15171C;--card:#0B6B4F;--bg:#FFFFFF;--fg:#15171C;--mut:#5F6470;--soft:#F3F4F6;--seg:#FFFFFF;--btn:#15171C;--btnfg:#FFFFFF;--g:#0B6B4F;--line:#E6E8EC;--red:#B42318}
-.dark{--bg:#121317;--fg:#F5F6F8;--mut:#A5ABB8;--soft:#23252C;--seg:#434753;--btn:#F5F6F8;--btnfg:#15171C;--g:#2FB184;--line:#343741;--red:#FF9385;color-scheme:dark}
+:root{--y:#FFD02E;--ink:#15171C;--card:#0B6B4F;--bg:#FFFFFF;--fg:#15171C;--mut:#5F6470;--soft:#F3F4F6;--seg:#FFFFFF;--btn:#15171C;--btnfg:#FFFFFF;--g:#0B6B4F;--line:#E6E8EC;--red:#B42318;--bill:#7FB8EA}
+.dark{--bg:#121317;--fg:#F5F6F8;--mut:#A5ABB8;--soft:#23252C;--seg:#434753;--btn:#F5F6F8;--btnfg:#15171C;--g:#2FB184;--line:#343741;--red:#FF9385;--bill:#5B9BD5;color-scheme:dark}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:var(--bg)}
 body{color:var(--fg);font:400 16px/23px Rubik,system-ui,sans-serif;font-variant-numeric:tabular-nums;-webkit-text-size-adjust:100%;-webkit-user-select:none;user-select:none}
@@ -68,6 +68,7 @@ input::placeholder{color:var(--mut);opacity:1}
 .blk{border-radius:26px;padding:12px 16px;text-align:left;min-width:0;overflow:hidden;color:var(--ink);display:flex;flex-direction:column;align-items:flex-start}
 .blk .n{font-size:15px;line-height:20px}.blk .v{font-size:25px;line-height:30px;font-weight:600}
 .pl{min-height:36px;border-radius:18px;padding:0 14px;display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:15px;color:var(--ink);width:100%}
+.due{background:var(--soft);border-radius:28px;padding:14px 18px 6px}.due .pill{flex:none;min-width:64px}
 .hist{background:var(--soft);border-radius:28px;padding:14px 12px 8px}
 .hist .bars{display:flex;padding-top:8px}.hist button{flex:1 1 0;min-width:0;padding:4px 0;border-radius:16px;font-size:13px;line-height:20px;font-weight:500}.hist .on{background:var(--seg)}
 .hist .p{height:72px;display:flex;align-items:flex-end;justify-content:center;gap:3px}.hist .p i{width:13px;border-radius:7px;min-height:3px}
