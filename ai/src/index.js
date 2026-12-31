@@ -80,13 +80,28 @@ const ROMAN = `Two speech-to-text passes, A and B, heard the same short sentence
 - If an amount word is unclear, like "aar sau", use the closest number word: aath sau = 800.
 - The sentence can be about anything. Always write it, never comment on it, answer it, explain or leave anything out. Output only the sentence.`;
 const b64 = (u) => { let o = ''; for (let i = 0; i < u.length; i += 32768) o += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(o); };
+/* what the speech model makes up when it hears only noise */
+const clean = (t) => /^\W*(thank(s| you)( (so|very) much)?( for watching)?|you|bye|please subscribe.*|.*(सब्सक्राइब|سبسکرائب|amara\.org|ترجمہ:).*)\W*$/i.test(t) ? '' : t;
 async function hear(req, env, send, url) {
   const buf = new Uint8Array(await req.arrayBuffer()); if (buf.length < 2000) return send({ error: 'empty' }, 400); if (buf.length > 2000000) return send({ error: 'too long' }, 413);
-  const lang = url.searchParams.get('l') === 'en' ? 'en' : 'ur', audio = b64(buf), t0 = Date.now();
-  const pass = async (l) => { const r = await env.AI.run(HEAR, { audio, task: 'transcribe', language: l, vad_filter: true, condition_on_previous_text: false, initial_prompt: HINT[l] }); return digits(String((r && r.text) || '').trim().slice(0, 600)); };
+  const want = url.searchParams.get('l'), live = url.searchParams.get('live') === '1', audio = b64(buf), t0 = Date.now(), base = { audio, task: 'transcribe', vad_filter: true, condition_on_previous_text: false };
+  const tidy = (r) => digits(String((r && r.text) || '').trim().slice(0, 900)), pass = async (l) => tidy(await env.AI.run(HEAR, { ...base, language: l, initial_prompt: HINT[l], ...(live ? { beam_size: 1 } : {}) }));
+  /* no language is given here, so the model says which one it hears. Only English matters: Urdu is often taken for Hindi or Punjabi, and all of those are read as Urdu */
+  const which = async () => { const r = await env.AI.run(HEAR, { ...base, ...(live ? { beam_size: 1 } : {}) }), i = (r && r.transcription_info) || {}; return { en: i.language === 'en' && !(i.language_probability < 0.5), text: tidy(r), says: [i.language, i.language_probability] }; };
+  /* words while the person still speaks: one quick look, corrected by the careful one at the end */
+  if (live) {
+    try {
+      if (want === 'en' || want === 'ur') return send({ text: clean(await pass(want === 'en' ? 'en' : 'hi')), lang: want, ms: [Date.now() - t0] });
+      const hi = pass('hi'); hi.catch(() => {}); const w = await which(); return send({ text: clean(w.en ? w.text : await hi), lang: w.en ? 'en' : 'ur', says: w.says, ms: [Date.now() - t0] });
+    } catch (e) { return send({ error: 'busy' }, 503); }
+  }
+  /* the careful look. Without a language, the check for English runs beside the two Urdu passes, so it costs no time */
+  const check = want === 'ur' ? null : which(); if (check) check.catch(() => {}); const early = want === 'en' ? null : ['ur', 'hi'].map(pass); if (early) early.forEach((x) => x.catch(() => {}));
+  const w = check ? await Promise.race([check.catch(() => null), new Promise((ok) => setTimeout(() => ok(null), 6000))]) : null, says = w ? w.says : undefined, lang = want === 'en' ? (w && !w.en && w.text ? 'ur' : 'en') : w && w.en ? 'en' : 'ur';
+  if (lang === 'en' && w && w.text) return send({ text: clean(w.text), lang, says, raw: [w.text], ms: [Date.now() - t0] });
   /* both passes run together; whichever comes second gets a short moment more, then we go on without it */
-  const two = (lang === 'en' ? ['en'] : ['ur', 'hi']).map(pass), good = (x) => x.then((v) => v || Promise.reject(new Error('empty'))), limit = Promise.any(two.map(good)).then(() => new Promise((ok) => setTimeout(ok, 900)), () => {});
-  const got = await Promise.allSettled(two.map((x) => Promise.race([x, limit.then(() => '')]))), l = got.map((x) => x.status === 'fulfilled' ? x.value : '').filter(Boolean), t1 = Date.now();
+  const two = lang === 'en' ? [pass('en')] : early || ['ur', 'hi'].map(pass), good = (x) => x.then((v) => v || Promise.reject(new Error('empty'))), limit = Promise.any(two.map(good)).then(() => new Promise((ok) => setTimeout(ok, 900)), () => {});
+  const got = await Promise.allSettled(two.map((x) => Promise.race([x, limit.then(() => '')]))), l = got.map((x) => x.status === 'fulfilled' ? clean(x.value) : '').filter(Boolean), t1 = Date.now(), give = send; send = (o, c) => give(o.error ? o : { ...o, lang, says }, c);
   if (!l.length) return got.some((x) => x.status === 'fulfilled') ? send({ text: '' }) : send({ error: 'busy' }, 503);
   if (l.every((x) => !SCRIPT.test(x))) return send({ text: l[0], raw: l, ms: [t1 - t0] });
   /* the Hindi-letters pass becomes Roman Urdu by plain rules inside the app, at once. An AI is needed only when the two passes disagree on an amount, or that pass is missing */
@@ -199,8 +214,8 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: head });
     if (req.method === 'GET') return send({ ok: true, name: 'Kanjoos AI helper' });
     if (req.method !== 'POST' || !ok) return send({ error: 'not allowed' }, 403);
-    const url = new URL(req.url), me = url.pathname.startsWith('/me/'), ip = (me ? 'm' : '') + (req.headers.get('cf-connecting-ip') || ''), now = Date.now(), hits = (seen.get(ip) || []).filter((t) => now - t < 60000);
-    if (hits.length >= (me ? 60 : 40)) return send({ error: 'slow down' }, 429);
+    const url = new URL(req.url), me = url.pathname.startsWith('/me/'), live = url.searchParams.get('live') === '1', ip = (me ? 'm' : live ? 'l' : '') + (req.headers.get('cf-connecting-ip') || ''), now = Date.now(), hits = (seen.get(ip) || []).filter((t) => now - t < 60000);
+    if (hits.length >= (live ? 150 : 60)) return send({ error: 'slow down' }, 429);
     hits.push(now); seen.set(ip, hits); if (seen.size > 5000) seen.clear();
     if (me) return account(req, env, send, url.pathname.slice(4)); if (url.pathname === '/hear') return hear(req, env, send, url); if (url.pathname === '/see') return see(req, env, send);
     let b; try { const raw = await req.text(); if (raw.length > 12000) return send({ error: 'too long' }, 413); b = JSON.parse(raw); } catch (e) { return send({ error: 'bad request' }, 400); }

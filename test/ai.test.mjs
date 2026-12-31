@@ -5,7 +5,7 @@ test('answers, falls back, and refuses others', async () => {
   let r = await w.fetch(post({ text: 'hi', lang: 'ur', local: 'Rs 5', facts: { a: 1 }, chat: [[1, 'x'], [0, 'y']] }), env); const j = await r.json(); eq([r.status, j.reply, j.actions.length, j.actions[0].amount, r.headers.get('access-control-allow-origin')], [200, 'Wah yaar', 1, 800, O]); ok(got.messages.at(-1).content.includes('USER: hi'));
   eq((await w.fetch(post({ text: 'hi' }, 'https://evil.com'), env)).status, 403); eq((await w.fetch(post({ text: 'hi' }, 'https://kanjoosai.pages.dev', 'n'), env)).status, 200); eq((await w.fetch(post({ text: 'a'.repeat(13000) }), env)).status, 413); eq((await w.fetch(post({}), env)).status, 400);
   eq((await w.fetch(post({ text: 'hi' }, O, '2'), { AI: { run: async () => { throw 1; } } })).status, 503);
-  let last; for (let i = 0; i < 41; i++) last = await w.fetch(post({ text: 'hi' }, O, '9'), env); eq(last.status, 429);
+  let last; for (let i = 0; i < 61; i++) last = await w.fetch(post({ text: 'hi' }, O, '9'), env); eq(last.status, 429);
 });
 
 test('voice becomes Roman Urdu', async () => {
@@ -55,4 +55,13 @@ test('tax is only believed when two readings agree or the total fits', async () 
   const { taxOf } = await import('../ai/src/index.js'), n = (v) => Number(v) || 0;
   eq(taxOf({ taxes: [25.17, 282.22], tax_total: 307.39 }, n), 307.39); eq(taxOf({ taxes: [120.51], tax_total: 307.39, items: [{ tax: 21.36 }, { tax: 286.03 }] }, n), 307.39); eq(taxOf({ taxes: [282.22], tax_total: 120.51 }, n), 0);
   eq(taxOf({ taxes: [], tax_total: 875.2 }, n), 875.2); eq(taxOf({ taxes: [100], tax_total: 80, items: [{ amount: 500 }], total: 580 }, n), 80); eq(taxOf({}, n), 0); eq(taxOf({ taxes: [10, 20, 30] , tax_total: 0 }, n), 30);
+});
+
+test('voice: the language is found by itself, and words come while speaking', async () => {
+  const snd = (q) => new Request('https://x.dev/hear?' + q, { method: 'POST', headers: { origin: O, 'cf-connecting-ip': 'a' + q }, body: new Uint8Array(5000) }), calls = [];
+  const env = (says) => ({ AI: { run: async (m, i) => { if (!m.includes('whisper')) return { response: 'x' }; calls.push(i.language || 'any'); return i.language ? { text: { ur: 'چائے 200 کی', hi: 'चाय 200 की', en: '200 on chai' }[i.language] } : { text: says === 'en' ? 'I spent 200 on chai' : 'چائے 200', transcription_info: { language: says, language_probability: 0.9 } }; } } }), go = async (q, says) => { calls.length = 0; const j = await (await w.fetch(snd(q), env(says))).json(); return [j.text, j.lang, calls.slice().sort().join()]; };
+  eq(await go('l=auto', 'en'), ['I spent 200 on chai', 'en', 'any,hi,ur']); eq(await go('l=auto', 'pa'), ['चाय 200 की', 'ur', 'any,hi,ur']); eq(await go('l=ur', 'en'), ['चाय 200 की', 'ur', 'hi,ur']);
+  eq(await go('l=en', 'en'), ['I spent 200 on chai', 'en', 'any']); eq(await go('l=en', 'hi'), ['चाय 200 की', 'ur', 'any,hi,ur']);
+  eq(await go('l=auto&live=1', 'ur'), ['चाय 200 की', 'ur', 'any,hi']); eq(await go('l=auto&live=1', 'en'), ['I spent 200 on chai', 'en', 'any,hi']); eq(await go('l=ur&live=1', 'ur'), ['चाय 200 की', 'ur', 'hi']);
+  eq((await (await w.fetch(snd('l=en&live=1'), { AI: { run: async () => ({ text: 'Thank you for watching.' }) } })).json()).text, '');
 });
