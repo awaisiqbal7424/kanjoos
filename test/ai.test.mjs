@@ -5,7 +5,7 @@ test('answers, falls back, and refuses others', async () => {
   let r = await w.fetch(post({ text: 'hi', lang: 'ur', local: 'Rs 5', facts: { a: 1 }, chat: [[1, 'x'], [0, 'y']] }), env); const j = await r.json(); eq([r.status, j.reply, j.actions.length, j.actions[0].amount, r.headers.get('access-control-allow-origin')], [200, 'Wah yaar', 1, 800, O]); ok(got.messages.at(-1).content.includes('USER: hi'));
   eq((await w.fetch(post({ text: 'hi' }, 'https://evil.com'), env)).status, 403); eq((await w.fetch(post({ text: 'hi' }, 'https://kanjoosai.pages.dev', 'n'), env)).status, 200); eq((await w.fetch(post({ text: 'a'.repeat(13000) }), env)).status, 413); eq((await w.fetch(post({}), env)).status, 400);
   eq((await w.fetch(post({ text: 'hi' }, O, '2'), { AI: { run: async () => { throw 1; } } })).status, 503);
-  let last; for (let i = 0; i < 21; i++) last = await w.fetch(post({ text: 'hi' }, O, '9'), env); eq(last.status, 429);
+  let last; for (let i = 0; i < 41; i++) last = await w.fetch(post({ text: 'hi' }, O, '9'), env); eq(last.status, 429);
 });
 
 test('voice becomes Roman Urdu', async () => {
@@ -20,4 +20,17 @@ test('voice becomes Roman Urdu', async () => {
 test('spoken amounts become digits', () => {
   for (const [a, b] of [['پانچ سو کا پیٹرول', '500 کا پیٹرول'], ['سگریٹ ایک سو اسی کی', 'سگریٹ 180 کی'], ['نو ہزار دو سو آیا', '9200 آیا'], ['ڈھائی ہزار کے جوتے', '2500 کے جوتے'], ['ساڑھے تین سو کی چائے', '350 کی چائے'], ['ایک لاکھ نوے ہزار سیلری', '190000 سیلری'], ['دو سو کی چائے اور آٹھ سو کی بریانی', '200 کی چائے اور 800 کی بریانی'], ['ڈیڑھ سو', '150'], ['۵۰۰ روپے', '500 روپے'],
     ['पाँच सौ का पेट्रोल', '500 का पेट्रोल'], ['एक सौ अस्सी की', '180 की'], ['ढाई हज़ार के जूते', '2500 के जूते'], ['9 हजार 2 सौ', '9200'], ['30,000 किराया', '30000 किराया'], ['इतने पैसे बचे', 'इतने पैसे बचे'], ['سب سے بہتر', 'سب سے بہتر'], ['سات سو پچاس۔', '750۔'], ['آر سو کی بریانی', '800 کی بریانی'], ['आर सौ की', '800 की'], ['دیر سو دی', '150 دی'], ['دیر ہو گئی', 'دیر ہو گئی'], ['सगरीद एक सो उसी की', 'सगरीद 180 की'], ['उसी दिन', 'उसी दिन']]) eq(digits(a), b, a);
+});
+
+test('answers appear word by word, and a slow model is skipped', async () => {
+  const sse = (l, wait) => new ReadableStream({ async start(c) { await new Promise((ok) => setTimeout(ok, wait)); const e = new TextEncoder(); for (const x of l) c.enqueue(e.encode(x)); c.close(); } }), used = [];
+  const env = { AI: { run: async (m) => { used.push(m); return m.includes('gemma') ? sse(['data: {"response":"slow"}\n\n'], 4000) : sse(['data: {"choices":[{"delta":{"content":"{\\"reply\\":"}}]}\n\nda', 'ta: {"choices":[{"delta":{"content":"\\"Wah\\"}"}}]}\n\n', 'data: [DONE]\n\n'], 5); } } };
+  const t = Date.now(), r = await w.fetch(post({ text: 'hi', stream: 1 }, O, 's'), env); eq([r.headers.get('content-type'), await r.text()], ['text/plain; charset=utf-8', '{"reply":"Wah"}']); ok(Date.now() - t < 2500); eq(used.length, 2);
+  eq((await w.fetch(post({ text: 'hi', stream: 1 }, O, 's'), { AI: { run: async () => { throw 1; } } })).status, 503);
+});
+test('receipts are read', async () => {
+  const jpg = new Uint8Array(5000); jpg[0] = 0xff; jpg[1] = 0xd8; const snd = (b) => new Request('https://x.dev/see', { method: 'POST', headers: { origin: O, 'cf-connecting-ip': 'r' }, body: b }), say = (t) => ({ AI: { run: async () => ({ choices: [{ message: { content: t } }] }) } });
+  let j = await (await w.fetch(snd(jpg), say('```json\n{"receipt":true,"shop":"Imtiaz","date":"2026-12-30","total":"1,370","items":[{"name":"Milk <b>","amount":370,"category":"Food"},{"name":"","amount":5}]}\n```'))).json(); eq([j.shop, j.total, j.items], ['Imtiaz', 1370, [{ name: 'Milk b', amount: 370, category: 'Food' }]]);
+  j = await (await w.fetch(snd(jpg), say('{"shop":"A","total":50,"items":[{"name":"X","amount":20},{"name":"Y","am'))).json(); eq([j.total, j.items.length], [50, 1]); eq((await (await w.fetch(snd(jpg), say('{"receipt":false}'))).json()).receipt, false);
+  eq((await w.fetch(snd(new Uint8Array(5000)), say('{}'))).status, 400); eq((await w.fetch(snd(jpg), say('sorry'))).status, 503);
 });
