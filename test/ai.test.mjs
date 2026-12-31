@@ -40,4 +40,6 @@ test('a late second pass is used while the AI is still busy; a lost number is ne
   const slow = { AI: { run: (m, i) => m.includes('whisper') ? i.language === 'ur' ? z(5, { text: 'چائے 200 کی' }) : z(900, { text: 'चाय 200 की' }) : z(4000, { response: 'chai 200 ki' }) } }, a = Date.now();
   eq((await (await w.fetch(snd(), slow)).json()).text, 'चाय 200 की'); ok(Date.now() - a < 2000);
   const lost = { AI: { run: async (m, i) => m.includes('whisper') ? { text: i.language === 'ur' ? 'آج پاس سو کا پیٹرول' : 'आज पास सुकर पिटे' } : { response: 'aaj 500 ka petrol' } } }; const j = await (await w.fetch(snd(), lost)).json(); eq([j.text, j.unsure], ['aaj 500 ka petrol', true]);
+  const lakh = { AI: { run: async (m, i) => m.includes('whisper') ? { text: i.language === 'ur' ? 'ایک لاکھ نوے ہزار سیلری آ گئی' : 'एक लाक 9000 से ली आ गई' } : { response: '190000 salary aa gayi' } } }; eq((await (await w.fetch(snd(), lakh)).json()).text, '190000 salary aa gayi');
+  const one = { AI: { run: async (m, i) => { if (m.includes('whisper')) { if (i.language === 'ur') throw 1; return { text: 'एक लाक 9000 से ली' }; } return { response: '109000 se li' }; } } }; eq((await (await w.fetch(snd(), one)).json()).unsure, true);
 });
