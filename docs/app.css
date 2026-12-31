@@ -24,10 +24,10 @@ h1,h2{margin:0;font-weight:600}
 .ios .body{padding-top:calc(env(safe-area-inset-top) + 90px)}
 .body>*{flex:none}
 /* flat tabs, only the open one has a pill */
-.nav{flex:none;padding:4px 16px calc(6px + env(safe-area-inset-bottom))}
-.nav nav{display:flex;gap:6px}
-.nav button{flex:1 1 0;height:52px;border-radius:26px;display:flex;align-items:center;justify-content:center;color:var(--mut)}
-.nav .on{background:var(--soft);color:var(--fg)}.nav .on svg{stroke-width:2.4}
+.nav{flex:none;padding:4px 40px calc(6px + env(safe-area-inset-bottom))}
+.nav nav{display:flex;justify-content:space-between}
+.nav button{width:68px;height:46px;border-radius:23px;display:flex;align-items:center;justify-content:center;color:var(--mut)}
+.nav .on{background:var(--soft);color:var(--fg)}.nav .on svg{stroke-width:2.4}.nav button.on:first-child svg{fill:currentColor}
 .kb .nav{display:none}
 .mut{color:var(--mut)}.b{font-weight:600}.sm{font-size:14px;line-height:20px}
 .pill{min-height:44px;border-radius:22px;padding:8px 18px;font-weight:500;font-size:15px;line-height:20px;background:var(--soft);color:var(--fg)}

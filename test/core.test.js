@@ -114,3 +114,10 @@ test('parts inside a total are not counted twice', () => {
   eq(l.map((x) => x[1]), [220, 180, 100]); ok(/^Lays/.test(l[0][0])); eq(l[1][0], 'Cigarettes');
   eq(n('chai 200 aur petrol 500').map((x) => x[1]), [200, 500]);
 });
+
+test('a plan is not an expense', () => {
+  const f = K.fresh(), p = (t, c) => { f.ctx = c; const r = K.parse(t, f, T); return [r.do, r.name, r.amt]; };
+  eq(p('party krni hy'), ['askplan', 'Party', undefined]); eq(p('10000', { ask: 'plan', name: 'Party' }), ['plan', 'Party', 10000]);
+  eq(p('5000 ke shoes lene hain'), ['plan', 'Shoes', 5000]); eq(p('I want to buy a phone for 40000'), ['plan', 'Phone', 40000]);
+  eq(p('party ki 3000')[0], 'spend'); eq(p('paise save karne hain')[0] !== 'askplan', true);
+});
