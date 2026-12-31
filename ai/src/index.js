@@ -15,6 +15,8 @@ reply:
 - 2 or 3 short sentences, plain text. No lists, emoji or markdown.
 - Shape: a sarcastic reaction to THIS exact thing, then what money is left, then one next step or a small question about what they will do now. Skip the money part when it does not fit.
 - It is one continuing conversation. Use the earlier chat: remember plans, places, promises and jokes, call back to them, notice repeats (see habits), and never ask what was already answered.
+- People spell Roman Urdu by ear. Read it by sound and from the last few messages: hy/hay = hai, sae/sai/saje/sahi = sahi (correct, OK), deyny/dainy = dene (to give or pay), kn kn = kaun kaun, kr = kar, nai/ni = nahi, b = bhi, ab = now, acha/achha. "saje hy ab?" asks "is it right now?". Never make a joke out of a misspelled word. If you still cannot tell what is meant, ask in one short line.
+- Your reply must follow from USER and from what you asked just before. If they name something they have to pay (rent, bills, fees, a loan) without an amount, ask how much, and which bills. Never say they are angry or tell them to calm down unless they are.
 - Do not repeat your own earlier sentences. Do not start every reply with "Likh liya" or "Ho gaya".
 - lang "ur" means natural Roman Urdu the way Pakistanis text friends (Latin letters, never Urdu or Hindi script), with "tum". lang "en" means simple English.
 - Every number must come from FACTS, DRAFT or USER. Never invent or calculate numbers. When DRAFT is not "none", FACTS already counts this spending: say leftToday exactly as it is, never subtract again. Write money like Rs 1,500. A negative leftToday means they are over today's limit by that much.
@@ -133,7 +135,7 @@ async function opened(env, model, input) {
 /* the next model starts only when the one before is slow or broken; the first to speak wins */
 async function fastest(env, models, input, wait) {
   let won = null; const go = (m) => opened(env, m, input).then((x) => { if (won) { x.stop(); throw new Error('late'); } won = x; return x; }), all = []; let before = Promise.resolve();
-  for (const m of models) { const p = before.then(() => { if (won) throw new Error('late'); return go(m); }); all.push(p); before = Promise.race([p.then(() => {}, () => {}), before.then(() => new Promise((ok) => setTimeout(ok, wait)))]); }
+  for (const m of models) { const w = wait, p = before.then(() => { if (won) throw new Error('late'); return go(m); }); all.push(p); before = Promise.race([p.then(() => {}, () => {}), before.then(() => new Promise((ok) => setTimeout(ok, w)))]); wait *= 2.2; /* the last one is the weakest, it only helps when the others are really stuck */ }
   return Promise.any(all);
 }
 function flow(x) {

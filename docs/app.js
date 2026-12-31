@@ -86,6 +86,19 @@ function billAdded(b) {
   /* already written this month? then it is paid */
   const c = K.cycle(st, today(), 0), old = st.tx.find((x) => x.t === 'out' && !x.bill && x.d >= c.start && x.d < c.end && (K.billFor(st, today(), x.name, x.amt, x.d) || {}).id === b.id); if (old) old.bill = b.id; b.from = old ? '' : K.startsWhen(st, today(), b.day); return old;
 }
+/* asks for rent and bills in one go, saves what is told, asks for what is missing, then goes on with the plan */
+const low = (l) => { const a = l.map((x) => (x === 'Rent' ? 'rent' : x.replace(/ bill$/, '').toLowerCase())); return a.length > 1 ? a.slice(0, -1).join(', ') + L(' and ', ' aur ') + a[a.length - 1] : a[0]; };
+function askBills(want, any, plan, lead) {
+  const eg = L('Write them together, like "rent 30000, bijli 8000, gas 2000". A guess is fine.', 'Ek saath likh do, jaise "rent 30000, bijli 8000, gas 2000". Andaza bhi chalega.'), rent = want.includes('Rent') || (any && !want.length && !st.bills.some((b) => b.name === 'Rent')), rest = want.filter((x) => x !== 'Rent');
+  say((lead || '') + (any || (rent && !want.length) ? (rent ? L('How much is the rent? And which bills do you pay: ', 'Rent kitna hai? Aur bills kaun kaun se hain: ') : L('Which bills do you pay: ', 'Bills kaun kaun se hain: ')) + (rest.length ? low(rest) : L('electricity, gas, internet, phone', 'bijli, gas, internet, phone')) + '? ' + eg : want.length > 1 ? L('How much is each every month: ' + low(want) + '? ', 'Har mahine kitna jata hai: ' + low(want) + '? ') + eg : L('How much is the ' + low(want) + ' every month? A guess is fine.', K.cap(low(want)) + ' har mahine kitna jata hai? Andaza bhi chalega.')), { acts: want.length && !any ? undefined : [[L('I have no bills', 'Koi bill nahi'), 'ask', L('no bills', 'koi bill nahi')]] });
+  st.ctx = { ask: 'bills', want: rent && !want.includes('Rent') ? ['Rent'].concat(want) : want, plan };
+}
+function setBills(r, ctx) {
+  const got = r.list.map((x) => { const old = st.bills.find((b) => K.clean(b.name) === K.clean(x.name)), b = old || { id: K.uid(), name: x.name, amt: x.amt, day: 0 }; if (old) old.amt = x.amt; else st.bills.push(b); billAdded(b); return b; }), all = st.bills.filter((b) => !b.dup).reduce((a, b) => a + b.amt, 0), names = got.map((b) => b.name), want = [...new Set((ctx.want || []).concat(r.more || []))].filter((k) => !names.includes(k)), free = ['Bijli bill', 'Gas bill', 'Internet bill', 'Phone bill', 'School fees'].filter((k) => !st.bills.some((b) => K.kindsIn(K.clean(b.name)).includes(k))).slice(0, 3);
+  const rich = st.income + K.extra(st), head = L('Written: ', 'Likh liya: ') + got.map((b) => b.name + ' ' + K.fmt(b.amt)).join(', ') + '. ' + (rich && all > rich ? L('That is more than you earn, ' + K.fmt(all) + ' a month. Check the numbers.', 'Yeh to income se bhi zyada hai, ' + K.fmt(all) + ' mahina. Zara numbers dekh lo.') : L('I hide ' + K.fmt(all) + ' every month for bills, do not even look at it.', 'Har mahine ' + K.fmt(all) + ' bills ke liye chupa ke rakhunga, udhar dekhna bhi mat.')) + ' ';
+  if (want.length) say(head + L('And the ' + low(want) + ', how much?', 'Aur ' + low(want) + ' kitna?')); else say(head + (free.length ? L('Any other bill: ' + low(free) + '?', 'Aur koi bill hai: ' + low(free) + '?') : L('Any other bill?', 'Aur koi bill hai?')), { acts: [[L('That is all', 'Bas itne hi'), 'ask', L('that is all', 'bas itne hi')]] });
+  st.ctx = { ask: 'bills', want, plan: ctx.plan };
+}
 function billsSay() {
   const s = K.summary(st, today(), 0); if (!s.bills.length) return L('You have no monthly bills yet. Say it like this: "har mahine 30000 rent".', 'Abhi koi monthly bill nahi likha. Aise bolo: "har mahine 30000 rent dena hota hai".');
   const no = s.bills.filter((b) => !b.paid && !b.later);
@@ -170,7 +183,7 @@ function restore() {
   const v = K.valid(Object.assign({}, st, st.trash.data, { trash: null })), a = K.snap(st); if (!v) return;
   /* anything written after the reset is kept too */
   const ids = new Set(v.tx.map((x) => x.id)), later = st.tx.filter((x) => !ids.has(x.id));
-  for (const k of ['income', 'goal', 'extras', 'bills', 'limit', 'plans', 'nudged']) st[k] = v[k]; st.tx = v.tx.concat(later); delete st.trash; st.ctx = null;
+  for (const k of ['income', 'goal', 'extras', 'bills', 'limit', 'plans', 'nudged']) st[k] = v[k]; delete st.asked; st.tx = v.tx.concat(later); delete st.trash; st.ctx = null;
   const b = K.snap(st); a.t = b.t = []; K.note(st, [['Records brought back', '', v.tx.length + ' records']].concat(K.changes(a, b)), Date.now()); shot = K.snap(st);
   say(L('Everything is back, all ' + v.tx.length + ' records. ', 'Sab kuch wapas aa gaya, ' + v.tx.length + ' records. ') + leftLine());
 }
@@ -230,13 +243,17 @@ async function replyLocal(text) {
   if (r.do === 'askplan') r.name = K.cap(r.name.replace(/\b(is|this|saal|sal|year)\b/gi, '').replace(/\s+/g, ' ').trim()) || r.name;
   if (r.do === 'reset') { askReset(r.only); return 'talk'; }
   if (r.do === 'restore') { restore(); return 'talk'; }
+  if (r.do === 'billask') { askBills(r.want, r.any, ctx && ctx.plan, L('Right, fixed costs first. ', 'Acha, pehle pakke kharche. ')); return 'talk'; }
+  if (r.do === 'billset') { setBills(r, ctx); return 'talk'; }
+  if (r.do === 'billguess' && !ctx.guess) { say(L('Then use last month\'s amount, or your best guess. You can change it later.', 'To pichle mahine jitna aaya tha woh likh do, ya andaza. Baad mein badal lena.')); st.ctx = Object.assign({}, ctx, { guess: 1 }); return 'talk'; }
+  if (r.do === 'billguess' || r.do === 'billdone') { st.asked = 1; if (ctx.plan) return replyLocal(ctx.plan); say(L('OK. ', 'Theek hai. ') + leftLine()); return 'talk'; }
   /* far more than a month's income: ask before writing it down */
   if (r.do === 'spend' && r.items.length === 1 && r.items[0].amt > Math.max(50000, st.income + K.extra(st)) * 1.5 && !/\b(paid|spent|bought|diye|diya|liye|liya|kharch|khareed\w*|gaye|gaya)\b/i.test(text)) { const x = r.items[0], nm = x.name === 'Expense' ? '' : x.name; say(L(K.fmt(x.amt) + '? Is it already spent, or are you saving for it?', K.fmt(x.amt) + '? Kharch ho gaye, ya is ke liye bachana hai?'), { acts: [[L('Saving for it', 'Bachana hai'), 'ask', L('i want to save ' + x.amt + (nm ? ' for ' + nm : '') + ', how', (nm ? nm + ' ke liye ' : '') + x.amt + ' jama karne hain, kaise')], [L('Already spent', 'Kharch ho gaye'), 'did', { amt: x.amt, name: nm || 'Expense' }]] }); return 'talk'; }
   if (r.do === 'spend') { if (await readSpend(text, r.items)) return 'talk'; spend(r.items, 'chat', /^\s*(hi+|hello|hey|salam|salaam|assalam|aoa)\b/i.test(text) ? L('Hello! ', 'Salam! ') : ''); if (r.items.length === 1) follow(st.tx[st.tx.length - 1]); }
   else if (r.do === 'askamount') { say(K.category(r.name, st.learn) === 'Food' ? L(['Yum. How much was it?', 'Nice! How much did it cost?'], ['Wah! Kitne ka tha?', 'Acha, ' + r.name.toLowerCase() + '! Kitne lage?']) : L(r.name + ', how much?', r.name + ' kitne ka tha?')); st.ctx = { ask: 'amount', name: r.name, d: r.d }; }
   else if (r.do === 'meal') setMeal(r.id, r.meal);
   else if (r.do === 'place') setPlace(r.id, r.place);
-  else if (r.do === 'incomeplan') incomePlan(r);
+  else if (r.do === 'incomeplan') { incomePlan(r); if (ctx && ctx.ask === 'salary') { if (!st.bills.length && !st.asked) { askBills([], true, ctx.plan, st.chat.pop().text.replace(/ (Do not spend it all|Sab kharch mat kar dena)\.$/, '') + ' '); return 'talk'; } if (ctx.plan) return replyLocal(ctx.plan); } }
   else if (r.do === 'rename') { const x = find(r.id); if (x) { x.name = r.name; x.cat = K.category(r.name, st.learn); say(L('Got it, ' + r.name + '. ', 'Acha, ' + r.name + '. ') + leftLine(), { rows: [x.id] }); follow(x); } }
   else if (r.do === 'edit') { const x = find(r.id), was = x.amt; x.amt = r.amt; say(L('Fixed. ' + x.name + ' is now ' + K.fmt(r.amt) + ', not ' + K.fmt(was) + '. ', 'Theek kar diya. ' + x.name + ' ab ' + K.fmt(r.amt) + ' hai, pehle ' + K.fmt(was) + ' tha. ') + leftLine(), { rows: [x.id] }); }
   else if (r.do === 'delete') { const x = r.id && find(r.id); if (x) { st.tx = st.tx.filter((y) => y !== x); say(L('Gone. ' + x.name + ', ' + K.fmt(x.amt) + ' is removed. ', 'Hata diya, ' + x.name + ' ' + K.fmt(x.amt) + '. ') + leftLine()); } else say(L('I cannot find ' + r.name + ' in your records.', r.name + ' mujhe record mein nahi mila.')); }
@@ -264,11 +281,14 @@ async function replyLocal(text) {
       : r.do === 'askplan' ? L(r.name + '? Fancy. How much will it cost?', r.name + '? Bari baat hai. Kitne ka plan hai?') : r.do === 'plan' ? planText(r, s) : r.do === 'afford' ? afford(r, s) : r.do === 'total' ? total(r, s) : TALK.includes(r.do) ? K.answer(r, st, today(), seed) : '';
     /* planning: also while the talk about the plan goes on */
     const talking = st.chat.filter((x) => x.k && x.text).slice(-1).some((x) => x.coach), plan = r.do === 'coach' || r.do === 'advice' || (talking && ['unsure', 'savings', 'hello', 'left'].includes(r.do)) ? K.yearPlan(st, today(), r) : null;
-    if (r.do === 'coach' && !plan.income) { say(K.planWords(plan, st.lang)); st.ctx = { ask: 'salary' }; return 'talk'; }
+    if (r.do === 'coach' && !plan.income) { say(K.planWords(plan, st.lang)); st.ctx = { ask: 'salary', plan: text }; return 'talk'; }
+    /* a plan without the rent in it is no plan */
+    if (r.do === 'coach' && !r.tip && !st.bills.length && !st.asked) { askBills([], true, text, L('Before the plan, your fixed costs. ', 'Plan se pehle pakke kharche batao. ')); return 'talk'; }
     if (plan) {
       const told = st.chat.filter((x) => x.coach).length, again = st.chat.slice(-9).some((x) => x.coach), words = r.do !== 'coach' && r.do !== 'advice' ? '' : r.do === 'advice' || r.tip || (again && !r.target && !r.year) ? K.tipWords(plan, st.lang, told) : K.planWords(plan, st.lang), a = await askAI(text, '', null, plan), reply = (a && a.reply) || words || local, amt = plan.target ? (plan.possible ? plan.neededEachMonth : plan.suggestedSaving) : plan.suggestedSaving;
       if (reply) { say(reply, { coach: 1, acts: r.do === 'coach' && !r.tip && amt > st.goal ? [[L('Make ' + K.fmt(amt) + ' my goal', K.fmt(amt) + ' ko goal bana do'), 'goal', { amt }], [L('Not now', 'Abhi nahi'), 'hide']] : undefined }); return 'talk'; }
     }
+    if (ctx && ctx.ask === 'bills' && r.do === 'unsure' && !(ctx.side > 1)) st.ctx = Object.assign({}, ctx, { side: (ctx.side || 0) + 1 });
     let smart = await askAI(text, local); if (!smart && !local && AI && st.ai && navigator.onLine) { asked = false; smart = await askAI(text, local); } if (r.do === 'askplan') st.ctx = { ask: 'plan', name: r.name, year: talking || /\b(saal|sal|year)\b/i.test(text) ? 1 : undefined }; const more = r.do === 'plan' ? { acts: planActs(r.amt, r.name) } : r.do === 'hello' || r.k === 'who' ? { acts: ASK() } : null; if (r.do === 'total') st.ctx = { total: { span: r.span, cat: r.cat, name: r.name } };
     if (smart && smart.reply && !(/^(ask)?plan$/.test(r.do) && /likh (liya|di)|note kar|not(ed|ing it)|written|saved it/i.test(smart.reply))) {
       if (local) { say(smart.reply, r.do === 'plan' ? more : null); return 'talk'; }

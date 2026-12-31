@@ -227,3 +227,15 @@ test('the language of a message is found by itself', () => {
   for (const t of ['aaj 500 ka petrol dalwaya', 'is saal kitna bacha', 'do chai 200 ki', 'kya scene hai', 'mera hisab batao', 'yar mood kharab hai', 'آج 500 کا پیٹرول', 'आज 500 का पेट्रोल', 'please chai delete kar do']) eq(K.lang(t), 'ur', t);
   for (const t of ['yes', 'ok', '500 petrol', 'thanks', 'hi']) eq(K.lang(t), '', t);
 });
+
+test('rent and bills are asked for, one answer can hold many, and nothing is written as spent', () => {
+  const s = Object.assign(K.fresh(), { setup: true, income: 190000 }), p = (t, ctx, bills) => K.parse(t, Object.assign({}, s, { ctx, bills: bills || [] }), '2027-01-01'), ask = { ask: 'bills', want: ['Rent'] };
+  eq(p('rent and bills deyny hy'), { do: 'billask', want: ['Rent'], any: true }); eq(p('bijli ka bill dena hai').want, ['Bijli bill']); eq(p('ghar ka kiraya dena hai har mahine').want, ['Rent']); eq(p('rent dena hai', null, [{ id: 'a', name: 'Rent', amt: 30000, day: 5 }]).do, 'bills');
+  for (const t of ['bills kitne baqi hain', 'rent de diya', 'rent 30000', 'dost ko paise dene hain', 'gas dalwani hai']) ok(p(t).do !== 'billask', t);
+  eq(p('rent 35 hazar bijli 9 hazar net 3000', ask).list, [{ name: 'Rent', amt: 35000 }, { name: 'Bijli bill', amt: 9000 }, { name: 'Internet bill', amt: 3000 }]); eq(p('30000', ask).list, [{ name: 'Rent', amt: 30000 }]); eq(p('30000 8000 2000', { ask: 'bills', want: ['Rent', 'Bijli bill', 'Gas bill'] }).list.map((x) => x.amt), [30000, 8000, 2000]);
+  eq(p('kiraya 25000, bijli 7000, maid 4000', ask).list.map((x) => x.name), ['Rent', 'Bijli bill', 'Maid']); eq(p('rent 30k aur bijli bhi hai', ask).more, ['Bijli bill']); eq(p('bijli gas aur internet', ask).want, ['Rent', 'Bijli bill', 'Gas bill', 'Internet bill']);
+  const pairs = (t) => p(t, ask).list.map((x) => x.name + ' ' + x.amt).join(', ');
+  for (const [a, b] of [['rent 45000 bijli 12000 aur gas bhi hai', 'Rent 45000, Bijli bill 12000'], ['45000 rent, 12000 bijli', 'Rent 45000, Bijli bill 12000'], ['45000 rent 12000 bijli aur 3000 net', 'Rent 45000, Bijli bill 12000, Internet bill 3000'], ['ghar ka kiraya 45,000 hai aur bijli ka bill 12,000 aata hai', 'Rent 45000, Bijli bill 12000'], ['rent 45 hazar, bijli 12 hazar, maid 5 hazar', 'Rent 45000, Bijli bill 12000, Maid 5000'], ['bijli aur gas, rent 30000', 'Rent 30000'], ['rent 30k bijli 8k', 'Rent 30000, Bijli bill 8000'], ['rent is 50000 and electricity is 10000', 'Rent 50000, Bijli bill 10000'], ['school fees 12000 net 2500', 'School fees 12000, Internet bill 2500'], ['rent 30000 har mahine 5 tareekh ko', 'Rent 30000']]) eq(pairs(a), b, a);
+  eq(p('bijli aur gas, rent 30000', ask).more, ['Bijli bill', 'Gas bill']); eq(p('rent and bills deyny hy', ask), { do: 'billask', want: ['Rent'], any: true });
+  for (const t of ['bas itne hi', 'koi bill nahi', 'nahi', 'that is all']) eq(p(t, ask).do, 'billdone', t); eq(p('pata nahi', ask).do, 'billguess'); eq(p('burger 900 khaya', ask).do, 'spend'); eq(p('500 petrol', ask).do, 'spend');
+});

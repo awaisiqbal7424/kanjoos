@@ -394,10 +394,46 @@ function dateIn(t, today) {
 }
 /* monthly bills and the daily limit */
 const ALL = /\b(sab|sabhi|saara|saare|sare|sari|saari|all|everything|every thing|poora|pura|poori|puri)\b/, WIPE = /\b(zero|delete|mita\w*|hata\w*|saaf|clear|reset|remove|erase|wipe|naye sire|(dobara|dubara|phir) se|(dobara|dubara) set)\b/;
+/* "rent and bills deyny hy": the fixed bills of a month, asked for one after the other until all have an amount */
+const KINDS = [['Rent', /\b(rent|kiray\w*|kiraa?ya|karaya|kraya)\b/], ['Bijli bill', /\b(bijl\w*|bijly|electric\w*|light)\b/], ['Gas bill', /\bgas\b/], ['Internet bill', /\b(net|internet|wifi|wi-fi|ptcl)\b/], ['Paani bill', /\b(paani|pani|water)\b/], ['Phone bill', /\b(phone|mobile)\b/], ['School fees', /\b(fees?|school|tuition)\b/], ['Committee', /\b(committee|comm?ittee|kameti|comiti|kamiti)\b/], ['Installment', /\b(qist\w*|kist|installments?|emi)\b/]];
+const kindsIn = (t) => KINDS.filter((k) => k[1].test(t)).map((k) => k[0]), OWE = /\b(d[aei]+[iy]*n[iyae]+|dainy|bharn\w*|bhart\w*|pay|payable|due|owe|have to|need to|har mahin\w*|every month|monthly)\b/, PAID = /\b(paid|diya|diye|dia|dediya|dedia|de di\w*|bhar di\w*|bhara|ada|kar diy?a|ho gay?[aei]+|jama)\b/;
+/* which amount belongs to which bill: "rent 45000 bijli 12000 aur gas bhi" and also "45000 rent, 12000 bijli" */
+function billPairs(t, st, today) {
+  const spots = []; KINDS.forEach((k) => { const m = k[1].exec(t); if (m) spots.push([m.index, m.index + m[0].length, k[0]]); }); spots.sort((a, b) => a[0] - b[0]); if (!spots.length) return [];
+  const first = t.search(/\d/), nameFirst = first < 0 || spots[0][0] < first, out = [], num = (x) => amounts(x).filter((v) => v >= 50)[0], other = (x) => { if (!num(x)) return; items(x, st, today).forEach((i) => { if (i.name !== 'Expense' && !kindsIn(clean(i.name)).length) out.push({ name: cap(i.name), amt: i.amt }); }); };
+  if (nameFirst) other(t.slice(0, spots[0][0]));
+  spots.forEach((p, i) => {
+    const seg = nameFirst ? t.slice(p[1], (spots[i + 1] || [t.length])[0]) : t.slice(i ? spots[i - 1][1] : 0, p[0]), bits = seg.split(/,(?!\d{3}\b)|\baur\b|\band\b|;|\n/), at = nameFirst ? bits.findIndex((x) => num(x)) : bits.map((x) => !!num(x)).lastIndexOf(true);
+    if (at >= 0) out.push({ name: p[2], amt: num(bits[at]) }); bits.forEach((x, j) => { if (j !== at) other(x); });
+  });
+  if (!nameFirst) other(t.slice(spots[spots.length - 1][1])); return out;
+}
+function billTalk(text, t, st, today) {
+  const on = st.ctx && st.ctx.ask === 'bills' ? st.ctx : null, kinds = kindsIn(t), had = (k) => (st.bills || []).some((b) => (KINDS.find((x) => x[0] === k) || [0, /^$/])[1].test(clean(b.name))), asks = /\?|\b(kitn\w*|kab|kya|kaun|kon|kn|baqi|list|show|reh|bache|left|how|which|what|delete|hata\w*|remove|kaise|kyun)\b/.test(t);
+  if (!on) {
+    if (asks || PAID.test(t) || amounts(t).length || !OWE.test(t) || !(kinds.length || /\bbills?\b/.test(t))) return null;
+    const want = kinds.filter((k) => !had(k)), any = /\bbills\b/.test(t) && !(st.bills || []).some((b) => clean(b.name) !== 'rent'); return want.length || any ? { do: 'billask', want, any } : { do: 'bills' };
+  }
+  const it = items(text, st, today), left = on.want || [];
+  if (it.length && !PAID.test(t)) {
+    const named = it.map((x) => ({ amt: x.amt, k: x.name === 'Expense' ? '' : kindsIn(clean(x.name))[0] || '', name: x.name, cat: x.cat })), bare = amounts(t).filter((v) => v >= 100);
+    /* only numbers: they belong to the bills just asked for, in the same order */
+    if (!kinds.length && named.every((x) => x.name === 'Expense')) { if (left.length && bare.length <= left.length) return { do: 'billset', list: bare.map((a, i) => ({ name: left[i], amt: a })) }; if (!left.length) return null; }
+    if (kinds.length) { const list = billPairs(t, st, today), got = list.map((x) => x.name); if (list.length) return { do: 'billset', list, more: kinds.filter((k) => !got.includes(k) && !had(k)) }; }
+    else if (named.every((x) => x.name !== 'Expense' && !['Food', 'Transport', 'Shopping'].includes(x.cat))) return { do: 'billset', list: named.map((x) => ({ name: cap(x.name), amt: x.amt })), more: [] };
+    return null;
+  }
+  if (/\b(pata nah\w*|pta n\w*|not sure|dont know|don't know|no idea|yaad nah\w*|maloom nah\w*|andaza nah\w*)\b/.test(t)) return { do: 'billguess' };
+  if (/\bbills\b/.test(t) && !asks && OWE.test(t) && kinds.every((k) => k === 'Rent') && !(st.bills || []).some((b) => clean(b.name) !== 'rent')) return { do: 'billask', want: ['Rent'].filter((k) => !had(k) && (kinds.length || left.includes(k))), any: true };
+  if (kinds.length && !asks) return { do: 'billask', want: [...new Set(left.concat(kinds))].filter((k) => !had(k)) };
+  if (/^(aur )?(bas|bus|nah\w*|nai|no|nope|none|nothing|koi (aur )?(bill )?nah\w*|itne? hi|that ?i?s all|thats all|done|ho gay?a|skip|chh?or\w*|rehne do|baad me\w*|later)\b/.test(t) && t.split(' ').length < 7) return { do: 'billdone' };
+  return null;
+}
 function plans(text, t, st, today) {
   const c = st.ctx || {};
   if (/\b(wapas la\w*|restore|undo reset|bring (it )?back)\b/.test(t) && st.trash) return { do: 'restore' };
   if (!/\b(limit|bills? (de|diy))\b/.test(t) && (/^(please )?reset\b|\b(start over|start fresh|start again|naye sire se|zero se shuru|reset (kar\w*|do|everything|all|app))\b/.test(t) || (ALL.test(t) && WIPE.test(t)))) return { do: 'reset', only: /\b(kharch\w*|expenses?|spending|records?|entries)\b/.test(t) && !/\b(salary|income|goal|sab kuch\w*|everything)\b/.test(t) };
+  const bt = billTalk(text, t, st, today); if (bt) return bt;
   if (c.ask === 'billday') { const m = /^\D*(\d{1,2})\D*$/.exec(t); if (m && m[1] >= 1 && m[1] <= 31) return { do: 'billday', id: c.id, day: Number(m[1]) }; }
   const DAY = '(din|date|tareekh|tarikh|day|days)', MOST = '(sab ?se (zyada|ziada|zada|ziyada|mehnga|bara)|most|highest|biggest|expensive|max|maximum|zyada|mehnga|mehngi)';
   if (new RegExp('\\b' + MOST + '\\b.*\\b' + DAY + '\\b|\\b' + DAY + '\\b.*\\b' + MOST + '\\b').test(t) && !/\b(limit|bill|daily|kar do|kardo)\b/.test(t) && !amounts(t).some((x) => x > 31)) return { do: 'topday' };
@@ -562,6 +598,6 @@ function merge(base, mine, theirs) {
   if (!eq(m, t) && !eq(m, b) && !eq(t, b)) { const q = t.find((x) => !x.k && x.text); if (q) { out.old = (out.old || []).concat({ at: Date.now(), title: cap(q.text.slice(0, 60)), m: t }); } }
   return valid(out);
 }
-root.K = { strip, merge, same, CATS, byDay, billFor, startsWhen, snap, changes, note, fresh, cycle, summary, keepPlan, parse, items, category, looksLikeAlert, parseAlert, parseReceipt, photoReceipt, billGroups, yearPlan, planWords, tipWords, answer, lang, pick, amounts, plainFood, onlyMeal, mealIn, extra, roman, spell, future, big, fmt, cap, day, toDate, addDays, diff, uid, csv, valid, clean };
+root.K = { strip, merge, same, CATS, byDay, billFor, startsWhen, snap, changes, note, fresh, cycle, summary, keepPlan, parse, items, category, looksLikeAlert, parseAlert, parseReceipt, photoReceipt, billGroups, kinds: KINDS.map((k) => k[0]), kindsIn, yearPlan, planWords, tipWords, answer, lang, pick, amounts, plainFood, onlyMeal, mealIn, extra, roman, spell, future, big, fmt, cap, day, toDate, addDays, diff, uid, csv, valid, clean };
 if (typeof module !== 'undefined') module.exports = root.K;
 })(typeof window !== 'undefined' ? window : globalThis);
