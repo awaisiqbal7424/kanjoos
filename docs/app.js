@@ -447,7 +447,7 @@ function voiceHelp() {
   sheet('Speak with your keyboard', (close) => [h('div', {}, 'Your phone did not let Kanjoos use the mic directly. The keyboard mic works just as well:'),
     ['Tap the message box.', 'Tap the mic on your keyboard and speak.', 'Tap the arrow to send.'].map((x, i) => h('div', { class: 'row', style: 'justify-content:flex-start' }, h('b', {}, i + 1), h('span', { style: 'font-weight:400;white-space:normal' }, x))),
     iOS ? h('div', { class: 'mut sm' }, 'To speak Urdu on iPhone, add the Hindi keyboard: Settings > General > Keyboard > Keyboards. Spoken Hindi and Urdu sound the same, and Kanjoos turns it into Roman Urdu.') : null,
-    h('button', { class: 'bigb', onclick: () => { close(); const i = $('#say'); if (i) i.focus(); } }, 'Open the keyboard')]);
+    h('button', { class: 'bigb', onclick: () => { close(); const i = $('#say'); if (i) i.focus({ preventScroll: true }); } }, 'Open the keyboard')]);
 }
 function voice() {
   if (N) return N.startVoice(st.voice);
@@ -544,7 +544,7 @@ function sheet(title, make, end) {
   const close = () => { layer.replaceChildren(); document.removeEventListener('keydown', esc); if (prev && prev.isConnected) prev.focus({ preventScroll: true }); };
   const esc = (e) => { if (e.key === 'Escape') close(); }; document.addEventListener('keydown', esc);
   layer.replaceChildren(h('div', { class: 'veil', onclick: (e) => { if (e.target.className === 'veil') close(); } }, h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': title, tabindex: '-1' }, h('h2', {}, title), make(close), h('button', { class: 'bigb soft', onclick: close }, end || 'Cancel'))));
-  layer.querySelector('.sheet').focus();
+  layer.querySelector('.sheet').focus({ preventScroll: true });
 }
 const field = (l, i) => h('label', { class: 'fld' }, l, i);
 function chips(get, set) { const w = h('div', { class: 'wrap' }); const draw = () => w.replaceChildren(...K.CATS.map((c) => h('button', { class: 'pill' + (get() === c ? ' sel' : ''), 'aria-pressed': String(get() === c), onclick: () => { set(c); draw(); } }, c))); draw(); return w; }
@@ -570,7 +570,7 @@ function kbubble(m) {
     m.acts ? h('div', { class: 'wrap' }, m.acts.map((a, i) => h('button', { class: 'pill' + (i === 0 && m.acts.length < 4 ? ' dk' : ''), onclick: () => act(m, a[1], a[2]) }, a[0]))) : null));
 }
 function chatTab() {
-  if (!st.chat.length && !busy) return h('div', { class: 'body' }, h('div', { class: 'hero' }, face(140), h('h1', {}, first() ? first() + ', what did you spend today?' : 'What did you spend today?'), h('div', { class: 'wrap' }, ['200 chai', '500 petrol', 'How can I save more?'].map((t) => h('button', { class: 'pill', onclick: () => { if (/afford|How/.test(t)) return send(t); const i = $('#say'); draft = t; render(); const j = $('#say'); j.focus(); } }, t)))));
+  if (!st.chat.length && !busy) return h('div', { class: 'body' }, h('div', { class: 'hero' }, face(140), h('h1', {}, first() ? first() + ', what did you spend today?' : 'What did you spend today?'), h('div', { class: 'wrap' }, ['200 chai', '500 petrol', 'How can I save more?'].map((t) => h('button', { class: 'pill', onclick: () => { if (/afford|How/.test(t)) return send(t); const i = $('#say'); draft = t; render(); const j = $('#say'); j.focus({ preventScroll: true }); } }, t)))));
   let d = ''; const log = h('div', { class: 'log' });
   st.chat.slice(-60).forEach((m) => { if (m.d !== d) { d = m.d; log.append(h('div', { class: 'when' }, K.cap(niceDay(d)))); } log.append(m.k ? kbubble(m) : h('div', { class: 'me' }, m.img ? h('img', { src: m.img, alt: 'Your receipt photo' }) : m.text)); });
   if (busy || (thinking && !(st.chat[st.chat.length - 1] || {}).wait)) log.append(kbubble({ wait: 1 }));
@@ -585,7 +585,7 @@ function composer() {
   const go = h('button', { class: 'go', type: 'submit' }), inp = h('input', { id: 'say', autocomplete: 'off', autocapitalize: 'none', enterkeyhint: 'send', placeholder: 'Ask Kanjoos', 'aria-label': 'Say or type what you spent' });
   const sync = () => { draft = inp.value; const on = !!draft.trim(), wait = thinking && !on; go.replaceChildren(ic(wait ? 'stop' : 'up', 22)); go.className = on ? 'go on' : 'go'; go.disabled = !on && !wait; go.setAttribute('aria-label', wait ? 'Stop' : 'Send'); }; inp.value = draft; inp.addEventListener('input', sync); sync();
   const plus = () => sheet('Add', (close) => [h('button', { class: 'bigb', onclick: () => { close(); file.click(); } }, 'Photo of a receipt'), h('button', { class: 'bigb soft', onclick: () => { close(); addIncome(); } }, 'Other income'), h('div', { class: 'mut sm' }, 'You can also paste a bank message in the chat.')]);
-  return h('div', { class: 'comp' }, h('form', { onsubmit: (e) => { e.preventDefault(); const t = inp.value; if (!t.trim()) { if (halt) halt(); return; } draft = ''; const f = document.activeElement === inp; send(t); if (f) $('#say').focus(); } }, h('button', { class: 'rb', type: 'button', 'aria-label': 'Add a receipt or income', onclick: plus }, ic('plus', 24)), inp, file, h('button', { class: 'rb mic', type: 'button', 'aria-label': 'Speak', onclick: voice }, ic('mic', 23)), go));
+  return h('div', { class: 'comp' }, h('form', { onsubmit: (e) => { e.preventDefault(); const t = inp.value; if (!t.trim()) { if (halt) halt(); return; } draft = ''; const f = document.activeElement === inp; send(t); if (f) $('#say').focus({ preventScroll: true }); } }, h('button', { class: 'rb', type: 'button', 'aria-label': 'Add a receipt or income', onclick: plus }, ic('plus', 24)), inp, file, h('button', { class: 'rb mic', type: 'button', 'aria-label': 'Speak', onclick: voice }, ic('mic', 23)), go));
 }
 function monthTab() {
   const t = today(), s = K.summary(st, t, back), q = (n) => Math.round(n).toLocaleString('en-US');
@@ -669,7 +669,7 @@ function editBill(x) {
   const has = x && K.summary(st, today(), 0).bills.find((b) => b.id === x.id), name = h('input', { value: x ? x.name : '', placeholder: 'Rent, electricity, card bill', maxlength: '40' }), amt = h('input', { inputmode: 'numeric', value: x ? String(x.amt) : '', placeholder: '30000' }), d = h('input', { inputmode: 'numeric', value: x && x.day ? String(x.day) : '', placeholder: '5', maxlength: '2' });
   const dup = h('input', { type: 'checkbox', class: 'sw', checked: x ? !!x.dup : true }), paid = h('input', { type: 'checkbox', class: 'sw', checked: !!(has && has.paid) });
   const card = h('label', { class: 'line' }, h('span', {}, 'I write my card shopping in Kanjoos', h('br'), h('span', { class: 'mut sm' }, 'Then this bill is not counted a second time')), dup), show = () => { card.style.display = /\bcard\b/i.test(name.value) ? '' : 'none'; }; name.addEventListener('input', show); show();
-  sheet(x ? 'Edit bill' : 'Add a monthly bill', (close) => [x ? null : h('div', { class: 'wrap' }, ['Rent', 'Electricity', 'Gas', 'Internet', 'Card bill', 'School fees'].map((n) => h('button', { class: 'pill', onclick: () => { name.value = n; show(); amt.focus(); } }, n))), field('Name', name), field('About how much', amt), field('Due on day (1 to 31)', d), card, h('label', { class: 'line' }, h('span', {}, 'Paid this month'), paid),
+  sheet(x ? 'Edit bill' : 'Add a monthly bill', (close) => [x ? null : h('div', { class: 'wrap' }, ['Rent', 'Electricity', 'Gas', 'Internet', 'Card bill', 'School fees'].map((n) => h('button', { class: 'pill', onclick: () => { name.value = n; show(); amt.focus({ preventScroll: true }); } }, n))), field('Name', name), field('About how much', amt), field('Due on day (1 to 31)', d), card, h('label', { class: 'line' }, h('span', {}, 'Paid this month'), paid),
     h('button', { class: 'bigb', onclick: () => {
       const v = Number(amt.value.replace(/,/g, '')), n = Number(d.value) || 0, nm = name.value.trim(); if (!nm) return toast('Write the name first.'); if (!(v > 0)) return toast('Write the amount first.'); if (n < 0 || n > 31) return toast('The day must be 1 to 31.');
       const b = x || { id: K.uid() }; Object.assign(b, { name: nm, amt: v, day: Math.round(n), dup: /\bcard\b/i.test(nm) && dup.checked }); if (!x) st.bills.push(b); const old = !x && billAdded(b), was = old || (has && has.paid);
@@ -729,7 +729,7 @@ function nameSheet() { sheet('What should I call you?', (close) => { const [i, b
 function meCard() {
   const n = first();
   if (n || me) return h('button', { class: 'mc', 'aria-label': 'Change your name', onclick: nameSheet }, h('span', { class: 'av' }, (n || me.email || '?').slice(0, 1).toUpperCase()), h('span', { class: 'mt' }, h('b', {}, n || 'Add your name'), me ? h('span', {}, me.email) : null, h('span', { class: 'synced' }, me ? syncText() : 'Records are only on this phone')), ic('pen', 20));
-  const i = h('input', { placeholder: 'Your name', maxlength: '20', autocomplete: 'given-name', enterkeyhint: 'done', 'aria-label': 'Your name' }), go = (e) => { e.preventDefault(); if (!i.value.trim()) return i.focus(); st.name = i.value.trim(); save(); render(); ping(); toast('Hello, ' + first() + '!'); };
+  const i = h('input', { placeholder: 'Your name', maxlength: '20', autocomplete: 'given-name', enterkeyhint: 'done', 'aria-label': 'Your name' }), go = (e) => { e.preventDefault(); if (!i.value.trim()) return i.focus({ preventScroll: true }); st.name = i.value.trim(); save(); render(); ping(); toast('Hello, ' + first() + '!'); };
   return h('div', { class: 'mc ask' }, h('div', {}, face(58), h('span', { class: 'mt' }, h('b', {}, 'What should I call you?'), h('span', {}, 'Records are only on this phone'))), h('form', { onsubmit: go }, i, h('button', { type: 'submit' }, 'Save')));
 }
 function setTab() {
@@ -946,9 +946,27 @@ function render(end) {
   if (dock) { const fit = () => { const low = body.scrollHeight - body.scrollTop - body.clientHeight < 40; body.style.paddingBottom = dock.offsetHeight + 34 + 'px'; if (low && tab === 'chat') body.scrollTop = body.scrollHeight; }; fit(); if (window.ResizeObserver) { watch = new ResizeObserver(fit); watch.observe(dock); } }
   if (end || (tab === 'chat' && !old)) body.scrollTop = body.scrollHeight; else body.scrollTop = at;
 }
-function size() { const v = window.visualViewport; if (!v) return; const kb = innerHeight - v.height > 120; document.documentElement.style.setProperty('--vh', v.height + 'px'); document.documentElement.style.setProperty('--vt', (kb ? Math.max(0, v.offsetTop) : 0) + 'px'); document.documentElement.classList.toggle('kb', kb); if (kb) { if (scrollY) scrollTo(0, 0); const l = $('#log'); if (l) l.scrollTop = l.scrollHeight; } }
-if (window.visualViewport && !N) { visualViewport.addEventListener('resize', size); visualViewport.addEventListener('scroll', size); document.addEventListener('focusout', () => setTimeout(() => { scrollTo(0, 0); size(); }, 80)); }
-addEventListener('online', () => { later(500); ping(); });
+/* ---------- the keyboard ----------
+   iPhone does not make room for the keyboard: it slides the view down, and iOS 26 shrinks innerHeight at the same time.
+   So the keyboard is noticed by comparing with the tallest this screen has been, and the app follows the part that can be seen. */
+let tall = 0, wide = 0;
+const typing = (e) => !!e && e.matches && e.matches('input:not([type=checkbox]):not([type=range]):not([type=file]):not([type=time]):not([type=date]),textarea');
+function size() {
+  const v = window.visualViewport, d = document.documentElement; if (!v) return; if (v.width !== wide) { wide = v.width; tall = 0; } tall = Math.max(tall, v.height, typing(document.activeElement) ? 0 : innerHeight);
+  const kb = tall - v.height > 120, was = d.classList.contains('kb');
+  d.style.setProperty('--vh', v.height + 'px'); d.style.setProperty('--vt', (kb ? Math.max(0, v.offsetTop) : 0) + 'px'); d.classList.toggle('kb', kb);
+  if (!kb) { if (was) scrollTo(0, 0); return; }
+  const l = $('#log'), e = document.activeElement; if (l && !was) l.scrollTop = l.scrollHeight;
+  /* the box being typed in must be in view inside its own page or sheet */
+  const p = typing(e) && e.closest('.sheet,.body'); if (p) { const r = e.getBoundingClientRect(), q = p.getBoundingClientRect(); if (r.bottom > q.bottom - 12) p.scrollTop += r.bottom - q.bottom + 24; else if (r.top < q.top + 60) p.scrollTop -= q.top + 60 - r.top; }
+}
+if (window.visualViewport && !N) {
+  visualViewport.addEventListener('resize', size); visualViewport.addEventListener('scroll', size); addEventListener('resize', size); size();
+  document.addEventListener('focusin', () => [60, 300, 600].forEach((t) => setTimeout(size, t))); document.addEventListener('focusout', () => setTimeout(() => { if (!typing(document.activeElement)) scrollTo(0, 0); size(); }, 80));
+  /* open the keyboard ourselves, so iPhone has no reason to slide the page */
+  let at = null; document.addEventListener('touchstart', (e) => { const t = e.touches[0]; at = [t.clientX, t.clientY]; }, { passive: true });
+  document.addEventListener('touchend', (e) => { const el = e.target, t = e.changedTouches[0]; if (!iOS || !at || !typing(el) || el === document.activeElement || Math.abs(t.clientX - at[0]) + Math.abs(t.clientY - at[1]) > 12) return; e.preventDefault(); el.focus({ preventScroll: true }); }, { passive: false });
+}
 document.addEventListener('visibilitychange', () => { sync(); ping(document.hidden); if (!document.hidden) { edge(isDark(), true); pull(); const n = nudge(), r = reminder() || n; if (n) save(); if (!$('#layer').firstChild && document.activeElement.id !== 'say' && !['setup', 'allow'].includes(tab)) render(r); } });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (!st.theme) render(); });
 addEventListener('storage', (e) => { if (e.key === KEY) { st = load(); shot = K.snap(st); render(); } });

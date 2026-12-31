@@ -34,7 +34,7 @@ h1,h2{margin:0;font-weight:600}
 .nav{position:relative}.nav nav{display:flex;justify-content:space-between}
 .nav button{width:68px;height:46px;border-radius:23px;display:flex;align-items:center;justify-content:center;color:var(--mut)}
 .nav .on{background:var(--soft);color:var(--fg)}.nav .on svg{stroke-width:2.4}.nav button.on:first-child svg,.nav .on rect,.nav .on circle{fill:currentColor}.nav .on rect~path{stroke:var(--soft);stroke-width:1.9}.nav button.on:nth-child(2) svg{stroke-width:3.4}
-.kb .nav{display:none}
+.kb .nav{display:none}.kb .sheet{max-height:100%;padding-bottom:16px}
 .mut{color:var(--mut)}.b{font-weight:600}.sm{font-size:14px;line-height:20px}
 .pill{min-height:44px;border-radius:22px;padding:8px 18px;font-weight:500;font-size:15px;line-height:20px;background:var(--soft);color:var(--fg)}
 .pill.dk{background:var(--btn);color:var(--btnfg)}.pill.sel{background:var(--y);color:var(--ink)}
@@ -94,7 +94,7 @@ input[type=range]::-moz-range-thumb{width:32px;height:32px;border-radius:16px;ba
 input.sw{-webkit-appearance:none;appearance:none;flex:none;width:54px;height:32px;margin:0;border-radius:16px;background:radial-gradient(circle at 16px 16px,#fff 11.5px,transparent 12px) #858B98}
 input.sw:checked{background:radial-gradient(circle at 38px 16px,#fff 11.5px,transparent 12px) #0B6B4F}
 .fld{display:block;font-size:14px;line-height:20px;color:var(--mut)}.fld input,.fld select{display:block;width:100%;height:52px;margin-top:4px;border:0;border-radius:26px;background:var(--soft);color:var(--fg);padding:0 20px;font-size:17px;-webkit-appearance:none;appearance:none}
-.veil{position:fixed;inset:0;background:rgba(10,11,14,.55);display:flex;align-items:flex-end;justify-content:center}
+.veil{position:fixed;left:0;right:0;top:var(--vt,0px);height:var(--vh,100dvh);background:rgba(10,11,14,.55);display:flex;align-items:flex-end;justify-content:center}
 .sheet{width:100%;max-width:560px;max-height:88%;overflow-y:auto;background:var(--bg);border-radius:34px 34px 0 0;padding:22px 20px calc(20px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px}
 .sheet h2{font-size:22px;line-height:28px}
 #toast{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);max-width:90%;background:var(--btn);color:var(--btnfg);border-radius:22px;padding:11px 18px;font-size:15px;line-height:20px;visibility:hidden}#toast.on{visibility:visible}
@@ -106,7 +106,7 @@ input.sw:checked{background:radial-gradient(circle at 38px 16px,#fff 11.5px,tran
 
 /* side list of chats: the app slides right to show it */
 #app{transition:transform .2s ease}.drawer #app{transform:translateX(min(86vw,400px));opacity:.45}
-.dwrap{position:fixed;inset:0;z-index:20}.drawer .drawer{transform:none}
+.dwrap{position:fixed;left:0;right:0;top:var(--vt,0px);height:var(--vh,100dvh);z-index:20}.drawer .drawer{transform:none}
 div.drawer{position:absolute;left:0;top:0;bottom:0;width:min(86vw,400px);background:var(--bg);transform:translateX(-100%);transition:transform .2s ease;display:flex;flex-direction:column;outline:none;border-right:1px solid var(--line)}
 .dt{display:flex;justify-content:space-between;align-items:center;padding:calc(env(safe-area-inset-top) + 12px) 12px 8px 22px;font-size:28px;line-height:36px;font-weight:600;letter-spacing:-.5px}.ios .dt{padding-top:calc(env(safe-area-inset-top) + 22px)}
 .dlist{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:6px 10px 100px}
