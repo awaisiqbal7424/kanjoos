@@ -117,7 +117,7 @@ const DV = { 'क': 'k', 'ख': 'kh', 'ग': 'g', 'घ': 'gh', 'च': 'ch', 'छ
 const DN = { 'क': 'q', 'ख': 'kh', 'ग': 'g', 'ज': 'z', 'ड': 'r', 'ढ': 'rh', 'फ': 'f' };
 const DM = { 'ा': 'a', 'ि': 'i', 'ी': 'i', 'ु': 'u', 'ू': 'u', 'ृ': 'ri', 'े': 'e', 'ै': 'ai', 'ो': 'o', 'ौ': 'au', 'ॉ': 'o', 'ॅ': 'e' };
 const DI = { 'अ': 'a', 'आ': 'aa', 'इ': 'i', 'ई': 'i', 'उ': 'u', 'ऊ': 'u', 'ए': 'e', 'ऐ': 'ai', 'ओ': 'o', 'औ': 'au', 'ऑ': 'o' };
-const DW = { 'पेट्रोल': 'petrol', 'चाय': 'chai', 'खाना': 'khana', 'खाने': 'khane', 'दूध': 'doodh', 'अंडे': 'anday', 'रोटी': 'roti', 'सब्जी': 'sabzi', 'सब्ज़ी': 'sabzi', 'सिगरेट': 'cigarette', 'सौ': 'sau', 'हजार': 'hazar', 'हज़ार': 'hazar', 'लाख': 'lakh', 'एक': 'ek', 'दो': 'do', 'तीन': 'teen', 'चार': 'char', 'पांच': 'panch', 'पाँच': 'panch', 'छह': 'chay', 'छः': 'chay', 'छे': 'chay', 'सात': 'saat', 'आठ': 'aath', 'नौ': 'nau', 'दस': 'das', 'डेढ़': 'dedh', 'ढाई': 'dhai', 'साढ़े': 'saadhe', 'और': 'aur', 'में': 'mein', 'बिल': 'bill', 'बिजली': 'bijli', 'किराया': 'kiraya', 'तनख्वाह': 'tankhwa', 'तनखा': 'tankhwa', 'सैलरी': 'salary', 'कल': 'kal', 'आज': 'aaj', 'कितना': 'kitna', 'कितने': 'kitne', 'बचा': 'bacha', 'जूते': 'jootay', 'कपड़े': 'kapray', 'दवाई': 'dawai', 'बर्गर': 'burger', 'शॉपिंग': 'shopping', 'रिक्शा': 'rickshaw', 'रुपये': 'rupay', 'रुपए': 'rupay', 'रूपये': 'rupay' };
+const DW = { 'जीरो': 'zero', 'ज़ीरो': 'zero', 'जेरो': 'zero', 'ज़ेरो': 'zero', 'कुछ': 'kuch', 'डिलीट': 'delete', 'डिलिट': 'delete', 'गैस': 'gas', 'फूडपांडा': 'Foodpanda', 'फ़ूडपांडा': 'Foodpanda', 'पार्टी': 'party', 'यार': 'yaar', 'ज्यादा': 'zyada', 'ज़्यादा': 'zyada', 'हुआ': 'hua', 'हुई': 'hui', 'हुए': 'hue', 'गई': 'gayi', 'गयी': 'gayi', 'गए': 'gaye', 'गये': 'gaye', 'आई': 'aayi', 'आयी': 'aayi', 'आए': 'aaye', 'दिए': 'diye', 'दिये': 'diye', 'दी': 'di', 'लिए': 'liye', 'लिये': 'liye', 'लिया': 'liya', 'तारीख': 'tareekh', 'तारीख़': 'tareekh', 'महीने': 'mahine', 'महीना': 'mahina', 'साथ': 'saath', 'बाद': 'baad', 'सगरेट': 'cigarette', 'सगरीद': 'cigarette', 'सिग्रेट': 'cigarette', 'बिरयानी': 'biryani', 'बिर्यानी': 'biryani', 'मैंने': 'maine', 'मैने': 'maine', 'मैं': 'main', 'नहीं': 'nahi', 'चाहिए': 'chahiye', 'करूं': 'karoon', 'करूँ': 'karoon', 'बचाऊं': 'bachaun', 'बचाऊँ': 'bachaun', 'मोबाइल': 'mobile', 'इंटरनेट': 'internet', 'लिमिट': 'limit', 'सेविंग': 'saving', 'सेविंग्स': 'savings', 'गोल': 'goal', 'होटल': 'hotel', 'रेस्टोरेंट': 'restaurant', 'कॉफी': 'coffee', 'पिज़्ज़ा': 'pizza', 'पिज्जा': 'pizza', 'ऑर्डर': 'order', 'ऊबर': 'Uber', 'उबर': 'Uber', 'करीम': 'Careem', 'इनड्राइव': 'inDrive', 'ट्रांसफर': 'transfer', 'ईजीपैसा': 'Easypaisa', 'ईज़ीपैसा': 'Easypaisa', 'जैज़कैश': 'JazzCash', 'जैजकैश': 'JazzCash', 'फीस': 'fees', 'फ़ीस': 'fees', 'स्कूल': 'school', 'दोस्त': 'dost', 'खर्चा': 'kharcha', 'ख़र्चा': 'kharcha', 'खर्च': 'kharch', 'पैसे': 'paise', 'कार्ड': 'card', 'टैक्सी': 'taxi', 'बस': 'bas', 'सब': 'sab', 'घर': 'ghar', 'बाल': 'baal', 'बाजार': 'bazaar', 'बाज़ार': 'bazaar', 'सामान': 'saman', 'राशन': 'rashan', 'कैंसल': 'cancel', 'हटा': 'hata', 'रिमूव': 'remove', 'पेट्रोल': 'petrol', 'चाय': 'chai', 'खाना': 'khana', 'खाने': 'khane', 'दूध': 'doodh', 'अंडे': 'anday', 'रोटी': 'roti', 'सब्जी': 'sabzi', 'सब्ज़ी': 'sabzi', 'सिगरेट': 'cigarette', 'सौ': 'sau', 'हजार': 'hazar', 'हज़ार': 'hazar', 'लाख': 'lakh', 'एक': 'ek', 'दो': 'do', 'तीन': 'teen', 'चार': 'char', 'पांच': 'panch', 'पाँच': 'panch', 'छह': 'chay', 'छः': 'chay', 'छे': 'chay', 'सात': 'saat', 'आठ': 'aath', 'नौ': 'nau', 'दस': 'das', 'डेढ़': 'dedh', 'ढाई': 'dhai', 'साढ़े': 'saadhe', 'और': 'aur', 'में': 'mein', 'बिल': 'bill', 'बिजली': 'bijli', 'किराया': 'kiraya', 'तनख्वाह': 'tankhwa', 'तनखा': 'tankhwa', 'सैलरी': 'salary', 'कल': 'kal', 'आज': 'aaj', 'कितना': 'kitna', 'कितने': 'kitne', 'बचा': 'bacha', 'जूते': 'jootay', 'कपड़े': 'kapray', 'दवाई': 'dawai', 'बर्गर': 'burger', 'शॉपिंग': 'shopping', 'रिक्शा': 'rickshaw', 'रुपये': 'rupay', 'रुपए': 'rupay', 'रूपये': 'rupay' };
 function roman(t) {
   t = String(t).normalize('NFC'); if (!/[\u0900-\u097f]/.test(t)) return t;
   return t.replace(/[०-९]/g, (c) => c.charCodeAt(0) - 0x966).replace(/।/g, ' ').replace(/[\u0900-\u097f]+/g, (w) => {
@@ -126,7 +126,10 @@ function roman(t) {
     for (let i = 0; i < c.length; i++) {
       const x = c[i]; if (DI[x]) { o += DI[x]; continue; } if (x === 'ं' || x === 'ँ') { o += 'n'; continue; } if (!DV[x]) continue;
       let j = i + 1, l = DV[x]; if (c[j] === '़') { l = DN[x] || l; j++; } o += l;
-      if (DM[c[j]]) { o += DM[c[j]]; j++; } else if (c[j] === '्') j++; else if (j < c.length) o += 'a';
+      if (DM[c[j]]) { o += DM[c[j]]; j++; } else if (c[j] === '्') j++; else if (j < c.length) {
+        /* the silent "a": karani is said karni, sabase is said sabse */
+        const k2 = c[j + 1] === '़' ? j + 2 : j + 1; if (!(DV[c[j]] && DM[c[k2]] && /[aeiou]$/.test(o.slice(0, -l.length)))) o += 'a';
+      }
       i = j - 1;
     }
     return o;
@@ -405,6 +408,17 @@ function parseAlert(t) {
 }
 
 /* Printed receipts, after the photo has been turned into text */
+/* what the AI saw on a receipt, checked and grouped by category. The parts always add up to the total */
+function photoReceipt(o, learn) {
+  const cents = (v) => Math.round(v * 100) / 100, items = (o.items || []).filter((x) => x.name && x.amount > 0).map((x) => ({ name: cap(String(x.name).toLowerCase()).slice(0, 28), amt: x.amount, cat: CATS.includes(x.category) ? x.category : category(x.name, learn) }));
+  const sum = cents(items.reduce((a, x) => a + x.amt, 0)), total = o.total || sum, gap = cents(total - sum), shop = String(o.shop || '').slice(0, 32), groups = [], by = {}; if (!total) return { shop, total: 0, groups, sure: false };
+  items.forEach((x) => { (by[x.cat] = by[x.cat] || []).push(x); }); for (const c in by) groups.push({ cat: c, amt: cents(by[c].reduce((a, x) => a + x.amt, 0)), name: by[c].map((x) => x.name).slice(0, 3).join(', ') }); groups.sort((a, b) => b.amt - a.amt);
+  const main = groups[0] ? groups[0].cat : category(shop, learn) !== 'Other' ? category(shop, learn) : 'Shopping';
+  /* tax or a discount is shared fairly; a bigger difference means the lines were misread, so only the total is used */
+  if (!items.length || gap < -total * 0.35 || gap > total * 0.3) return { shop, total, groups: [{ cat: main, amt: total, name: shop || 'Receipt' }], sure: !!o.total && !items.length };
+  let left = total; groups.forEach((g, i) => { g.amt = i === groups.length - 1 ? cents(left) : cents(g.amt * total / sum); left = cents(left - g.amt); }); if (groups.length === 1 && shop) groups[0].name = shop;
+  return { shop, total, groups, sure: !!o.total };
+}
 function parseReceipt(text, learn) {
   const lines = String(text).split(/\n+/).map((l) => l.replace(/[|_~]+/g, ' ').replace(/\s+/g, ' ').trim()).filter((l) => l.length > 2);
   const num = (l) => { const m = l.replace(/(\d)\s*,\s*(\d{3})/g, '$1$2').replace(/(\d)\s*\.\s*(\d{2})\b/g, '$1.$2').match(/(\d+(?:\.\d{1,2})?)\s*(?:\/-|rs|pkr|=)?\s*$/i); return m ? Number(m[1]) : 0; };
@@ -467,6 +481,6 @@ function merge(base, mine, theirs) {
   if (!eq(m, t) && !eq(m, b) && !eq(t, b)) { const q = t.find((x) => !x.k && x.text); if (q) { out.old = (out.old || []).concat({ at: Date.now(), title: cap(q.text.slice(0, 60)), m: t }); } }
   return valid(out);
 }
-root.K = { strip, merge, same, CATS, byDay, billFor, startsWhen, snap, changes, note, fresh, cycle, summary, keepPlan, parse, items, category, looksLikeAlert, parseAlert, parseReceipt, answer, lang, pick, amounts, plainFood, onlyMeal, mealIn, extra, roman, spell, future, big, fmt, cap, day, toDate, addDays, diff, uid, csv, valid, clean };
+root.K = { strip, merge, same, CATS, byDay, billFor, startsWhen, snap, changes, note, fresh, cycle, summary, keepPlan, parse, items, category, looksLikeAlert, parseAlert, parseReceipt, photoReceipt, answer, lang, pick, amounts, plainFood, onlyMeal, mealIn, extra, roman, spell, future, big, fmt, cap, day, toDate, addDays, diff, uid, csv, valid, clean };
 if (typeof module !== 'undefined') module.exports = root.K;
 })(typeof window !== 'undefined' ? window : globalThis);

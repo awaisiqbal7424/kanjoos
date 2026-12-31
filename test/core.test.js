@@ -185,3 +185,13 @@ test('two phones, one account', () => {
   /* private things never leave the phone */
   const S = K.strip(Object.assign(copy(base), { theme: 'dark', apps: { x: 1 }, chat: [{ text: 'HBL alert', secret: 1 }, { img: 'data:x' }, { text: 'hi', d: '2026-12-30' }], old: [{ at: 1, title: 'x', m: [{ text: 'HBL', secret: 1, d: '' }] }] })); eq([S.chat.length, S.old.length, S.theme, S.apps], [1, 0, undefined, undefined]);
 });
+
+test('receipt from a photo', () => {
+  const it = (n, a, c) => ({ name: n, amount: a, category: c }), P = (o) => K.photoReceipt(o), g = (r) => r.groups.map((x) => [x.name, x.cat, x.amt]);
+  eq(g(P({ shop: 'Imtiaz', total: 1000, items: [it('MILK', 440, 'Food'), it('Shampoo', 420, 'Personal'), it('Bread', 140, 'Food')] })), [['Milk, Bread', 'Food', 580], ['Shampoo', 'Personal', 420]]);
+  /* tax is shared, the parts add up to the total */
+  const t = P({ shop: 'Cafe', total: 1170, items: [it('Tea', 600, 'Food'), it('Soap', 400, 'Personal')] }); eq(t.groups.map((x) => x.amt), [702, 468]);
+  /* lines that cannot be right are ignored; no total means the sum */
+  eq(g(P({ shop: 'Shell', total: 500, items: [it('Petrol', 5000, 'Transport')] })), [['Shell', 'Transport', 500]]); eq(P({ total: 0, items: [it('Tea', 60, 'Odd')] }).total, 60); eq(P({ total: 0, items: [] }).total, 0); eq(g(P({ shop: 'Dvago Pharmacy', total: 900, items: [] }))[0][2], 900);
+});
+test('Hindi letters to Roman Urdu', () => { for (const [a, b] of [['सबसे ज़्यादा', 'sabse zyada'], ['करनी है', 'karni hai'], ['सब कुछ जीरो कर दो', 'sab kuch zero kar do'], ['आज 500 का पेट्रोल डलवाया', 'aaj 500 ka petrol dalwaya'], ['कितने पैसे बचे', 'kitne paise bache'], ['फूडपांडा से 850 का बर्गर मंगवाया', 'Foodpanda se 850 ka burger mangawaya']]) eq(K.roman(a).trim(), b); });

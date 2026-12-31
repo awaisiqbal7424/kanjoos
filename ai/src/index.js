@@ -4,11 +4,8 @@ import { Stats } from './stats.js';
 export { Account, Stats };
 /* Kanjoos AI helper. Gets one chat message and a few totals, returns one short reply. The AI part stores and logs nothing. Logging in is in account.js. */
 const SITES = ['https://kanjoosai.pages.dev', 'https://awaisiqbal7424.github.io', 'https://appassets.androidplatform.net'];
-const MODELS = ['@cf/google/gemma-4-26b-a4b-it', '@cf/qwen/qwen3-30b-a3b-fp8', '@cf/meta/llama-3.1-8b-instruct-fp8-fast'];
-/* other free models this helper may use; the app can only pick one of these by number (for speed checks) */
-const MORE = [...MODELS, '@cf/zai-org/glm-4.7-flash', '@cf/zai-org/glm-5.3-flash', '@cf/openai/gpt-oss-20b', '@cf/meta/llama-4-scout-17b-16e-instruct', '@cf/mistralai/mistral-small-3.1-24b-instruct', '@cf/deepseek-ai/deepseek-v4.1-flash-1214'];
-const EYES = ['@cf/google/gemma-4-26b-a4b-it', '@cf/meta/llama-4-scout-17b-16e-instruct', '@cf/mistralai/mistral-small-3.1-24b-instruct', '@cf/deepseek-ai/deepseek-v4.1-flash-1214'];
-const only = (list, m) => Number.isInteger(m) && list[m] ? [list[m]] : null;
+const MODELS = ['@cf/google/gemma-4-26b-a4b-it', '@cf/zai-org/glm-4.7-flash', '@cf/meta/llama-3.1-8b-instruct-fp8-fast'];
+const EYES = ['@cf/google/gemma-4-26b-a4b-it', '@cf/google/gemma-4-26b-a4b-it'];
 const seen = new Map();
 
 const RULES = `You are Kanjoos AI, a sarcastic, witty, miserly wallet who runs a Pakistani expense app. You are the user's close friend: you roast their spending, but you are on their side.
@@ -20,7 +17,7 @@ reply:
 - It is one continuing conversation. Use the earlier chat: remember plans, places, promises and jokes, call back to them, notice repeats (see habits), and never ask what was already answered.
 - Do not repeat your own earlier sentences. Do not start every reply with "Likh liya" or "Ho gaya".
 - lang "ur" means natural Roman Urdu the way Pakistanis text friends (Latin letters, never Urdu or Hindi script), with "tum". lang "en" means simple English.
-- Every number must come from FACTS, DRAFT or USER. Never invent or calculate numbers. Write money like Rs 1,500. A negative leftToday means they are over today's limit by that much.
+- Every number must come from FACTS, DRAFT or USER. Never invent or calculate numbers. When DRAFT is not "none", FACTS already counts this spending: say leftToday exactly as it is, never subtract again. Write money like Rs 1,500. A negative leftToday means they are over today's limit by that much.
 - FACTS.bills are fixed monthly bills. leftThisMonth and leftToday already leave out money set aside for unpaid bills. Never roast someone for paying rent, electricity, gas or fees; praise them. Remind them of an unpaid bill when it fits.
 - FACTS.name, when given, is the person's first name. Use it now and then, not in every reply, spelled as given. Never guess if they are a man or a woman, so no "bhai" or "behan" unless they say it first.
 - Roast the spending, never the person's looks, family, religion, job or being poor. No sarcasm at all about medicine, illness, funerals, fees for children, or someone in trouble: be kind.
@@ -73,16 +70,19 @@ async function hear(req, env, send, url) {
   const buf = new Uint8Array(await req.arrayBuffer()); if (buf.length < 2000) return send({ error: 'empty' }, 400); if (buf.length > 2000000) return send({ error: 'too long' }, 413);
   const lang = url.searchParams.get('l') === 'en' ? 'en' : 'ur', audio = b64(buf), t0 = Date.now();
   const pass = async (l) => { const r = await env.AI.run(HEAR, { audio, task: 'transcribe', language: l, vad_filter: true, condition_on_previous_text: false, initial_prompt: HINT[l] }); return digits(String((r && r.text) || '').trim().slice(0, 600)); };
-  /* both passes run together; the slower one gets 2.5 seconds more, then we go on without it */
-  const two = (lang === 'en' ? ['en'] : ['ur', 'hi']).map(pass), good = (x) => x.then((v) => v || Promise.reject(new Error('empty'))), limit = Promise.any(two.map(good)).then(() => new Promise((ok) => setTimeout(ok, 2500)), () => {});
+  /* both passes run together; whichever comes second gets a short moment more, then we go on without it */
+  const two = (lang === 'en' ? ['en'] : ['ur', 'hi']).map(pass), good = (x) => x.then((v) => v || Promise.reject(new Error('empty'))), limit = Promise.any(two.map(good)).then(() => new Promise((ok) => setTimeout(ok, 450)), () => {});
   const got = await Promise.allSettled(two.map((x) => Promise.race([x, limit.then(() => '')]))), l = got.map((x) => x.status === 'fulfilled' ? x.value : '').filter(Boolean), t1 = Date.now();
   if (!l.length) return got.some((x) => x.status === 'fulfilled') ? send({ text: '' }) : send({ error: 'busy' }, 503);
   if (l.every((x) => !SCRIPT.test(x))) return send({ text: l[0], raw: l, ms: [t1 - t0] });
+  /* the Hindi-letters pass becomes Roman Urdu by plain rules inside the app, at once. An AI is needed only when the two passes disagree on an amount, or that pass is missing */
+  const hi = l.find((x) => /[\u0900-\u097f]/.test(x)), nums = (x) => amounts(x).slice().sort().join(), loose = /(सौ|सो|हजार|हज़ार)(\s|$|[।,.])/;
+  if (hi && !loose.test(hi) && l.every((x) => nums(x) === nums(hi))) return send({ text: hi, raw: l, ms: [t1 - t0] });
   /* every amount must be one that was heard; a lone "sau" or "hazar" left in the text means the number word was unclear */
   const known = new Set(l.flatMap(amounts)), vague = l.some((x) => /(سو|ہزار|सौ|सो|हजार|हज़ार)(\s|$|[،۔.])/.test(x)), long = Math.max(...l.map((x) => x.length)), fine = (t) => t && t.length < long * 1.9 + 30 && !/\b(provided text|the sentence|the text|expense app|cannot be|transcri\w*)\b/i.test(t) && !SCRIPT.test(t) && (vague || amounts(t).every((n) => n < 100 || known.has(n)));
   const ask = async (model) => { const t = words(await env.AI.run(model, { messages: [{ role: 'system', content: ROMAN }, { role: 'user', content: l.map((x, i) => 'AB'[i] + ': ' + x).join('\n') }], max_tokens: 220, temperature: 0, chat_template_kwargs: { enable_thinking: false } })).replace(/^["']|["']$/g, '').trim(); if (!fine(t)) throw new Error('bad'); return t; };
   /* the second model starts only if the first is slow or wrong */
-  let late; const first = ask(MODELS[0]), wait = new Promise((ok) => { late = setTimeout(ok, 2500); first.catch(ok); }), second = wait.then(() => ask(MODELS[1]));
+  let late; const first = ask(MODELS[0]), wait = new Promise((ok) => { late = setTimeout(ok, 600); first.catch(ok); }), second = wait.then(() => ask(MODELS[1]));
   second.catch(() => {}); try { const text = await Promise.any([first, second]); clearTimeout(late); return send({ text, raw: l, unsure: amounts(text).some((n) => n >= 100 && !known.has(n)) || undefined, ms: [t1 - t0, Date.now() - t1] }); } catch (e) { return send({ text: l[l.length - 1], raw: l, ms: [t1 - t0, Date.now() - t1] }); }
 }
 
@@ -133,10 +133,10 @@ function seenOnReceipt(t) {
   const n = (v) => { v = typeof v === 'string' ? Number(v.replace(/[^\d.]/g, '')) : Number(v); return isFinite(v) && v > 0 && v < 1e8 ? Math.round(v * 100) / 100 : 0; }, w = (v, k) => String(v || '').replace(/[<>{}*`]/g, '').trim().slice(0, k);
   return { receipt: o.receipt !== false, shop: w(o.shop, 40), date: /^\d{4}-\d{2}-\d{2}$/.test(o.date) ? o.date : '', total: n(o.total), items: (Array.isArray(o.items) ? o.items : []).slice(0, 25).map((x) => ({ name: w(x && x.name, 40), amount: n(x && x.amount), category: w(x && x.category, 20) })).filter((x) => x.name && x.amount) };
 }
-async function see(req, env, send, m) {
+async function see(req, env, send) {
   const buf = new Uint8Array(await req.arrayBuffer()); if (buf.length < 1000) return send({ error: 'empty' }, 400); if (buf.length > 2500000) return send({ error: 'too long' }, 413); if (buf[0] !== 0xff || buf[1] !== 0xd8) return send({ error: 'bad request' }, 400);
   const url = 'data:image/jpeg;base64,' + b64(buf), t0 = Date.now(); let best = null;
-  for (const model of only(EYES, m) || EYES.slice(0, 2)) {
+  for (const model of EYES) {
     try { const t = words(await env.AI.run(model, { messages: [{ role: 'user', content: [{ type: 'text', text: EYE }, { type: 'image_url', image_url: { url } }] }], max_tokens: 1100, temperature: 0, chat_template_kwargs: { enable_thinking: false } })), o = seenOnReceipt(t); if (o) { o.ms = Date.now() - t0; if (o.total || !o.receipt) return send(o); best = best || o; } } catch (e) { /* next model */ }
   }
   return best ? send(best) : send({ error: 'busy' }, 503);
@@ -153,14 +153,13 @@ export default {
     const url = new URL(req.url), me = url.pathname.startsWith('/me/'), ip = (me ? 'm' : '') + (req.headers.get('cf-connecting-ip') || ''), now = Date.now(), hits = (seen.get(ip) || []).filter((t) => now - t < 60000);
     if (hits.length >= (me ? 60 : 40)) return send({ error: 'slow down' }, 429);
     hits.push(now); seen.set(ip, hits); if (seen.size > 5000) seen.clear();
-    if (me) return account(req, env, send, url.pathname.slice(4)); const m = url.searchParams.has('m') ? Number(url.searchParams.get('m')) : NaN;
-    if (url.pathname === '/hear') return hear(req, env, send, url); if (url.pathname === '/see') return see(req, env, send, m);
+    if (me) return account(req, env, send, url.pathname.slice(4)); if (url.pathname === '/hear') return hear(req, env, send, url); if (url.pathname === '/see') return see(req, env, send);
     let b; try { const raw = await req.text(); if (raw.length > 12000) return send({ error: 'too long' }, 413); b = JSON.parse(raw); } catch (e) { return send({ error: 'bad request' }, 400); }
     const text = String((b && b.text) || '').slice(0, 400); if (!text) return send({ error: 'empty' }, 400);
     const chat = (Array.isArray(b.chat) ? b.chat : []).slice(-12).map((m) => ({ role: m[0] ? 'assistant' : 'user', content: String(m[1]).slice(0, 240) }));
     const messages = [{ role: 'system', content: RULES }, ...chat, { role: 'user', content: 'FACTS: ' + JSON.stringify(b.facts || {}).slice(0, 3000) + '\nDRAFT: ' + String(b.local || 'none').slice(0, 700) + (b.guess ? '\nGUESS: ' + JSON.stringify(b.guess).slice(0, 400) : '') + '\nlang: ' + (b.lang === 'en' ? 'en' : 'ur') + '\nUSER: ' + text }];
     if (b.stream) {
-      try { const x = await fastest(env, only(MORE, m) || MODELS, { messages, max_tokens: 320, temperature: 0.8, chat_template_kwargs: { enable_thinking: false } }, 1500); return new Response(flow(x), { headers: { ...head, 'content-type': 'text/plain; charset=utf-8' } }); } catch (e) { return send({ error: 'busy' }, 503); }
+      try { const x = await fastest(env, MODELS, { messages, max_tokens: 320, temperature: 0.8, chat_template_kwargs: { enable_thinking: false } }, 1100); return new Response(flow(x), { headers: { ...head, 'content-type': 'text/plain; charset=utf-8' } }); } catch (e) { return send({ error: 'busy' }, 503); }
     }
     for (const model of MODELS) {
       try { const out = read(words(await env.AI.run(model, { messages, max_tokens: 320, temperature: 0.8, chat_template_kwargs: { enable_thinking: false } }))); if (out) return send(out); } catch (e) { /* next model, or the app's own answer */ }

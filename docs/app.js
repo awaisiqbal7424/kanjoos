@@ -134,7 +134,7 @@ let watch = null, thinking = 0, asked = false, halt = null;
 function send(text) {
   text = K.roman(text).trim(); if (!text) return;
   st.lang = K.lang(text) || st.lang; mine(text); thinking++; asked = false; save(); render(true);
-  setTimeout(async () => { try { await reply(text); } finally { thinking--; if (st.chat.length && !st.chat[st.chat.length - 1].acts) offerAI(); save(); render(true); } }, AI && st.ai ? 30 : 380);
+  setTimeout(async () => { try { await reply(text); } finally { thinking--; save(); render(true); } }, AI && st.ai ? 30 : 380);
 }
 const YES = /^(yes|yep|yeah|ok|okay|sure|do it|han|haan|haa|ha|hanji|haanji|han ji|haan ji|ji|ji haan|ji han|theek hai|kar do|kardo|kar de|confirm|pakka|bilkul)\b[ .!]*(kar do|kardo|kar de|ji|please|delete|hatao)?[.! ]*$/i, NO = /^(no|nope|nah|nahi|nahin|nai|na|rehne do|cancel|mat karo|chhoro|choro)\b[ .!]*(rehne do|mat karo)?[.! ]*$/i;
 async function reply(text) {
@@ -311,21 +311,26 @@ async function readSpend(text, items) {
 }
 async function askAI(text, local, guess) {
   if (!AI || !st.ai || asked || !navigator.onLine) return null; asked = true;
-  const s = K.summary(st, today(), 0), stop = new AbortController(), t = setTimeout(() => stop.abort(), 9000); halt = () => stop.abort();
+  const s = K.summary(st, today(), 0), stop = new AbortController(); let t = setTimeout(() => stop.abort(), 5000); live = ''; halt = () => stop.abort();
   const g = guess ? K.summary(Object.assign({}, st, { tx: st.tx.concat(guess.map((y) => { const b = K.billFor(st, today(), y.name, y.amt); return { t: b && b.dup ? 'pay' : 'out', amt: y.amt, cat: y.cat, name: y.name, d: y.d || today(), bill: b ? b.id : undefined }; })) }), today(), 0) : null, later = (left) => s.daysLeft > 1 ? Math.max(0, Math.floor(left / (s.daysLeft - 1) / 10) * 10) : 0, often = {};
   st.tx.forEach((x) => { if (x.t === 'out' && x.d >= K.addDays(today(), -30)) { const k = x.name, o = often[k] = often[k] || [0, 0]; o[0]++; o[1] += x.amt; } });
   const habits = Object.keys(often).filter((k) => often[k][0] > 1).sort((x, y) => often[y][0] - often[x][0]).slice(0, 5).map((k) => k + ': ' + often[k][0] + ' times, ' + often[k][1]);
   const facts = { name: first() || undefined, today: today(), newMonthStarts: s.c.end, perDayFromTomorrow: later(s.left), habits, afterGuess: g ? { leftToday: g.leftToday, leftThisMonth: g.left, perDayFromTomorrow: later(g.left) } : undefined, billsSetAside: s.reserved, mostExpensiveDay: (() => { const b = K.byDay(st, today(), 0); return b.top ? { date: longDay(b.top), amount: b.amt } : null; })(), bills: s.bills.map((b) => ({ name: b.name, amount: b.amt, due: b.due, paid: !!b.paid, startsNextMonth: b.later })), dailyLimitIsMine: s.mine, income: s.income, savingsGoal: st.goal, spent: s.spent, saved: s.saved, leftThisMonth: s.left, leftToday: s.leftToday, dailyLimit: Math.round(s.perDay), daysLeft: s.daysLeft, byCategory: s.cats, recent: s.tx.slice(-10).map((x) => [x.d, x.t === 'out' ? x.cat : x.t === 'in' ? 'Income' : x.t === 'pay' ? 'Card payment' : 'Saved', x.name, x.amt]) };
   const chat = st.chat.filter((m) => m.text && !m.secret).slice(-14).filter((m) => m.text !== text && m.text !== local).slice(-12).map((m) => [m.k ? 1 : 0, m.text.slice(0, 240)]);
   try {
-    const a = await fetch(AI, { method: 'POST', headers: { 'content-type': 'application/json' }, signal: stop.signal, body: JSON.stringify({ text: text.slice(0, 400), lang: st.lang, local, facts, chat, guess: guess ? guess.map((y) => [y.amt, y.name, y.cat]) : undefined }) });
-    if (!a.ok) return null; const j = await a.json(); if (typeof j.reply !== 'string' || !j.reply.trim()) return null;
-    const reply = j.reply.trim().slice(0, 700), nums = (x) => (String(x).replace(/(\d),(?=\d{3})/g, '$1').match(/\d+(\.\d+)?/g) || []).map(Number);
+    const a = await fetch(AI, { method: 'POST', headers: { 'content-type': 'application/json' }, signal: stop.signal, body: JSON.stringify({ text: text.slice(0, 400), lang: st.lang, local, facts, chat, stream: 1, guess: guess ? guess.map((y) => [y.amt, y.name, y.cat]) : undefined }) });
+    if (!a.ok) return null; const nums = (x) => (String(x).replace(/(\d),(?=\d{3})/g, '$1').match(/\d+(\.\d+)?/g) || []).map(Number);
     /* a reply with a money figure the app does not know is thrown away */
     const known = new Set(nums(JSON.stringify(facts) + ' ' + local + ' ' + text + ' ' + chat.map((m) => m[1]).join(' '))); K.items(text, st, today()).forEach((x) => known.add(x.amt));
-    known.delete(NaN); const bad = nums(reply).some((n) => n >= 100 && !known.has(n)); if (bad && !guess) return null;
-    return { reply: bad ? '' : reply, intent: j.intent, actions: Array.isArray(j.actions) ? j.actions.slice(0, 4) : [] };
-  } catch (e) { return null; } finally { clearTimeout(t); halt = null; }
+    known.delete(NaN);
+    /* show the words as they come, but only while every amount in them is known and nothing false is claimed */
+    let all = ''; const part = () => { const m = /"reply"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(all); return m ? m[1].replace(/\\n/g, ' ').replace(/\\(.)/g, '$1') : ''; };
+    const read = a.body.getReader(), dec = new TextDecoder(); clearTimeout(t); t = setTimeout(() => stop.abort(), 9000);
+    for (;;) { const c = await read.read(); if (c.done) break; all += dec.decode(c.value, { stream: true }); const p = part().replace(/\s*\S*$/, ''); if (p && !nums(p).some((n) => n >= 100 && !known.has(n)) && (local || !CLAIM.test(p))) paint(p); }
+    const x0 = all.indexOf('{'), x1 = all.lastIndexOf('}'); let j; try { j = JSON.parse(all.slice(x0, x1 + 1)); } catch (e) { const p = part().trim(); if (!p || !/[.!?]$/.test(p)) return null; j = { reply: p }; }
+    if (typeof j.reply !== 'string' || !j.reply.trim()) return null; const reply = j.reply.replace(/[*#`]/g, '').trim().slice(0, 700); const bad = nums(reply).some((n) => n >= 100 && !known.has(n)); if (bad && !guess) return null;
+    return { reply: bad ? '' : reply, intent: j.intent, actions: Array.isArray(j.actions) ? j.actions.filter((x) => x && typeof x.type === 'string').slice(0, 4) : [] };
+  } catch (e) { return null; } finally { clearTimeout(t); halt = null; live = ''; }
 }
 /* what the AI may do: only amounts the user really said, and deleting always asks first */
 function runActions(list, text, m) {
@@ -347,7 +352,16 @@ function runActions(list, text, m) {
   }
   if (rows.length) m.rows = rows; if (acts.length) m.acts = acts.slice(0, 2); return did;
 }
-function offerAI() { if (!AI || st.ai !== undefined || st.chat.length < 4) return; st.ai = false; say(L('Want to switch on Kanjoos AI? Then I can chat about anything to do with your money. For that, your messages, totals and recent expenses go to a free online AI. Bank messages you paste are never sent. You can turn it off in Settings.', 'Kanjoos AI on karoon? Phir paison ki har baat khul ke karenge. Us ke liye tumhare messages, totals aur recent kharche free online AI ko jayenge. Bank ke messages kabhi nahi jate. Settings mein kabhi bhi band kar sakte ho.'), { acts: [[L('Yes, turn it on', 'Haan, on karo'), 'ai', 1], [L('No, stay offline', 'Nahi, offline raho'), 'ai', 0]] }); }
+/* one question, once: chat, voice and receipts all use the same AI */
+const aiReady = () => !!AI && !!st.ai && st.see !== undefined && navigator.onLine;
+function offerAI(then) {
+  sheet('Turn on Kanjoos AI?', (close) => [h('div', {}, 'It lets me chat properly, understand your voice in Urdu and English, and read your receipts.'), h('div', { class: 'mut sm' }, 'For this, your first name, messages, voice, receipt photos, totals and recent expenses go to a free online AI run by Cloudflare. Kanjoos does not keep the voice or photos there. Bank messages you paste are never sent. You can turn it off in Settings.'),
+    h('button', { class: 'bigb', onclick: () => { st.ai = true; st.see = true; save(); close(); if (then) then(); } }, 'Turn it on'), then ? h('button', { class: 'bigb soft', onclick: () => { st.ai = !!st.ai; st.see = false; save(); close(); then(); } }, 'Use only my phone') : null], then ? 'Cancel' : 'Not now');
+}
+function offerOnce() { if (AI && st.setup && st.see === undefined && !st.offered && !logging && calm()) { st.offered = 1; save(); offerAI(); } }
+/* words appear as the AI writes them */
+let live = '';
+function paint(t) { if (live === t) return; live = t; const e = $('.live'), b = $('.body'); if (!e) return; const low = b && b.scrollHeight - b.scrollTop - b.clientHeight < 60; e.className = 'live'; e.textContent = t; if (low) b.scrollTop = b.scrollHeight; }
 
 /* ---------- income ---------- */
 function incomePlan(r) {
@@ -378,7 +392,7 @@ function act(m, a, p) {
   if (a === 'reset') reset(p);
   if (a === 'restore') restore();
   if (a === 'hide') st.ctx = null;
-  if (a === 'ai') { st.ai = !!p; say(p ? L('Done. Now ask me anything about your money.', 'Ho gaya. Ab paison ke bare mein kuch bhi pucho.') : L('Fine, everything stays on this phone.', 'Theek hai, sab kuch isi phone par rahega.')); }
+  if (a === 'ai') { st.ai = st.see = !!p; say(p ? L('Done. Now ask me anything about your money.', 'Ho gaya. Ab paison ke bare mein kuch bhi pucho.') : L('Fine, everything stays on this phone.', 'Theek hai, sab kuch isi phone par rahega.')); }
   if (a === 'skip') say('OK, not counted.');
   if (a === 'rec') { const twin = same({ t: 'out', amt: p.total }, 'receipt'); if (twin && !p.sure) say('You already have ' + twin.name + ' for ' + K.fmt(p.total) + '. Is it the same purchase?', { acts: [['Same one', 'skip'], ['Different', 'rec', Object.assign({ sure: 1 }, p)]] }); else spend(p.groups, 'receipt'); }
   if (a === 'fix') { m.acts = null; return fixReceipt(p); }
@@ -403,18 +417,27 @@ async function readText(canvas) {
   if (!worker) { const base = new URL('ocr/', location.href).href; worker = await window.Tesseract.createWorker('eng', 1, { workerPath: base + 'worker.min.js', corePath: base, langPath: base, gzip: true, cacheMethod: 'none', workerBlobURL: false }); await worker.setParameters({ tessedit_pageseg_mode: '4', preserve_interword_spaces: '1' }); }
   return (await worker.recognize(canvas)).data.text;
 }
+/* the AI reads the photo; without it, the reader inside the phone does its best */
+async function readPhoto(file) {
+  if (aiReady() && st.see) try {
+    const c = await pic(file, 1700), b = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.82)), stop = new AbortController(), t = setTimeout(() => stop.abort(), 25000);
+    try { const a = await fetch(AI + 'see', { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: b, signal: stop.signal }); if (a.ok) { const o = await a.json(); if (o.receipt === false) return { none: true }; const r = K.photoReceipt(o, st.learn); if (r.total) { r.d = o.date; return r; } } } finally { clearTimeout(t); }
+  } catch (e) { /* the phone tries */ }
+  return K.parseReceipt(await readText(await pic(file, 1800)), st.learn);
+}
 async function receipt(file) {
-  if (!file || busy) return;
+  if (!file || busy) return; if (AI && st.see === undefined && navigator.onLine) return offerAI(() => receipt(file));
   busy = true; tab = 'chat';
-  try { mine('', { img: await pic(file, 320, 0.6) }); render(true); const r = K.parseReceipt(await readText(await pic(file, 1800)), st.learn);
-    if (r.total) say('I read ' + K.fmt(r.total) + (r.shop ? ' from ' + r.shop : '') + (r.groups.length > 1 ? ' and split it' : '') + '. Is this right?', { show: r.groups.map((g) => [g.name, g.cat, g.amt]), acts: [['Looks right', 'rec', { groups: r.groups, total: r.total }], ['Fix it', 'fix', { groups: r.groups, total: r.total, shop: r.shop }]] });
-    else say('I could not find the total. Try a flat, bright photo, or type it like "1,370 groceries".', { acts: [['Type the total', 'fix', { groups: [], total: 0, shop: r.shop }]] });
-  } catch (e) { say(navigator.onLine ? 'I could not read that photo. Type it instead, like "1,370 groceries".' : 'The first receipt needs internet, once. For now, type it like "1,370 groceries".'); }
+  try { mine('', { img: await pic(file, 320, 0.6) }); render(true); const r = await readPhoto(file), n = r.d ? K.diff(r.d, today()) : -1, d = n > 0 && n <= 60 ? r.d : undefined, groups = r.none ? [] : r.groups.map((g) => Object.assign(g, { d }));
+    if (r.none) say(L('That does not look like a receipt. Try another photo, or just tell me what you spent.', 'Yeh receipt to nahi lag rahi. Doosri photo do, ya bas bata do kitna kharcha hua.'));
+    else if (r.total) say(L('I read ' + K.fmt(r.total) + (r.shop ? ' from ' + r.shop : '') + (d ? ', ' + niceDay(d) : '') + '. Is this right?', (r.shop ? r.shop + ' ka ' : '') + K.fmt(r.total) + ' ka bill' + (d ? ', ' + niceDay(d) : '') + '. Theek hai?'), { show: groups.map((g) => [g.name, g.cat, g.amt]), acts: [[L('Looks right', 'Haan, theek hai'), 'rec', { groups, total: r.total }], [L('Fix it', 'Theek karo'), 'fix', { groups, total: r.total, shop: r.shop }]] });
+    else say(L('I could not find the total. Try a flat, bright photo, or type it like "1,370 groceries".', 'Total nahi mila. Seedhi aur roshan photo lo, ya likh do, jaise "1,370 groceries".'), { acts: [[L('Type the total', 'Total likho'), 'fix', { groups: [], total: 0, shop: r.shop }]] });
+  } catch (e) { say(navigator.onLine ? L('I could not read that photo. Type it instead, like "1,370 groceries".', 'Yeh photo nahi parh saka. Likh do, jaise "1,370 groceries".') : L('No internet right now. Type it, like "1,370 groceries".', 'Abhi internet nahi hai. Likh do, jaise "1,370 groceries".')); }
   busy = false; save(); render(true);
 }
 function fixReceipt(p) {
   const amt = h('input', { inputmode: 'decimal', value: p.total ? String(p.total) : '', placeholder: '1370' }), name = h('input', { value: p.shop || '', placeholder: 'Shop or item', maxlength: '40' }); let cat = (p.groups[0] || {}).cat || 'Food';
-  sheet('Fix the receipt', (close) => [field('Total', amt), field('Name', name), chips(() => cat, (c) => { cat = c; }), h('button', { class: 'bigb', onclick: () => { const v = Number(amt.value.replace(/,/g, '')); if (!(v > 0)) return toast('Write the total first.'); close(); spend([{ amt: v, name: name.value.trim() || 'Receipt', cat }], 'receipt'); save(); render(true); } }, 'Save')]);
+  sheet('Fix the receipt', (close) => [field('Total', amt), field('Name', name), chips(() => cat, (c) => { cat = c; }), h('button', { class: 'bigb', onclick: () => { const v = Number(amt.value.replace(/,/g, '')); if (!(v > 0)) return toast('Write the total first.'); close(); spend([{ amt: v, name: name.value.trim() || 'Receipt', cat, d: (p.groups[0] || {}).d }], 'receipt'); save(); render(true); } }, 'Save')]);
 }
 /* ---------- voice ---------- */
 let rec = null, heard = '', typed = '', hush = 0;
@@ -427,64 +450,65 @@ function voiceHelp() {
 function voice() {
   if (N) return N.startVoice(st.voice);
   if (rec) return stopVoice('keep');
-  if (AI && st.ai && navigator.onLine && navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder && st.hear !== false) {
-    if (st.hear) return record2();
-    return sheet('Clearer voice', (close) => [h('div', {}, 'Your phone\'s own voice reader is weak in Urdu. Kanjoos can use a free online speech AI that understands Urdu, English and a mix of both.'), h('div', { class: 'mut sm' }, 'Your recording goes to Cloudflare only to be written down. Kanjoos does not save it.'), h('button', { class: 'bigb', onclick: () => { st.hear = true; save(); close(); record2(); } }, 'Use clearer voice'), h('button', { class: 'bigb soft', onclick: () => { st.hear = false; save(); close(); voice(); } }, 'Use my phone\'s voice')]);
-  }
+  /* the better listener is chosen by itself: the speech AI when there is internet, the phone's own voice reader otherwise */
+  if (AI && navigator.onLine && navigator.mediaDevices && navigator.mediaDevices.getUserMedia && !noMic) { if (st.see === undefined) return offerAI(voice); if (st.ai && st.see) return record2(); }
   const R = window.SpeechRecognition || window.webkitSpeechRecognition; if (!R) return voiceHelp();
   typed = draft.trim();
   /* iPhone has no Urdu voice, but its Hindi voice understands spoken Urdu */
   listen(R, st.voice === 'ur-PK' ? (iOS ? ['hi-IN', 'en-IN'] : ['ur-PK', 'hi-IN']) : ['en-IN', 'en-US'], 0);
 }
-/* ---------- clearer voice: record, make a small clean sound file, let the speech AI write it ---------- */
-let writing = null;
+/* ---------- voice: the sound is kept as raw samples, and sent while you pause, so the words are ready when you finish ---------- */
+let writing = null, noMic = false;
 async function record2() {
-  typed = draft.trim(); heard = ''; const r = rec = { mic: 1, how: '' }; redraw();
+  typed = draft.trim(); heard = ''; const r = rec = { mic: 1, how: '', pcm: [], n: 0, spoke: 0, quiet: 0, tries: 0 }; redraw();
   try {
-    const C = window.AudioContext || window.webkitAudioContext, ctx = r.ctx = new C(); if (ctx.state === 'suspended') ctx.resume().catch(() => { });
+    const C = window.AudioContext || window.webkitAudioContext, ctx = r.ctx = new C(); if (ctx.state !== 'running') ctx.resume().catch(() => { });
     const stream = r.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
-    if (rec !== r) return shutMic(r);
-    const type = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'].find((x) => MediaRecorder.isTypeSupported(x)), m = r.m = new MediaRecorder(stream, type ? { mimeType: type } : undefined), parts = [];
-    m.ondataavailable = (e) => { if (e.data && e.data.size) parts.push(e.data); }; m.onstop = () => { shutMic(r, true); written(r, new Blob(parts, { type: m.mimeType })); };
-    const an = ctx.createAnalyser(); an.fftSize = 1024; ctx.createMediaStreamSource(stream).connect(an); const buf = new Uint8Array(an.fftSize), t0 = Date.now(); let floor = 0.02, spoke = 0, quiet = t0;
-    m.start();
-    r.tick = setInterval(() => {
-      an.getByteTimeDomainData(buf); let q = 0; for (const v of buf) q += (v - 128) * (v - 128); const lv = Math.sqrt(q / buf.length) / 128, now = Date.now(), loud = lv > Math.max(0.018, floor * 2.4);
-      if (!loud) floor = Math.min(0.08, floor * 0.95 + lv * 0.05); else { quiet = now; spoke += 100; }
-      const w = $('.wave'), e = $('.heard'); if (w) Array.from(w.children).forEach((i, k) => { i.style.height = Math.min(24, 5 + lv * 130 * (0.6 + 0.4 * Math.sin(now / 90 + k * 1.7))) + 'px'; });
-      const sec = Math.floor((now - t0) / 1000); if (e) { e.textContent = (spoke ? 'Listening ' : 'Speak now ') + '0:' + String(sec).padStart(2, '0'); }
-      /* finished speaking, or half a minute is over */
-      if ((spoke > 300 && now - quiet > 2200) || sec >= 30) stopVoice('send'); else if (!spoke && sec >= 9) { stopVoice('drop'); toast('I heard nothing. Tap the mic and try again.'); }
-    }, 100);
-  } catch (e) { shutMic(r); if (rec === r) { rec = null; draft = typed; typed = ''; redraw(); } if (e && e.name === 'NotAllowedError') toast('Allow the microphone for Kanjoos in your phone settings, then try again.'); else { st.hear = false; toast('This phone cannot record here. Using its own voice reader.'); voice(); } }
+    if (rec !== r) return shutMic(r); if (ctx.state !== 'running') ctx.resume().catch(() => { });
+    const src = ctx.createMediaStreamSource(stream), hp = ctx.createBiquadFilter(), sp = r.sp = ctx.createScriptProcessor(4096, 1, 1), rate = ctx.sampleRate; hp.type = 'highpass'; hp.frequency.value = 80; r.rate = rate; let floor = 0.012;
+    sp.onaudioprocess = (e) => {
+      if (rec !== r) return; const x = e.inputBuffer.getChannelData(0), ms = x.length / rate * 1000; r.pcm.push(new Float32Array(x)); r.n += x.length;
+      let q = 0; for (let i = 0; i < x.length; i++) q += x[i] * x[i]; const lv = Math.sqrt(q / x.length), loud = lv > Math.max(0.012, floor * 2.4), sec = Math.floor(r.n / rate);
+      if (loud) { r.spoke += ms; r.quiet = 0; } else { r.quiet += ms; floor = Math.min(0.06, floor * 0.95 + lv * 0.05); }
+      const w = $('.wave'), t = $('.heard'); if (w) Array.from(w.children).forEach((i, k) => { i.style.height = Math.min(24, 5 + lv * 160 * (0.6 + 0.4 * Math.sin(r.n / 9000 + k * 1.7))) + 'px'; });
+      const got = r.try && r.try.at === r.spoke && r.try.text; if (t) { t.classList.toggle('mut', !got); t.textContent = got ? (typed + ' ' + got).trim() : (r.spoke ? 'Listening ' : 'Speak now ') + '0:' + String(sec).padStart(2, '0'); }
+      /* a short pause: start writing already */
+      if (r.spoke > 250 && r.quiet > 330 && r.tries < 5 && (!r.try || r.try.at !== r.spoke)) { r.tries++; hearIt(r); }
+      if ((r.spoke > 250 && r.quiet > (got ? 1300 : 2300)) || sec >= 30) stopVoice('send'); else if (r.spoke <= 250 && sec >= 9) { stopVoice('drop'); toast('I heard nothing. Tap the mic and try again.'); }
+    };
+    src.connect(hp); hp.connect(sp); sp.connect(ctx.destination);
+    r.tick = setTimeout(() => { if (rec === r && !r.n) { stopVoice('drop'); noMic = true; toast('Using your phone\'s own voice reader.'); voice(); } }, 3500);
+  } catch (e) { shutMic(r); if (rec === r) { rec = null; draft = typed; typed = ''; redraw(); } if (e && e.name === 'NotAllowedError') toast('Allow the microphone for Kanjoos in your phone settings, then try again.'); else { noMic = true; voice(); } }
 }
-function shutMic(r, keep) { clearInterval(r.tick); if (r.stream) r.stream.getTracks().forEach((t) => t.stop()); if (r.ctx && !keep) r.ctx.close().catch(() => { }); }
-/* any recording becomes a clear, even-volume 16 kHz file that the speech AI likes best */
-async function wav(ctx, blob) {
-  const a = await blob.arrayBuffer(), src = await new Promise((ok, no) => { const p = ctx.decodeAudioData(a, ok, no); if (p && p.then) p.then(ok, no); }), n = Math.max(1, Math.ceil(src.duration * 16000)), O = window.OfflineAudioContext || window.webkitOfflineAudioContext, off = new O(1, n, 16000), s = off.createBufferSource(), hp = off.createBiquadFilter();
-  hp.type = 'highpass'; hp.frequency.value = 80; s.buffer = src; s.connect(hp); hp.connect(off.destination); s.start(); const d = (await off.startRendering()).getChannelData(0); let top = 0; for (const v of d) top = Math.max(top, Math.abs(v)); if (top < 0.004) return null;
-  const g = Math.min(12, 0.9 / top), v = new DataView(new ArrayBuffer(44 + d.length * 2)), T = (o, x) => { for (let i = 0; i < x.length; i++) v.setUint8(o + i, x.charCodeAt(i)); };
-  T(0, 'RIFF'); v.setUint32(4, 36 + d.length * 2, true); T(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); T(36, 'data'); v.setUint32(40, d.length * 2, true);
-  for (let i = 0; i < d.length; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, d[i] * g)) * 32767, true); return v.buffer;
+function shutMic(r) { clearTimeout(r.tick); if (r.sp) { r.sp.onaudioprocess = null; r.sp.disconnect(); } if (r.stream) r.stream.getTracks().forEach((t) => t.stop()); if (r.ctx) r.ctx.close().catch(() => { }); }
+/* a clear, even-volume 16 kHz sound file, the size the speech AI likes best */
+function wav(r) {
+  const all = new Float32Array(r.n); let o = 0; for (const p of r.pcm) { if (o + p.length > r.n) break; all.set(p, o); o += p.length; } const k = r.rate / 16000, n = Math.floor(o / k), d = new Float32Array(n); let top = 0;
+  for (let i = 0; i < n; i++) { const a = Math.floor(i * k), b = Math.max(a + 1, Math.floor((i + 1) * k)); let q = 0; for (let j = a; j < b; j++) q += all[j]; d[i] = q / (b - a); top = Math.max(top, Math.abs(d[i])); } if (top < 0.004) return null;
+  const g = Math.min(12, 0.9 / top), v = new DataView(new ArrayBuffer(44 + n * 2)), T = (at, x) => { for (let i = 0; i < x.length; i++) v.setUint8(at + i, x.charCodeAt(i)); };
+  T(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); T(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); T(36, 'data'); v.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, d[i] * g)) * 32767, true); return v.buffer;
 }
-async function written(r, blob) {
-  const how = r.how, before = r.typed; if (how === 'drop') return r.ctx.close().catch(() => { });
-  const stop = new AbortController(), me = writing = { stop: () => { stop.abort(); if (writing === me) { writing = null; draft = before; redraw(); } } }; redraw(); const t = setTimeout(() => stop.abort(), 22000);
-  let text = '', unsure = false, bad = false;
-  try { /* if the phone cannot open its own recording, send it as it is */
-    let f, kind = 'audio/wav'; try { f = await wav(r.ctx, blob); } catch (e) { f = blob; kind = blob.type || 'audio/mp4'; }
-    if (f) { const a = await fetch(AI + 'hear?l=' + (st.voice === 'en-PK' ? 'en' : 'ur'), { method: 'POST', headers: { 'content-type': kind }, body: f, signal: stop.signal }); if (!a.ok) throw 0; const j = await a.json(); text = K.roman(String(j.text || '')).trim(); unsure = !!j.unsure; } } catch (e) { bad = true; }
-  clearTimeout(t); r.ctx.close().catch(() => { }); if (writing !== me) return; writing = null; const all = (before + ' ' + text).trim();
-  if (!text) { draft = before; redraw(); return toast(bad ? 'The speech AI did not answer. Try again, or type it.' : 'I heard nothing. Tap the mic and try again.'); }
-  if (how === 'send' && !unsure && tab === 'chat') { draft = ''; return send(all); }
-  draft = all; if (tab === 'chat') redraw(); if (unsure) toast('I am not sure about the amount. Check it, then send.');
+function hearIt(r) {
+  if (r.try) r.try.stop.abort(); const y = r.try = { at: r.spoke, stop: new AbortController(), text: '', unsure: false }, f = wav(r); if (!f) { y.p = Promise.resolve(); return y; }
+  const t = setTimeout(() => y.stop.abort(), 15000);
+  y.p = fetch(AI + 'hear?l=' + (st.voice === 'en-PK' ? 'en' : 'ur'), { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: f, signal: y.stop.signal }).then((a) => { if (!a.ok) throw 0; return a.json(); }).then((j) => { y.text = K.roman(String(j.text || '')).replace(/\s+/g, ' ').trim(); y.unsure = !!j.unsure; }).catch(() => { y.bad = true; }).finally(() => clearTimeout(t)); return y;
+}
+async function written(r) {
+  const how = r.how, before = r.typed; shutMic(r); if (how === 'drop') { if (r.try) r.try.stop.abort(); return; }
+  /* nothing new was said since the last pause: those words are already here, or on their way */
+  let y = r.try && r.try.at === r.spoke ? r.try : hearIt(r); const me = writing = { stop: () => { y.stop.abort(); if (writing === me) { writing = null; draft = before; redraw(); } } }; if (!y.text) redraw();
+  await y.p; if (writing === me && y.bad && !y.text) { y = hearIt(r); await y.p; } if (writing !== me) return; writing = null; const all = (before + ' ' + y.text).trim();
+  if (!y.text) { draft = before; redraw(); return toast(y.bad ? 'The speech AI did not answer. Try again, or type it.' : 'I heard nothing. Tap the mic and try again.'); }
+  if (how === 'send' && !y.unsure && tab === 'chat') { draft = ''; return send(all); }
+  draft = all; if (tab === 'chat') redraw(); if (y.unsure) toast('I am not sure about the amount. Check it, then send.');
 }
 const redraw = () => { const c = $('.comp'); if (c) c.replaceWith(composer()); };
 const spoken = () => (typed + ' ' + K.roman(heard)).trim();
 /* send: send what was heard now. keep: put it in the box to edit. drop: forget it. */
 function stopVoice(how) {
   const r = rec, t = spoken(); if (!r) return; rec = null;
-  if (r.mic) { r.how = how; r.typed = typed; typed = ''; draft = how === 'drop' ? r.typed : ''; if (r.m && r.m.state !== 'inactive') r.m.stop(); else { shutMic(r); draft = r.typed; } return redraw(); }
+  if (r.mic) { r.how = how; r.typed = typed; typed = ''; draft = how === 'drop' ? r.typed : ''; redraw(); if (r.n) written(r); else { shutMic(r); draft = r.typed; redraw(); } return; }
   clearTimeout(hush); clearTimeout(r.late); try { if (how === 'drop') r.abort(); else r.stop(); } catch (e) { }
   heard = ''; draft = how === 'keep' ? t : how === 'drop' ? typed : ''; typed = '';
   if (how === 'send' && t) return send(t); redraw(); if (how === 'send') toast('I heard nothing. Tap the mic and try again.');
@@ -538,7 +562,7 @@ function slider(label, val, min, max, step, show, set, hard) {
 }
 function kbubble(m) {
   const rows = (m.rows || []).map((id) => st.tx.find((t) => t.id === id)).filter(Boolean);
-  return h('div', { class: 'k' }, face(34), h('div', {}, (m.wait === 1 && (thinking || busy || !m.text)) ? h('div', { class: 'dots', 'aria-label': 'Kanjoos is thinking' }, h('i'), h('i'), h('i')) : h('div', {}, m.text),
+  return h('div', { class: 'k' }, face(34), h('div', {}, (m.wait === 1 && (thinking || busy || !m.text)) ? live ? h('div', { class: 'live' }, live) : h('div', { class: 'live dots', 'aria-label': 'Kanjoos is thinking' }, h('i'), h('i'), h('i')) : h('div', {}, m.text),
     rows.map((x) => h('button', { class: 'row', 'aria-label': 'Edit ' + x.name, onclick: () => edit(x) }, h('span', {}, x.name + ' ', x.t === 'out' ? h('span', { class: 'mut' }, x.cat) : null), h('span', {}, x.amt.toLocaleString('en-US')))),
     (m.show || []).map((g) => h('div', { class: 'row' }, h('span', {}, g[0] + ' ', h('span', { class: 'mut' }, g[1])), h('span', {}, g[2].toLocaleString('en-US')))),
     m.acts ? h('div', { class: 'wrap' }, m.acts.map((a, i) => h('button', { class: 'pill' + (i === 0 && m.acts.length < 4 ? ' dk' : ''), onclick: () => act(m, a[1], a[2]) }, a[0]))) : null));
@@ -694,7 +718,7 @@ function setTab() {
     h('div', {}, h('div', { class: 'b' }, 'My data'), h('div', { class: 'mut sm' }, me ? 'Your records are saved on this phone and in your account.' : 'Your records are saved on this phone. Save a backup every week.'), lineB('History of changes', history), lineB('Save a backup file', backup), lineB('Restore from a backup', () => restore.click()), lineB('Export for Excel', () => share('kanjoos-' + today() + '.csv', 'text/csv', '\ufeff' + K.csv(st))),
       lineB('Delete everything', () => sheet('Delete everything?', (close) => [h('div', {}, me ? 'This deletes your Kanjoos account and all your records, from our database and from this phone. You cannot undo this unless you have a backup.' : 'All expenses, income and chat will be gone from this phone. You cannot undo this unless you have a backup.'), h('button', { class: 'bigb red', onclick: async (e) => {
         if (me) { const b = e.target; b.disabled = true; b.textContent = 'Deleting...'; const r = await api('gone', { token: me.token }); if (r.s !== 200 && r.s !== 401) { close(); return toast('Nothing was deleted. Check your internet and try again.'); } } forget(); close(); wipe(); } }, me ? 'Delete my account and records' : 'Delete everything')]), true)),
-    AI ? h('div', {}, h('div', { class: 'b' }, 'Kanjoos AI'), sw('Use Kanjoos AI', 'Sends your first name, messages, totals and recent expenses to a free online AI, never pasted bank messages. Off means nothing goes to the AI.', st.ai, (v) => { st.ai = v; }), N ? null : sw('Clearer voice', 'Sends your voice recording to a free online speech AI to be written down. It is not saved. Needs Kanjoos AI.', st.hear, (v) => { st.hear = v; })) : null,
+    AI ? h('div', {}, sw('Kanjoos AI', 'For chat, voice and receipts. Sends your first name, messages, voice, receipt photos, totals and recent expenses to a free online AI, never pasted bank messages. Off means nothing goes to the AI.', st.ai && st.see, (v) => { st.ai = st.see = v; })) : null,
     h('div', {}, h('div', { class: 'b' }, 'Voice language'), h('div', { class: 'wrap', style: 'padding-top:8px' }, [['ur-PK', 'Urdu'], ['en-PK', 'English']].map((v) => h('button', { class: 'pill' + (st.voice === v[0] ? ' sel' : ''), 'aria-pressed': String(st.voice === v[0]), onclick: () => { st.voice = v[0]; save(); render(); } }, v[1])))));
   if (canCount) box.append(h('div', {}, h('div', { class: 'b' }, 'About you'), lineB('Call me: ' + (first() || 'no name yet'), () => sheet('What should I call you?', (close) => { const [i, b, t] = askName(() => { close(); render(); }); b.textContent = 'Save'; return [h('label', { class: 'fld' }, i), b, t]; })), sw('Count me as a user', 'Sends your name and a random ID when you use the app, so the maker knows how many people use Kanjoos. Never what you spend.', !st.uncount, (v) => { st.uncount = !v; if (v) ping(); else forget(); })));
   box.append(h('div', { class: 'mut sm', style: 'text-align:center;padding:8px 0' }, 'Kanjoos is for everyone.'));
@@ -822,7 +846,7 @@ function moved() {
 }
 function backup() { return share('kanjoos-backup-' + today() + '.json', 'application/json', JSON.stringify(st)); }
 function restoreFile() {
-  return h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async (e) => { try { const v = K.valid(JSON.parse(await e.target.files[0].text())); if (!v) throw 0; sheet('Use this backup?', (close) => [h('div', {}, 'It has ' + v.tx.length + ' records. It will replace what is on this phone' + (me ? ' and in your account' : '') + ' now.'), h('button', { class: 'bigb', onclick: () => { close(); st = v; st.setup = true; shot = null; K.note(st, [['Backup restored', '', v.tx.length + ' records']], Date.now()); save(); pushRemind(); tab = 'month'; render(); toast('Backup restored.'); ping(); setTimeout(nameOnce, 400); } }, 'Use it')]); } catch (x) { toast('That file is not a Kanjoos backup.'); } e.target.value = ''; } });
+  return h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async (e) => { try { const v = K.valid(JSON.parse(await e.target.files[0].text())); if (!v) throw 0; sheet('Use this backup?', (close) => [h('div', {}, 'It has ' + v.tx.length + ' records. It will replace what is on this phone' + (me ? ' and in your account' : '') + ' now.'), h('button', { class: 'bigb', onclick: () => { close(); st = v; st.setup = true; shot = null; K.note(st, [['Backup restored', '', v.tx.length + ' records']], Date.now()); save(); pushRemind(); tab = 'month'; render(); toast('Backup restored.'); ping(); setTimeout(() => { nameOnce(); offerOnce(); }, 400); } }, 'Use it')]); } catch (x) { toast('That file is not a Kanjoos backup.'); } e.target.value = ''; } });
 }
 
 /* ---------- Android only ---------- */
@@ -864,7 +888,7 @@ function setupTab() {
   function own(l, k, a, b, s, f, hard) { const w = h('div'), mk = () => { const el = slider(l, v[k], a, b, s, f, set(k), hard); el.querySelector('button').onclick = null; return el; }; const put = () => { const el = mk(), old = el.querySelector('button'), nb = old.cloneNode(true); old.replaceWith(nb); el.querySelector('input').addEventListener('input', () => { nb.firstChild.textContent = f(v[k]); }); nb.addEventListener('click', () => typeNum(l, v[k], a, hard || b, (x) => { set(k)(x); put(); })); w.replaceChildren(el); }; put(); return w; }
   ask(); draw();
   return h('div', { class: 'body', style: 'gap:20px;padding-left:20px;padding-right:20px;padding-bottom:calc(24px + env(safe-area-inset-bottom))' }, h('h1', { style: 'font-size:32px;line-height:38px;letter-spacing:-.7px' }, 'Set up your month'), h('div', { class: 'mut sm', style: 'margin-top:-12px' }, 'Slide, or tap a number to type it.'), own('I earn every month', 'income', 10000, 500000, 5000, K.fmt, 1e8), own('I want to save', 'goal', 0, 200000, 5000, K.fmt, 1e8), own('My salary comes on day', 'payday', 1, 31, 1, String), more, out,
-    h('button', { class: 'bigb dk', style: 'margin-top:auto', onclick: () => { st.income = v.income; st.goal = Math.min(v.goal, v.income + K.extra(st)); st.payday = v.payday; if (first && v.spent) addTx({ t: 'out', amt: v.spent, name: 'Before Kanjoos', cat: 'Other', d: K.cycle(st, today(), 0).start, src: 'setup' }); st.setup = true; if (first) { st.lastRemind = today(); st.calc.save = Math.min(100000, Math.max(1000, st.goal || 1000)); } save(); pushRemind(); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { }); ping(); tab = N && first && !N.alertsAllowed() ? 'allow' : 'chat'; if (N && first) N.askNotifications(); render(); } }, first ? 'Start' : 'Save'));
+    h('button', { class: 'bigb dk', style: 'margin-top:auto', onclick: () => { st.income = v.income; st.goal = Math.min(v.goal, v.income + K.extra(st)); st.payday = v.payday; if (first && v.spent) addTx({ t: 'out', amt: v.spent, name: 'Before Kanjoos', cat: 'Other', d: K.cycle(st, today(), 0).start, src: 'setup' }); st.setup = true; if (first) { st.lastRemind = today(); st.calc.save = Math.min(100000, Math.max(1000, st.goal || 1000)); } save(); pushRemind(); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { }); ping(); tab = N && first && !N.alertsAllowed() ? 'allow' : 'chat'; if (N && first) N.askNotifications(); render(); if (first) offerOnce(); } }, first ? 'Start' : 'Save'));
 }
 function isDark() { return st.theme ? st.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; }
 function render(end) {
@@ -893,7 +917,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if
 addEventListener('storage', (e) => { if (e.key === KEY) { st = load(); shot = K.snap(st); render(); } });
 setInterval(() => { if (!document.hidden && reminder() && tab === 'chat' && !$('#layer').firstChild && document.activeElement.id !== 'say') render(true); }, 30000);
 window.goBack = () => { if (shutDrawer) { shutDrawer(); return true; } if ($('#layer').firstChild) { $('#layer').replaceChildren(); return true; } if (st.setup && tab !== 'chat') { tab = 'chat'; back = 0; render(true); return true; } return false; };
-try { shot = st.setup ? K.snap(st) : null; reminder(); if (nudge()) save(); render(true); pull(); moved(); landed().catch(() => { logging = false; render(); toast('That login did not finish. Please try again.'); }); sync(); ping(); nameOnce(); } catch (e) {
+try { shot = st.setup ? K.snap(st) : null; reminder(); if (nudge()) save(); render(true); pull(); moved(); landed().catch(() => { logging = false; render(); toast('That login did not finish. Please try again.'); }); sync(); ping(); nameOnce(); offerOnce(); } catch (e) {
   /* never leave a blank screen */
   $('#app').replaceChildren(h('div', { class: 'body', style: 'justify-content:center;text-align:center;padding:24px' }, h('div', {}, 'Kanjoos could not open this screen. Your records are safe.'), h('button', { class: 'bigb', onclick: () => location.reload() }, 'Open again')));
 }
