@@ -1,6 +1,6 @@
 import { digits, amounts } from './numbers.js';
 /* Kanjoos AI helper. Gets one chat message and a few totals, returns one short reply. It stores and logs nothing. */
-const SITES = ['https://awaisiqbal7424.github.io', 'https://appassets.androidplatform.net'];
+const SITES = ['https://kanjoosai.pages.dev', 'https://awaisiqbal7424.github.io', 'https://appassets.androidplatform.net'];
 const MODELS = ['@cf/google/gemma-4-26b-a4b-it', '@cf/qwen/qwen3-30b-a3b-fp8', '@cf/meta/llama-3.1-8b-instruct-fp8-fast'];
 const seen = new Map();
 
