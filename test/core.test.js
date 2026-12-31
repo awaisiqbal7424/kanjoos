@@ -221,3 +221,9 @@ test('money planning is never written as spending', () => {
   eq(K.yearPlan(Object.assign({}, s, { income: 40000, goal: 0 }), d, {}).suggestedSaving, 5000); for (let i = 0; i < 6; i++) for (const l of ['ur', 'en']) { const w = K.tipWords(y, l, i); if (/undefined|NaN/.test(w) || w.split('\n').length !== 6 || w === K.tipWords(y, l, i + 1)) throw new Error(w); } eq(p('best saving advice').tip, 1); eq(p('new year ka plan').tip, undefined);
   for (const l of ['ur', 'en']) for (const o of [{}, { target: 60000, months: 6 }, { target: 9e6 }]) { const w = K.planWords(K.yearPlan(s, d, o), l); if (/undefined|NaN|null/.test(w) || w.split('\n').length < 5) throw new Error(w); }
 });
+
+test('the language of a message is found by itself', () => {
+  for (const t of ['I spent 500 on petrol', 'can I afford a new phone', 'paid rent 30000', 'delete the last one', 'uber to office 650', 'movie with friends 1500', 'give me a saving plan']) eq(K.lang(t), 'en', t);
+  for (const t of ['aaj 500 ka petrol dalwaya', 'is saal kitna bacha', 'do chai 200 ki', 'kya scene hai', 'mera hisab batao', 'yar mood kharab hai', 'آج 500 کا پیٹرول', 'आज 500 का पेट्रोल', 'please chai delete kar do']) eq(K.lang(t), 'ur', t);
+  for (const t of ['yes', 'ok', '500 petrol', 'thanks', 'hi']) eq(K.lang(t), '', t);
+});

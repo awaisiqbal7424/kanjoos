@@ -132,10 +132,10 @@ function onAlert(a, app, d) {
   const t = addTx({ t: 'out', amt: x.amt, name: x.name, cat: x.cat, d, src: 'alert' });
   say('I found this payment' + from + '. ' + (x.cat === 'Other' ? 'What was it for?' : leftLine()), { rows: [t.id], acts: x.cat === 'Other' ? K.CATS.map((c) => [c, 'cat', { id: t.id, c }]) : null });
 }
-let watch = null, thinking = 0, asked = false, halt = null;
+let spokeIn = '', watch = null, thinking = 0, asked = false, halt = null;
 function send(text) {
   text = K.roman(text).trim(); if (!text) return;
-  st.lang = K.lang(text) || st.lang; mine(text); thinking++; asked = false; save(); render(true);
+  st.lang = K.lang(text) || spokeIn || st.lang; st.voice = st.lang === 'en' ? 'en-PK' : 'ur-PK'; spokeIn = ''; mine(text); thinking++; asked = false; save(); render(true);
   setTimeout(async () => { try { await reply(text); } finally { thinking--; save(); render(true); } }, AI && st.ai ? 30 : 380);
 }
 const YES = /^(yes|yep|yeah|ok|okay|sure|do it|han|haan|haa|ha|hanji|haanji|han ji|haan ji|ji|ji haan|ji han|theek hai|kar do|kardo|kar de|confirm|pakka|bilkul)\b[ .!]*(kar do|kardo|kar de|ji|please|delete|hatao)?[.! ]*$/i, NO = /^(no|nope|nah|nahi|nahin|nai|na|rehne do|cancel|mat karo|chhoro|choro)\b[ .!]*(rehne do|mat karo)?[.! ]*$/i;
@@ -507,25 +507,46 @@ function voice() {
 /* ---------- voice: the sound is kept as raw samples, and sent while you pause, so the words are ready when you finish ---------- */
 let writing = null, noMic = false;
 async function record2() {
-  typed = draft.trim(); heard = ''; const r = rec = { mic: 1, how: '', pcm: [], n: 0, spoke: 0, quiet: 0, tries: 0 }; redraw();
+  typed = draft.trim(); heard = ''; const r = rec = { mic: 1, how: '', typed, pcm: [], n: 0, spoke: 0, quiet: 0, tries: 0, live: { on: false, fin: '', cur: '', text: '', lang: '', wait: [], rest: 0, peak: 0.08, shown: [] } }; redraw(); liveOpen(r);
   try {
     const C = window.AudioContext || window.webkitAudioContext, ctx = r.ctx = new C(); if (ctx.state !== 'running') ctx.resume().catch(() => { });
     const stream = r.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
-    if (rec !== r) return shutMic(r); if (ctx.state !== 'running') ctx.resume().catch(() => { });
+    if (rec !== r) { liveShut(r); return shutMic(r); } if (ctx.state !== 'running') ctx.resume().catch(() => { });
     const src = ctx.createMediaStreamSource(stream), hp = ctx.createBiquadFilter(), sp = r.sp = ctx.createScriptProcessor(4096, 1, 1), rate = ctx.sampleRate; hp.type = 'highpass'; hp.frequency.value = 80; r.rate = rate; let floor = 0.012;
     sp.onaudioprocess = (e) => {
-      if (rec !== r) return; const x = e.inputBuffer.getChannelData(0), ms = x.length / rate * 1000; r.pcm.push(new Float32Array(x)); r.n += x.length;
+      if (rec !== r) return; const x = e.inputBuffer.getChannelData(0), ms = x.length / rate * 1000; r.pcm.push(new Float32Array(x)); r.n += x.length; stream1(r, x);
       let q = 0; for (let i = 0; i < x.length; i++) q += x[i] * x[i]; const lv = Math.sqrt(q / x.length), loud = lv > Math.max(0.012, floor * 2.4), sec = Math.floor(r.n / rate);
       if (loud) { r.spoke += ms; r.quiet = 0; } else { r.quiet += ms; floor = Math.min(0.06, floor * 0.95 + lv * 0.05); }
       const w = $('.wave'), t = $('.heard'); if (w) Array.from(w.children).forEach((i, k) => { i.style.height = Math.min(24, 5 + lv * 160 * (0.6 + 0.4 * Math.sin(r.n / 9000 + k * 1.7))) + 'px'; });
-      const got = r.try && r.try.at === r.spoke && r.try.text; if (t) { t.classList.toggle('mut', !got); t.textContent = got ? (typed + ' ' + got).trim() : (r.spoke ? 'Listening ' : 'Speak now ') + '0:' + String(sec).padStart(2, '0'); }
-      /* a short pause: start writing already */
-      if (r.spoke > 250 && r.quiet > 330 && r.tries < 5 && (!r.try || r.try.at !== r.spoke)) { r.tries++; hearIt(r); }
-      if ((r.spoke > 250 && r.quiet > (got ? 1300 : 2300)) || sec >= 30) stopVoice('send'); else if (r.spoke <= 250 && sec >= 9) { stopVoice('drop'); toast('I heard nothing. Tap the mic and try again.'); }
+      const lv1 = r.live, got = lv1.text || (r.try && r.try.at === r.spoke && r.try.text), clock = '0:' + String(sec).padStart(2, '0'), s1 = $('.sec'); if (s1) s1.textContent = clock; if (!lv1.text && got) wordsIn(r, got); if (t && !got) t.textContent = (r.spoke ? 'Listening ' : 'Speak now ') + clock;
+      /* a short pause: the careful look starts already. With live words it is only needed to check amounts */
+      if (r.spoke > 250 && r.quiet > 330 && r.tries < 5 && (!r.try || r.try.at !== r.spoke) && (!lv1.on || /\d/.test(lv1.text))) { r.tries++; hearIt(r); }
+      if ((r.spoke > 250 && r.quiet > (got ? 1700 : 2300)) || sec >= 30) stopVoice('send'); else if (r.spoke <= 250 && sec >= 9) { stopVoice('drop'); toast('I heard nothing. Tap the mic and try again.'); }
     };
     src.connect(hp); hp.connect(sp); sp.connect(ctx.destination);
     r.tick = setTimeout(() => { if (rec === r && !r.n) { stopVoice('drop'); noMic = true; toast('Using your phone\'s own voice reader.'); voice(); } }, 3500);
-  } catch (e) { shutMic(r); if (rec === r) { rec = null; draft = typed; typed = ''; redraw(); } if (e && e.name === 'NotAllowedError') toast('Allow the microphone for Kanjoos in your phone settings, then try again.'); else { noMic = true; voice(); } }
+  } catch (e) { shutMic(r); liveShut(r); if (rec === r) { rec = null; draft = typed; typed = ''; redraw(); } if (e && e.name === 'NotAllowedError') toast('Allow the microphone for Kanjoos in your phone settings, then try again.'); else { noMic = true; voice(); } }
+}
+/* the live line: sound goes out as it is spoken, words come back about every second */
+function liveOpen(r) {
+  const v = r.live; let ws; try { ws = v.ws = new WebSocket(new URL(AI + 'live', location.href).href.replace(/^http/, 'ws')); } catch (e) { return; } ws.binaryType = 'arraybuffer';
+  ws.onopen = () => { v.on = true; v.wait.splice(0).forEach((b) => ws.send(b)); };
+  ws.onmessage = (e) => { let o; try { o = JSON.parse(e.data); } catch (x) { return; } if (o.f) { v.fin = (v.fin + ' ' + o.t).trim(); v.cur = ''; } else v.cur = o.t; if (o.l) v.lang = v.lang === 'ur' ? 'ur' : o.l; v.text = K.roman((v.fin + ' ' + v.cur).trim()).replace(/\s+/g, ' ').trim(); if (v.text) wordsIn(r, v.text); if (v.ended && (o.done || o.f)) v.ended(); };
+  ws.onclose = ws.onerror = () => { v.on = false; v.off = true; v.wait = []; if (v.ended) v.ended(); };
+}
+/* the sound as small 16 kHz pieces. Silence before the first word is not sent */
+function stream1(r, x) {
+  const v = r.live; if (!v.ws || v.off) return; const k = r.rate / 16000, out = []; let a = v.rest; for (; a + k <= x.length; a += k) { let q = 0, n = 0; for (let j = Math.floor(a); j < Math.floor(a + k) || !n; j++) { q += x[j]; n++; } out.push(q / n); if (Math.abs(q / n) > v.peak) v.peak = Math.abs(q / n); } v.rest = Math.max(0, a - x.length);
+  const g = Math.min(8, 0.7 / v.peak), b = new Int16Array(out.length); for (let i = 0; i < b.length; i++) b[i] = Math.max(-1, Math.min(1, out[i] * g)) * 32767;
+  if (v.on && v.go) return v.ws.send(b.buffer); v.wait.push(b.buffer); if (!v.go) { if (r.spoke > 60) v.go = true; else { if (v.wait.length > 6) v.wait.shift(); return; } } if (v.on) v.wait.splice(0).forEach((y) => v.ws.send(y));
+}
+/* after the last word: the line gives its final version, usually within a quarter of a second */
+function liveEnd(r) { const v = r.live; if (!v.on || !v.go) return Promise.resolve(); return new Promise((ok) => { v.ended = ok; try { v.ws.send('end'); } catch (e) { ok(); } setTimeout(ok, 900); }); }
+function liveShut(r) { const v = r.live; v.off = true; v.on = false; clearInterval(v.tick); if (v.ws) try { v.ws.onclose = v.ws.onerror = v.ws.onmessage = null; v.ws.close(); } catch (e) { } }
+/* words arrive a few at a time and are shown one by one, so it reads like writing */
+function wordsIn(r, text) {
+  const v = r.live; v.want = ((r.typed ? r.typed + ' ' : '') + text).split(' '); if (v.tick) return; let k = 0;
+  const step = () => { const t = $('.heard'), f = $('.comp form'); if (rec !== r && writing !== r.me) return; if (k < v.want.length) k++; else if (k > v.want.length) k = v.want.length; if (!t || !f) return; const now = v.want.slice(0, k).join(' '); f.classList.add('say'); t.classList.remove('mut'); if (t.textContent !== now) { t.textContent = now; t.scrollTop = t.scrollHeight; } }; step(); v.tick = setInterval(step, 65);
 }
 function shutMic(r) { clearTimeout(r.tick); if (r.sp) { r.sp.onaudioprocess = null; r.sp.disconnect(); } if (r.stream) r.stream.getTracks().forEach((t) => t.stop()); if (r.ctx) r.ctx.close().catch(() => { }); }
 /* a clear, even-volume 16 kHz sound file, the size the speech AI likes best */
@@ -537,25 +558,30 @@ function wav(r) {
   for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, d[i] * g)) * 32767, true); return v.buffer;
 }
 function hearIt(r) {
-  if (r.try) r.try.stop.abort(); const y = r.try = { at: r.spoke, stop: new AbortController(), text: '', unsure: false }, f = wav(r); if (!f) { y.p = Promise.resolve(); return y; }
+  if (r.try) r.try.stop.abort(); const y = r.try = { at: r.spoke, lang: '', stop: new AbortController(), text: '', unsure: false }, f = wav(r); if (!f) { y.p = Promise.resolve(); return y; }
   const t = setTimeout(() => y.stop.abort(), 15000);
-  y.p = fetch(AI + 'hear?l=' + (st.voice === 'en-PK' ? 'en' : 'ur'), { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: f, signal: y.stop.signal }).then((a) => { if (!a.ok) throw 0; return a.json(); }).then((j) => { y.text = K.roman(String(j.text || '')).replace(/\s+/g, ' ').trim(); y.unsure = !!j.unsure; }).catch(() => { y.bad = true; }).finally(() => clearTimeout(t)); return y;
+  y.p = fetch(AI + 'hear?l=' + (r.live.lang || 'auto'), { method: 'POST', headers: { 'content-type': 'audio/wav' }, body: f, signal: y.stop.signal }).then((a) => { if (!a.ok) throw 0; return a.json(); }).then((j) => { y.text = K.roman(String(j.text || '')).replace(/\s+/g, ' ').trim(); y.unsure = !!j.unsure; y.lang = j.lang || ''; }).catch(() => { y.bad = true; }).finally(() => clearTimeout(t)); return y;
 }
+const sums = (t) => (String(t).replace(/(\d),(?=\d{2,3}(\D|$))/g, '$1').match(/\d+/g) || []).sort().join();
 async function written(r) {
-  const how = r.how, before = r.typed; shutMic(r); if (how === 'drop') { if (r.try) r.try.stop.abort(); return; }
-  /* nothing new was said since the last pause: those words are already here, or on their way */
-  let y = r.try && r.try.at === r.spoke ? r.try : hearIt(r); const me = writing = { stop: () => { y.stop.abort(); if (writing === me) { writing = null; draft = before; redraw(); } } }; if (!y.text) redraw();
-  await y.p; if (writing === me && y.bad && !y.text) { y = hearIt(r); await y.p; } if (writing !== me) return; writing = null; const all = (before + ' ' + y.text).trim();
-  if (!y.text) { draft = before; redraw(); return toast(y.bad ? 'The speech AI did not answer. Try again, or type it.' : 'I heard nothing. Tap the mic and try again.'); }
-  if (how === 'send' && !y.unsure && tab === 'chat') { draft = ''; return send(all); }
-  draft = all; if (tab === 'chat') redraw(); if (y.unsure) toast('I am not sure about the amount. Check it, then send.');
+  const how = r.how, before = r.typed; if (r.sp) r.sp.onaudioprocess = null; if (how === 'drop') { shutMic(r); liveShut(r); if (r.try) r.try.stop.abort(); return; }
+  /* the careful look, only when it is needed: no live words, or an amount that must be right */
+  const near = () => (r.try && r.try.at === r.spoke && !r.try.bad ? r.try : hearIt(r)); let y = null, stopped = false, need = how === 'send' && /\d/.test(r.live.text); if (!r.live.text || need) y = near();
+  const me = writing = r.me = { text: r.live.text ? (before + ' ' + r.live.text).trim() : '', stop: () => { stopped = true; if (r.try) r.try.stop.abort(); liveShut(r); if (writing === me) { writing = null; draft = before; redraw(); } } }; redraw(); if (r.live.tick) { clearInterval(r.live.tick); r.live.tick = 0; }
+  const line = liveEnd(r); shutMic(r); await line; let t = r.live.text; if (stopped) return; if (t) { me.text = (before + ' ' + t).trim(); redraw(); } liveShut(r); let sure = true, lang = r.live.lang;
+  if (t && how === 'send' && /\d/.test(t)) { y = y || near(); await Promise.race([y.p, new Promise((ok) => setTimeout(ok, 2600))]); if (y.text && sums(y.text) !== sums(t)) { if (y.unsure) sure = false; else { t = y.text; lang = y.lang || lang; } } }
+  if (!t) { y = y || near(); await y.p; if (!stopped && y.bad && !y.text) { y = hearIt(r); await y.p; } t = y.text; lang = y.lang; sure = !y.unsure; }
+  if (stopped || writing !== me) return; writing = null; const all = (before + ' ' + t).trim(); spokeIn = lang || '';
+  if (!t) { draft = before; redraw(); return toast(y && y.bad ? 'The speech AI did not answer. Try again, or type it.' : 'I heard nothing. Tap the mic and try again.'); }
+  if (how === 'send' && sure && tab === 'chat') { draft = ''; return send(all); }
+  draft = all; if (tab === 'chat') redraw(); if (!sure) toast('I am not sure about the amount. Check it, then send.');
 }
 const redraw = () => { const c = $('.comp'); if (c) c.replaceWith(composer()); };
 const spoken = () => (typed + ' ' + K.roman(heard)).trim();
 /* send: send what was heard now. keep: put it in the box to edit. drop: forget it. */
 function stopVoice(how) {
   const r = rec, t = spoken(); if (!r) return; rec = null;
-  if (r.mic) { r.how = how; r.typed = typed; typed = ''; draft = how === 'drop' ? r.typed : ''; redraw(); if (r.n) written(r); else { shutMic(r); draft = r.typed; redraw(); } return; }
+  if (r.mic) { r.how = how; r.typed = typed; typed = ''; draft = how === 'drop' ? r.typed : ''; redraw(); if (r.n) written(r); else { shutMic(r); liveShut(r); draft = r.typed; redraw(); } return; }
   clearTimeout(hush); clearTimeout(r.late); try { if (how === 'drop') r.abort(); else r.stop(); } catch (e) { }
   heard = ''; draft = how === 'keep' ? t : how === 'drop' ? typed : ''; typed = '';
   if (how === 'send' && t) return send(t); redraw(); if (how === 'send') toast('I heard nothing. Tap the mic and try again.');
@@ -623,9 +649,9 @@ function chatTab() {
   return h('div', { class: 'body', id: 'log' }, log);
 }
 function composer() {
-  if (writing) return h('div', { class: 'comp' }, h('form', { class: 'rec', onsubmit: (e) => e.preventDefault() }, h('button', { class: 'rb', type: 'button', 'aria-label': 'Cancel', onclick: () => writing && writing.stop() }, ic('x', 22)), h('div', { class: 'dots', style: 'padding-left:6px' }, h('i'), h('i'), h('i')), h('div', { class: 'heard mut', role: 'status' }, 'Writing what you said')));
+  if (writing) return h('div', { class: 'comp' }, h('form', { class: 'rec' + (writing.text ? ' say' : ''), onsubmit: (e) => e.preventDefault() }, h('button', { class: 'rb', type: 'button', 'aria-label': 'Cancel', onclick: () => writing && writing.stop() }, ic('x', 22)), h('div', { class: 'dots', style: 'padding-left:6px' }, h('i'), h('i'), h('i')), h('div', { class: 'heard' + (writing.text ? '' : ' mut'), role: 'status' }, writing.text || 'Writing what you said')));
   if (rec) return h('div', { class: 'comp' }, h('form', { class: 'rec', onsubmit: (e) => { e.preventDefault(); stopVoice('send'); } }, h('button', { class: 'rb', type: 'button', 'aria-label': 'Cancel recording', onclick: () => stopVoice('drop') }, ic('x', 22)),
-    h('div', { class: 'wave' + (rec.mic ? ' live' : ''), 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i')), h('div', { class: 'heard' + (heard ? '' : ' mut'), role: 'status' }, heard ? spoken() : 'Starting the mic'),
+    h('div', { class: 'wave' + (rec.mic ? ' live' : ''), 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i')), h('div', { class: 'sec', 'aria-hidden': 'true' }), h('div', { class: 'heard' + (heard ? '' : ' mut'), role: 'status' }, heard ? spoken() : 'Starting the mic'),
     h('button', { class: 'rb', type: 'button', 'aria-label': 'Pause and edit', onclick: () => stopVoice('keep') }, ic('pause', 22)), h('button', { class: 'go on', type: 'submit', 'aria-label': 'Send what I said' }, ic('up', 22))));
   const file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: (e) => { const f = e.target.files[0]; e.target.value = ''; receipt(f); } });
   const go = h('button', { class: 'go', type: 'submit' }), inp = h('input', { id: 'say', autocomplete: 'off', autocapitalize: 'none', enterkeyhint: 'send', placeholder: 'Ask Kanjoos', 'aria-label': 'Say or type what you spent' });
@@ -782,8 +808,7 @@ function setTab() {
   const flip = (v) => { st.remind.on = v; pushRemind(); save(); render(); }, ai = (v) => { if (v) { render(); return offerAI(() => render()); } st.ai = st.see = false; save(); render(); };
   return h('div', { class: 'body set' }, meCard(), canLogin && !me ? googB() : null,
     setCard(setRow('bell', 'Daily reminder', st.remind.on ? 'Every day at ' + niceTime() : 'Off', swI('Daily reminder', st.remind.on, flip), { tap: remindSheet }),
-      AI ? setRow('spark', 'Kanjoos AI', 'Chat, voice and receipts', swI('Kanjoos AI', st.ai && st.see, ai)) : null,
-      setRow('mic', 'Voice', '', h('span', { class: 'seg', role: 'group', 'aria-label': 'Voice language' }, [['ur-PK', 'Urdu'], ['en-PK', 'English']].map((v) => h('button', { class: st.voice === v[0] ? 'on' : '', 'aria-pressed': String(st.voice === v[0]), onclick: () => { st.voice = v[0]; save(); render(); } }, v[1]))))),
+      AI ? setRow('spark', 'Kanjoos AI', 'Chat, voice and receipts', swI('Kanjoos AI', st.ai && st.see, ai)) : null),
     N ? h('div', { class: 'sc', style: 'padding-top:14px;padding-bottom:14px' }, nativeAlerts()) : null,
     setCard(setRow('folder', 'My data', 'History, backup, Excel, delete', 'go', { tap: page('data') }), setRow('lock', 'Privacy', 'What is saved and who sees it', 'go', { tap: page('priv') }),
       me && me.owner ? setRow('month', 'Kanjoos stats', 'Only you can see this', 'go', { tap: stats }) : null, me ? setRow('out', 'Log out', '', '', { tap: logout }) : null));

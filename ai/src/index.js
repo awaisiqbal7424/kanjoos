@@ -84,17 +84,10 @@ const b64 = (u) => { let o = ''; for (let i = 0; i < u.length; i += 32768) o += 
 const clean = (t) => /^\W*(thank(s| you)( (so|very) much)?( for watching)?|you|bye|please subscribe.*|.*(सब्सक्राइब|سبسکرائب|amara\.org|ترجمہ:).*)\W*$/i.test(t) ? '' : t;
 async function hear(req, env, send, url) {
   const buf = new Uint8Array(await req.arrayBuffer()); if (buf.length < 2000) return send({ error: 'empty' }, 400); if (buf.length > 2000000) return send({ error: 'too long' }, 413);
-  const want = url.searchParams.get('l'), live = url.searchParams.get('live') === '1', audio = b64(buf), t0 = Date.now(), base = { audio, task: 'transcribe', vad_filter: true, condition_on_previous_text: false };
-  const tidy = (r) => digits(String((r && r.text) || '').trim().slice(0, 900)), pass = async (l) => tidy(await env.AI.run(HEAR, { ...base, language: l, initial_prompt: HINT[l], ...(live ? { beam_size: 1 } : {}) }));
+  const want = url.searchParams.get('l'), audio = b64(buf), t0 = Date.now(), base = { audio, task: 'transcribe', vad_filter: true, condition_on_previous_text: false };
+  const tidy = (r) => digits(String((r && r.text) || '').trim().slice(0, 900)), pass = async (l) => tidy(await env.AI.run(HEAR, { ...base, language: l, initial_prompt: HINT[l] }));
   /* no language is given here, so the model says which one it hears. Only English matters: Urdu is often taken for Hindi or Punjabi, and all of those are read as Urdu */
-  const which = async () => { const r = await env.AI.run(HEAR, { ...base, ...(live ? { beam_size: 1 } : {}) }), i = (r && r.transcription_info) || {}; return { en: i.language === 'en' && !(i.language_probability < 0.5), text: tidy(r), says: [i.language, i.language_probability] }; };
-  /* words while the person still speaks: one quick look, corrected by the careful one at the end */
-  if (live) {
-    try {
-      if (want === 'en' || want === 'ur') return send({ text: clean(await pass(want === 'en' ? 'en' : 'hi')), lang: want, ms: [Date.now() - t0] });
-      const hi = pass('hi'); hi.catch(() => {}); const w = await which(); return send({ text: clean(w.en ? w.text : await hi), lang: w.en ? 'en' : 'ur', says: w.says, ms: [Date.now() - t0] });
-    } catch (e) { return send({ error: 'busy' }, 503); }
-  }
+  const which = async () => { const r = await env.AI.run(HEAR, base), i = (r && r.transcription_info) || {}; return { en: i.language === 'en' && !(i.language_probability < 0.5), text: tidy(r), says: [i.language, i.language_probability] }; };
   /* the careful look. Without a language, the check for English runs beside the two Urdu passes, so it costs no time */
   const check = want === 'ur' ? null : which(); if (check) check.catch(() => {}); const early = want === 'en' ? null : ['ur', 'hi'].map(pass); if (early) early.forEach((x) => x.catch(() => {}));
   const w = check ? await Promise.race([check.catch(() => null), new Promise((ok) => setTimeout(() => ok(null), 6000))]) : null, says = w ? w.says : undefined, lang = want === 'en' ? (w && !w.en && w.text ? 'ur' : 'en') : w && w.en ? 'en' : 'ur';
@@ -206,27 +199,37 @@ async function see(req, env, send) {
   if (!best) return send({ error: 'busy' }, 503); best.ms = Date.now() - t0; return send(best);
 }
 
-/* ---------- live voice: the sound streams in, the words stream back while the person speaks ---------- */
-const LIVE = '@cf/deepgram/nova-3', LONGEST = 40000;
-async function talk(req, env, url) {
-  const l = url.searchParams.get('l') || 'multi', r = await env.AI.run(LIVE, url.searchParams.get('b') ? { encoding: 'linear16', sample_rate: '16000', language: l } : { encoding: 'linear16', sample_rate: '16000', interim_results: 'true', endpointing: '300', language: l }, { websocket: true }), up = r.webSocket; if (!up) throw new Error('no socket ' + (r && r.status) + ' ' + (r && r.text ? await r.text() : JSON.stringify(r)));
-  const pair = new WebSocketPair(), me = pair[1]; up.accept(); me.accept(); let bytes = 0, over = false; const end = (c) => { if (over) return; over = true; clearTimeout(t); for (const x of [up, me]) try { x.close(1000, c || ''); } catch (e) { /* closed */ } }, t = setTimeout(end, LONGEST);
-  me.addEventListener('message', (e) => { if (over) return; if (typeof e.data === 'string') { if (/"(Finalize|CloseStream|KeepAlive)"/.test(e.data) && e.data.length < 60) up.send(e.data); return; } bytes += e.data.byteLength; if (bytes > 32000 * 38) return end('long'); up.send(e.data); });
-  up.addEventListener('message', (e) => { if (!over) try { me.send(e.data); } catch (x) { end(); } }); for (const x of [up, me]) { x.addEventListener('close', () => end()); x.addEventListener('error', () => end()); }
+/* ---------- live voice: the sound streams in, the words stream back while the person speaks. Nothing is kept ---------- */
+/* This model costs about 14 of the 10,000 free units for each second. All voice together gets a daily share, so the chat never runs dry; after that the slower way takes over */
+const LIVE = '@cf/deepgram/nova-3', LONGEST = 40000, SHARE = 430;
+const used = async (env, sec) => { if (!env.STATS) return 0; try { const r = await env.STATS.get(env.STATS.idFromName('all')).fetch('https://x/', { method: 'POST', body: JSON.stringify({ op: 'voice', sec }) }); return (await r.json()).used || 0; } catch (e) { return 0; } };
+/* one short message for the app: what is heard, and if it will still change */
+export function said(j) {
+  const a = j && j.channel && j.channel.alternatives && j.channel.alternatives[0]; if (!a) return null; const t = digits(String(a.transcript || '').trim());
+  return { t, f: j.is_final ? 1 : 0, l: /[\u0900-\u097f\u0600-\u06ff]/.test(t) ? 'ur' : t ? 'en' : '', done: j.from_finalize ? 1 : undefined };
+}
+async function talk(env, ctx) {
+  if (await used(env, 0) > SHARE) throw new Error('share');
+  const r = await env.AI.run(LIVE, { encoding: 'linear16', sample_rate: '16000', interim_results: 'true', endpointing: '300', language: 'multi' }, { websocket: true }), up = r.webSocket; if (!up) throw new Error('busy');
+  const pair = new WebSocketPair(), me = pair[1]; up.accept(); me.accept(); let bytes = 0, over = false, done; ctx.waitUntil(new Promise((ok) => { done = ok; }).then(() => used(env, Math.ceil(bytes / 32000))));
+  const end = () => { if (over) return; over = true; clearTimeout(t); for (const x of [up, me]) try { x.close(1000, ''); } catch (e) { /* closed */ } done(); }, t = setTimeout(end, LONGEST);
+  me.addEventListener('message', (e) => { if (over) return; try { if (typeof e.data === 'string') { if (e.data === 'end') up.send('{"type":"Finalize"}'); return; } bytes += e.data.byteLength; if (bytes > 32000 * 38) return end(); up.send(e.data); } catch (x) { end(); } });
+  up.addEventListener('message', (e) => { if (over) return; try { const o = said(JSON.parse(e.data)); if (o) me.send(JSON.stringify(o)); } catch (x) { /* not words */ } });
+  for (const x of [up, me]) { x.addEventListener('close', end); x.addEventListener('error', end); }
   return new Response(null, { status: 101, webSocket: pair[0] });
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const from = req.headers.get('origin') || '', ok = SITES.includes(from);
     const head = { 'access-control-allow-origin': ok ? from : SITES[0], 'access-control-allow-headers': 'content-type', 'access-control-allow-methods': 'POST', 'access-control-max-age': '86400', vary: 'origin', 'cache-control': 'no-store' };
     const send = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...head, 'content-type': 'application/json' } });
-    if (req.headers.get('upgrade') === 'websocket') { if (!ok || new URL(req.url).pathname !== '/live') return send({ error: 'no' }, 403); try { return await talk(req, env, new URL(req.url)); } catch (e) { return send({ error: String(e && e.message).slice(0, 200) }, 503); } }
+    if (req.headers.get('upgrade') === 'websocket') { if (!ok || new URL(req.url).pathname !== '/live') return send({ error: 'not allowed' }, 403); try { return await talk(env, ctx); } catch (e) { return send({ error: 'busy' }, 503); } }
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: head });
     if (req.method === 'GET') return send({ ok: true, name: 'Kanjoos AI helper' });
     if (req.method !== 'POST' || !ok) return send({ error: 'not allowed' }, 403);
-    const url = new URL(req.url), me = url.pathname.startsWith('/me/'), live = url.searchParams.get('live') === '1', ip = (me ? 'm' : live ? 'l' : '') + (req.headers.get('cf-connecting-ip') || ''), now = Date.now(), hits = (seen.get(ip) || []).filter((t) => now - t < 60000);
-    if (hits.length >= (live ? 150 : 60)) return send({ error: 'slow down' }, 429);
+    const url = new URL(req.url), me = url.pathname.startsWith('/me/'), ip = (me ? 'm' : '') + (req.headers.get('cf-connecting-ip') || ''), now = Date.now(), hits = (seen.get(ip) || []).filter((t) => now - t < 60000);
+    if (hits.length >= 60) return send({ error: 'slow down' }, 429);
     hits.push(now); seen.set(ip, hits); if (seen.size > 5000) seen.clear();
     if (me) return account(req, env, send, url.pathname.slice(4)); if (url.pathname === '/hear') return hear(req, env, send, url); if (url.pathname === '/see') return see(req, env, send);
     let b; try { const raw = await req.text(); if (raw.length > 12000) return send({ error: 'too long' }, 413); b = JSON.parse(raw); } catch (e) { return send({ error: 'bad request' }, 400); }

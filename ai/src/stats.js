@@ -6,10 +6,12 @@ export const nice = (n) => ((String(n || '').normalize('NFC').match(/[\p{L}\p{M}
 export class Stats {
   constructor(state) {
     this.q = (s, ...a) => state.storage.sql.exec(s, ...a).toArray();
-    this.q('CREATE TABLE IF NOT EXISTS people (id TEXT PRIMARY KEY, name TEXT, login INTEGER, first TEXT, last TEXT, days INTEGER)'); this.q('CREATE TABLE IF NOT EXISTS daily (d TEXT PRIMARY KEY, active INTEGER, wrote INTEGER)');
+    this.q('CREATE TABLE IF NOT EXISTS people (id TEXT PRIMARY KEY, name TEXT, login INTEGER, first TEXT, last TEXT, days INTEGER)'); this.q('CREATE TABLE IF NOT EXISTS daily (d TEXT PRIMARY KEY, active INTEGER, wrote INTEGER)'); this.q('CREATE TABLE IF NOT EXISTS voice (d TEXT PRIMARY KEY, sec INTEGER)');
   }
   async fetch(req) {
     const b = await req.json(), d = pk(b.at || Date.now()), q = this.q, row = (id) => q('SELECT * FROM people WHERE id = ?', id)[0], out = (o) => new Response(JSON.stringify(o));
+    /* seconds of live voice used today by everyone together. The free allowance starts again at midnight UTC */
+    if (b.op === 'voice') { const u = new Date().toISOString().slice(0, 10), s = Math.min(60, Math.max(0, Math.round(Number(b.sec)) || 0)); if (s) { q('DELETE FROM voice WHERE d < ?', u); q('INSERT INTO voice VALUES (?, ?) ON CONFLICT(d) DO UPDATE SET sec = sec + excluded.sec', u, s); } return out({ used: (q('SELECT sec FROM voice WHERE d = ?', u)[0] || { sec: 0 }).sec }); }
     if (b.op === 'forget') { b.ids.forEach((i) => q('DELETE FROM people WHERE id = ?', i)); return out({ ok: true }); }
     if (b.op === 'ping') {
       /* someone who logs in on this phone is the same person as before */

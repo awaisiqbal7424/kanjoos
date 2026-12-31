@@ -57,11 +57,18 @@ test('tax is only believed when two readings agree or the total fits', async () 
   eq(taxOf({ taxes: [], tax_total: 875.2 }, n), 875.2); eq(taxOf({ taxes: [100], tax_total: 80, items: [{ amount: 500 }], total: 580 }, n), 80); eq(taxOf({}, n), 0); eq(taxOf({ taxes: [10, 20, 30] , tax_total: 0 }, n), 30);
 });
 
-test('voice: the language is found by itself, and words come while speaking', async () => {
+test('voice: the language is found by itself', async () => {
   const snd = (q) => new Request('https://x.dev/hear?' + q, { method: 'POST', headers: { origin: O, 'cf-connecting-ip': 'a' + q }, body: new Uint8Array(5000) }), calls = [];
   const env = (says) => ({ AI: { run: async (m, i) => { if (!m.includes('whisper')) return { response: 'x' }; calls.push(i.language || 'any'); return i.language ? { text: { ur: 'چائے 200 کی', hi: 'चाय 200 की', en: '200 on chai' }[i.language] } : { text: says === 'en' ? 'I spent 200 on chai' : 'چائے 200', transcription_info: { language: says, language_probability: 0.9 } }; } } }), go = async (q, says) => { calls.length = 0; const j = await (await w.fetch(snd(q), env(says))).json(); return [j.text, j.lang, calls.slice().sort().join()]; };
   eq(await go('l=auto', 'en'), ['I spent 200 on chai', 'en', 'any,hi,ur']); eq(await go('l=auto', 'pa'), ['चाय 200 की', 'ur', 'any,hi,ur']); eq(await go('l=ur', 'en'), ['चाय 200 की', 'ur', 'hi,ur']);
   eq(await go('l=en', 'en'), ['I spent 200 on chai', 'en', 'any']); eq(await go('l=en', 'hi'), ['चाय 200 की', 'ur', 'any,hi,ur']);
-  eq(await go('l=auto&live=1', 'ur'), ['चाय 200 की', 'ur', 'any,hi']); eq(await go('l=auto&live=1', 'en'), ['I spent 200 on chai', 'en', 'any,hi']); eq(await go('l=ur&live=1', 'ur'), ['चाय 200 की', 'ur', 'hi']);
-  eq((await (await w.fetch(snd('l=en&live=1'), { AI: { run: async () => ({ text: 'Thank you for watching.' }) } })).json()).text, '');
+});
+
+test('English number words, alone and mixed', () => {
+  for (const [a, b] of [['i spent five hundred rupees on petrol today', 'i spent 500 rupees on petrol today'], ['my salary is two hundred thousand', 'my salary is 200000'], ['lunch for eight hundred and fifty', 'lunch for 850'], ['twenty five hundred for shoes', '2500 for shoes'], ['one of my friends paid', 'one of my friends paid'], ['fees twelve हज़ार', 'fees 12000'], ['two hundred की चाय', '200 की चाय'], ['five हज़ार rent', '5000 rent'], ['one lakh ninety thousand salary', '190000 salary'], ['a hundred on chai, fifty five on naan', '100 on chai, 55 on naan'], ['three thousand five hundred', '3500'], ['burger 900 and tea two', 'burger 900 and tea two'], ['chai one hundred and burger five hundred', 'chai 100 and burger 500'], ['20 thousand', '20000']]) eq(digits(a), b);
+});
+test('live voice: short messages with digits and the language', async () => {
+  const { said } = await import('../ai/src/index.js'), m = (transcript, f) => ({ is_final: f, channel: { alternatives: [{ transcript }] } });
+  eq(said(m('दो सौ की चाय', true)), { t: '200 की चाय', f: 1, l: 'ur', done: undefined }); eq(said(m('i spent five hundred', false)), { t: 'i spent 500', f: 0, l: 'en', done: undefined }); eq(said({ type: 'Metadata' }), null);
+  const live = (o) => w.fetch(new Request('https://x.dev/live', { headers: { origin: o, upgrade: 'websocket' } }), {}, { waitUntil() {} }); eq((await live('https://evil.example')).status, 403); eq((await live(O)).status, 503);
 });

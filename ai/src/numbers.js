@@ -10,8 +10,25 @@ const ONE = new Map(), MUL = new Map(), FRAC = new Map();
 
 /* what these words sound like when they are misheard, only trusted right before "sau" or "hazar" */
 const ALIKE = new Map([['آر', 'آٹھ'], ['آٹ', 'آٹھ'], ['دیر', 'ڈیڑھ'], ['دیڑ', 'ڈیڑھ'], ['ڈیر', 'ڈیڑھ'], ['پان', 'پانچ'], ['پاچ', 'پانچ'], ['پاس', 'پانچ'], ['पास', 'पांच'], ['पान', 'पांच'], ['پانج', 'پانچ'], ['نوہ', 'نو'], ['ساڑے', 'ساڑھے'], ['آر'.normalize(), 'آٹھ'], ['आर', 'आठ'], ['आट', 'आठ'], ['दीर', 'डेढ'], ['देर', 'डेढ'], ['डेड', 'डेढ'], ['थाई', 'ढाई'], ['धाई', 'ढाई'], ['नौए', 'नौ'], ['साहे', 'साढे']].map((x) => [flat(x[0]), x[1]]));
+/* English number words: "two hundred thousand", "eight hundred and fifty", also mixed ones like "twelve hazar" */
+const EN1 = new Map('zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ').map((w, i) => [w, i]).concat('twenty thirty forty fifty sixty seventy eighty ninety'.split(' ').map((w, i) => [w, 20 + i * 10]))), ENM = new Map([['hundred', 100], ['thousand', 1000], ['grand', 1000], ['lakh', 1e5], ['lac', 1e5], ['million', 1e6], ['crore', 1e7]]);
+function english(t) {
+  if (!/\b(ten|eleven|twelve|\w+teen|\w+ty|hundred|thousand|lakh|lac|million|crore|one|two|three|four|five|six|seven|eight|nine)\b/i.test(t)) return t;
+  const p = t.replace(/\b(\w+ty)-(\w+)/gi, '$1 $2').split(/(\s+)/), W = (i) => (p[i] || '').toLowerCase().replace(/[,.!?।]+$/, ''), stop = (i) => /[,.!?।]$/.test(p[i] || ''), out = [];
+  for (let i = 0; i < p.length; i++) {
+    if (!(EN1.has(W(i)) || (/^\d+$/.test(W(i)) && ENM.has(W(i + 2))) || (/^an?$/.test(W(i)) && ENM.has(W(i + 2))))) { out.push(p[i]); continue; }
+    let total = 0, part = 0, j = i, last = i, mul = false, prev = 0;
+    for (; j < p.length; j += 2) {
+      const w = W(j), one = EN1.has(w) ? EN1.get(w) : j === i && /^an?$/.test(w) ? 1 : j === i && /^\d+$/.test(w) ? Number(w) : null;
+      if (one !== null) { if (j > i && !(ENM.has(W(j - 2)) || W(j - 2) === 'and' || (prev >= 20 && prev < 100 && one > 0 && one < 10))) break; part += one; prev = one; } else if (ENM.has(w)) { const m = ENM.get(w); mul = true; prev = 0; if (m === 100) part *= 100; else { total += part * m; part = 0; } } else if (w === 'and' && ENM.has(W(j - 2)) && EN1.has(W(j + 2))) continue; else break;
+      last = j; if (stop(j)) break;
+    }
+    const v = total + part, next = flat(W(last + 2)); if (mul || v >= 10 || MUL.has(next)) { out.push(String(v) + ((p[last] || '').match(/[,.!?।]+$/) || [''])[0]); i = last; } else out.push(p[i]);
+  }
+  return out.join('');
+}
 export function digits(text) {
-  const t = String(text).replace(/[۰-۹]/g, (c) => c.charCodeAt(0) - 0x6f0).replace(/[٠-٩]/g, (c) => c.charCodeAt(0) - 0x660).replace(/[०-९]/g, (c) => c.charCodeAt(0) - 0x966).replace(/(\d),(?=\d{2,3}(\D|$))/g, '$1').replace(/(\d)(?=[\u0600-\u06ff\u0900-\u097f])/g, '$1 ');
+  const t = english(String(text)).replace(/[۰-۹]/g, (c) => c.charCodeAt(0) - 0x6f0).replace(/[٠-٩]/g, (c) => c.charCodeAt(0) - 0x660).replace(/[०-९]/g, (c) => c.charCodeAt(0) - 0x966).replace(/(\d),(?=\d{2,3}(\D|$))/g, '$1').replace(/(\d)(?=[\u0600-\u06ff\u0900-\u097f])/g, '$1 ');
   const p = t.split(/(\s+)/), W = (i) => flat((p[i] || '').replace(/[،۔,.!?؟।]+$/, '')), num = (i) => /^\d+(\.\d+)?$/.test(W(i)) ? Number(W(i)) : ONE.has(W(i)) ? ONE.get(W(i)) : null, stop = (i) => /[،۔,.!?؟।]$/.test(p[i] || '');
   for (let i = 0; i < p.length; i += 2) if (ALIKE.has(W(i)) && (MUL.has(W(i + 2)) || MUL.has(W(i + 4)))) p[i] = ALIKE.get(W(i));
   /* "aik sau usi ki" is 180 */

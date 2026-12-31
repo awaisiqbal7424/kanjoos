@@ -333,10 +333,15 @@ function converse(t, n, it, st, today) {
   if (!q && plain.length && plain.length <= 3 && !/kitn|how much|total|bach|left|baqi|baaki|hisa/.test(t)) { const w = plain.map(spell); if (w.some((x) => LOOK[x] || (st.learn || {})[x])) return { do: 'askamount', name: cap(w.join(' ')), d: when(t, today) }; }
   return null;
 }
-const URDU = /\b(hai|hain|tha|thi|the|ka|ki|ke|ko|aaj|kal|khana|khaya|gaya|gayi|gaye|kitna|kitni|kitne|kya|kaise|kaisay|kahan|mein|maine|mera|meri|mujhe|diye|diya|liya|liye|nahi|aur|kharch|kharcha|paisa|paise|bacha|bachat|bachaun|zyada|karo|kardo|do|se|ho|kaun|tum|yaar|salam|shukriya|mahine|hazar|sau|mile|aaye|chai|nashta|yar|kea|kia|krna|krni|karna|karni|karne|krte|karte|kro|sab|saal|hona|cheya|chahiye|chahye|chaiye|chaheye|banao|bana|bachane|bachana|hy|hay|hoon|hun|lekin|phir|abhi|batao|wala|bas|acha|theek|raha|rahi|rahe)\b|[\u0600-\u06ff]/i;
+const URDU = /\b(kar|karun|pi|rakho|dena|lena|lagao|likho|hai|hain|tha|thi|the|ka|ki|ke|ko|aaj|kal|khana|khaya|gaya|gayi|gaye|kitna|kitni|kitne|kya|kaise|kaisay|kahan|mein|maine|mera|meri|mujhe|diye|diya|liya|liye|nahi|aur|kharch|kharcha|paisa|paise|bacha|bachat|bachaun|zyada|karo|kardo|do|se|ho|kaun|tum|yaar|salam|shukriya|mahine|hazar|sau|mile|aaye|chai|nashta|yar|kea|kia|krna|krni|karna|karni|karne|krte|karte|kro|sab|saal|hona|cheya|chahiye|chahye|chaiye|chaheye|banao|bana|bachane|bachana|hy|hay|hoon|hun|lekin|phir|abhi|batao|wala|bas|acha|theek|raha|rahi|rahe)\b|[\u0600-\u06ff]/i;
 const ENG = /\b(the|is|are|what|how|much|did|i|my|can|spent|spend|bought|for|on|and|left|where|why|save|money|month|today|yesterday|please|thanks|hello)\b/i;
 /* 'ur', 'en', or '' when the message could be either */
-function lang(t) { t = roman(t); const u = (t.match(new RegExp(URDU, 'gi')) || []).length, e = (t.match(new RegExp(ENG, 'gi')) || []).length; return u > e ? 'ur' : e > u ? 'en' : ''; }
+const ENGLISH = /\b(are|what|how|much|did|does|i|my|can|could|should|would|spent|spend|bought|buy|for|on|and|left|where|when|why|which|who|money|month|today|yesterday|tomorrow|please|thanks|hello|paid|pay|got|get|give|want|need|have|has|had|was|were|you|your|this|that|with|from|last|week|next|one|yes|no|not|am|we|our|some|more|less|good|morning|night|tell|show|remove|afford|about|been|will|it|there|any|many|too|went|took)\b/gi, BOTH = /^(the|do|to|is|me|so|hum|a|an|of|in|at)$/i;
+function lang(t) {
+  t = roman(t); if (/[\u0600-\u06ff]/.test(t)) return 'ur'; const u = (t.match(new RegExp(URDU, 'gi')) || []).filter((w) => !BOTH.test(w)).length, e = (t.match(ENGLISH) || []).length;
+  /* one word like yes or thanks does not change the language */
+  return u > e ? 'ur' : e > u ? (/\S\s+\S/.test(t.trim()) ? 'en' : '') : !u && /\b(the|to|a|an|of|at)\b/i.test(t) && t.trim().split(/\s+/).length > 2 ? 'en' : '';
+}
 const pick = (a, seed) => a[Math.abs(seed) % a.length];
 /* Answers in words, in the user's own language. All numbers come from the user's own records. */
 const DAYU = (n) => n + ' din';
