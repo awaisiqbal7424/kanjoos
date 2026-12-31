@@ -154,3 +154,9 @@ test('start again and settings by chat', () => {
   eq(p('goal 30000 kar do'), ['goal', 30000]); eq(p('payday 25'), ['payday', 25]); eq(p('200000', { ask: 'salary' }), ['incomeplan', 200000]);
   f.trash = { at: 1, data: { tx: [] } }; eq(p('wapas lao'), ['restore']); eq(K.valid(JSON.parse(JSON.stringify(f))).trash.data.tx.length, 0);
 });
+
+test('a bill whose date has passed starts next month', () => {
+  const f = Object.assign(K.fresh(), { income: 100000, goal: 0 }), D = '2026-12-31'; eq([K.startsWhen(f, D, 5), K.startsWhen(f, D, 31), K.startsWhen(f, D, 0)], ['2027-01-01', '', '']);
+  f.bills = [{ id: 'r', name: 'Rent', amt: 30000, day: 5, from: '2027-01-01' }]; let s = K.summary(f, D, 0); eq([s.reserved, s.bills[0].later, s.bills[0].due, s.bills[0].late], [0, true, '2027-01-05', -99]);
+  s = K.summary(f, '2027-01-01', 0); eq([s.reserved, s.bills[0].later, s.bills[0].due, s.bills[0].late], [30000, false, '2027-01-05', -4]);
+});

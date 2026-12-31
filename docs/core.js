@@ -57,7 +57,7 @@ function summary(st, today, offset) {
   const income = base + extraSpend + extraSave;
   const spendable = base - goal + extraSpend - setAside;
   /* unpaid monthly bills are set aside first, so they never look free to spend */
-  const bills = now ? billsNow(st, today, c, tx) : [], reserved = bills.reduce((a, b) => a + (b.paid || b.dup ? 0 : b.amt), 0);
+  const bills = now ? billsNow(st, today, c, tx) : [], reserved = bills.reduce((a, b) => a + (b.paid || b.dup || b.later ? 0 : b.amt), 0);
   const billsPaid = sum((x) => x.t === 'out' && (x.bill || x.cat === 'Bills'));
   const left = spendable - spent - reserved;
   const saved = now ? goal + extraSave + setAside : income - spent;
@@ -78,11 +78,14 @@ function billsNow(st, today, c, tx) {
   return (st.bills || []).map((b) => {
     const s = toDate(c.start), at = (m) => day(paydayIn(s.getFullYear(), s.getMonth() + m, b.day)); let due = '';
     if (b.day) { due = at(0); if (due < c.start) due = at(1); }
-    const paid = tx.filter((x) => x.bill === b.id);
-    return Object.assign({}, b, { due, paid: paid.length ? paid[paid.length - 1] : null, late: !paid.length && due ? diff(due, today) : -99 });
-  }).sort((a, b) => (a.paid ? 1 : 0) - (b.paid ? 1 : 0) || (a.due || 'z').localeCompare(b.due || 'z'));
+    const paid = tx.filter((x) => x.bill === b.id), later = !paid.length && !!b.from && b.from > c.start;
+    /* a bill added after its date starts next month */
+    if (later && b.day) { const e = toDate(c.end), n = (m) => day(paydayIn(e.getFullYear(), e.getMonth() + m, b.day)); due = n(0) < c.end ? n(1) : n(0); }
+    return Object.assign({}, b, { due, later, paid: paid.length ? paid[paid.length - 1] : null, late: !paid.length && !later && due ? diff(due, today) : -99 });
+  }).sort((a, b) => (a.paid ? 1 : a.later ? 2 : 0) - (b.paid ? 1 : b.later ? 2 : 0) || (a.due || 'z').localeCompare(b.due || 'z'));
 }
 /* which unpaid bill does this name mean? With an amount, it must be near the usual one. */
+function startsWhen(st, today, d) { if (!d) return ''; const c = cycle(st, today, 0), s = toDate(c.start), at = (m) => day(paydayIn(s.getFullYear(), s.getMonth() + m, d)); const due = at(0) < c.start ? at(1) : at(0); return due < today ? c.end : ''; }
 function billFor(st, today, name, amt, d) {
   const c = cycle(st, today, 0); if (d && (d < c.start || d >= c.end)) return null;
   const w = billWords(name); if (!w.length) return null;
@@ -411,13 +414,13 @@ function valid(o) {
   s.goal = N(s.goal, 0, 0, s.income + extra(s)); s.lang = o.lang === 'en' ? 'en' : 'ur'; s.payday = Math.round(N(s.payday, 1, 1, 31));
   s.tx = o.tx.filter((x) => x && ['out', 'in', 'save', 'pay'].includes(x.t) && isFinite(x.amt) && x.amt > 0 && /^\d{4}-\d{2}-\d{2}$/.test(x.d)).map((x) => ({ id: String(x.id || uid()), t: x.t, amt: Number(x.amt), name: String(x.name || '').slice(0, 60), cat: x.t === 'out' ? (CATS.includes(x.cat) ? x.cat : 'Other') : undefined, d: x.d, src: String(x.src || ''), kind: x.kind, use: x.use, bill: x.bill ? String(x.bill) : undefined }));
   const A = (v) => Array.isArray(v) ? v : []; s.limit = N(s.limit, 0, 0, 1e8); s.nudged = o.nudged && typeof o.nudged === 'object' ? o.nudged : {};
-  s.bills = A(o.bills).filter((x) => x && isFinite(x.amt) && x.amt > 0).map((x) => ({ id: String(x.id || uid()), name: String(x.name || 'Bill').slice(0, 40), amt: Number(x.amt), day: Math.round(N(x.day, 0, 0, 31)), dup: !!x.dup }));
+  s.bills = A(o.bills).filter((x) => x && isFinite(x.amt) && x.amt > 0).map((x) => ({ id: String(x.id || uid()), name: String(x.name || 'Bill').slice(0, 40), amt: Number(x.amt), day: Math.round(N(x.day, 0, 0, 31)), dup: !!x.dup, from: /^\d{4}-\d{2}-\d{2}$/.test(x.from) ? x.from : '' }));
   s.old = A(o.old).filter((x) => x && Array.isArray(x.m)).slice(-10).map((x) => ({ at: Number(x.at) || 0, title: String(x.title || 'Chat').slice(0, 60), m: x.m.filter((y) => y && typeof y.text === 'string').slice(-60).map((y) => ({ k: y.k ? 1 : undefined, text: y.text.slice(0, 2000), d: String(y.d || '') })) }));
   if (o.trash && o.trash.data && Array.isArray(o.trash.data.tx)) s.trash = { at: Number(o.trash.at) || 0, data: o.trash.data }; else delete s.trash;
   s.log = A(o.log).filter((x) => x && isFinite(x.at)).slice(-1000).map((x) => ({ at: Number(x.at), what: String(x.what || '').slice(0, 80), from: String(x.from || '').slice(0, 40), to: String(x.to || '').slice(0, 40) }));
   s.chat = Array.isArray(o.chat) ? o.chat.slice(-200) : []; for (const k of ['plans', 'learn', 'apps']) if (!s[k] || typeof s[k] !== 'object') s[k] = {};
   s.remind = Object.assign(fresh().remind, o.remind); s.calc = Object.assign(fresh().calc, o.calc); return s;
 }
-root.K = { CATS, billFor, snap, changes, note, fresh, cycle, summary, keepPlan, parse, items, category, looksLikeAlert, parseAlert, parseReceipt, answer, lang, pick, amounts, plainFood, onlyMeal, mealIn, extra, roman, spell, future, big, fmt, cap, day, toDate, addDays, diff, uid, csv, valid, clean };
+root.K = { CATS, billFor, startsWhen, snap, changes, note, fresh, cycle, summary, keepPlan, parse, items, category, looksLikeAlert, parseAlert, parseReceipt, answer, lang, pick, amounts, plainFood, onlyMeal, mealIn, extra, roman, spell, future, big, fmt, cap, day, toDate, addDays, diff, uid, csv, valid, clean };
 if (typeof module !== 'undefined') module.exports = root.K;
 })(typeof window !== 'undefined' ? window : globalThis);
