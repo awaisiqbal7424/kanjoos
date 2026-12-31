@@ -94,7 +94,10 @@ const TALK = ['say', 'hello', 'top', 'advice', 'forecast', 'average', 'compare',
 async function reply(text) {
   const n = st.chat.length, r = await replyLocal(text);
   /* the record is already saved by the app; the AI only words the answer */
-  if (r && r !== 'talk' && st.chat.length > n) { const m = st.chat[n], a = await askAI(text, m.text); if (a && a.reply) m.text = a.reply; }
+  if (r && r !== 'talk' && st.chat.length > n) { const m = st.chat[n], x = r === 'spend' && m.rows && m.rows.length === 1 && find(m.rows[0]), a = await askAI(text, m.text, x && text.trim().split(/\s+/).length > 4 ? x : null);
+    if (!a) return; m.text = a.reply;
+    const l = x && a.actions.find((y) => y.type === 'label'), nm = l && tidy(l.name);
+    if (nm && !m.acts && text.trim().split(/\s+/).length > 4) { const was = x.cat; x.name = nm; if (K.CATS.includes(l.category)) x.cat = l.category; if ((was === 'Bills') !== (x.cat === 'Bills')) m.text = L('Got it, ' + nm + '. ', 'Likh liya, ' + nm + '. ') + leftLine(); } }
 }
 async function replyLocal(text) {
   const ctx = st.ctx, r = K.parse(text, st, today()), s = K.summary(st, today(), 0), seed = st.chat.length + st.tx.length; st.ctx = null;
@@ -136,13 +139,14 @@ function total(r, s) {
 }
 /* ---------- optional online AI ---------- */
 const AI = window.KANJOOS_AI || '';
-async function askAI(text, local) {
+const tidy = (n) => K.cap(String(n || '').replace(/[^\p{L}\p{N} ,&'-]/gu, '').trim().slice(0, 40));
+async function askAI(text, local, x) {
   if (!AI || !st.ai || !navigator.onLine) return null;
   const s = K.summary(st, today(), 0), stop = new AbortController(), t = setTimeout(() => stop.abort(), 9000);
   const facts = { today: today(), income: s.income, savingsGoal: st.goal, spent: s.spent, saved: s.saved, leftThisMonth: s.left, leftToday: s.leftToday, dailyLimit: Math.round(s.perDay), daysLeft: s.daysLeft, byCategory: s.cats, recent: s.tx.slice(-10).map((x) => [x.d, x.t === 'out' ? x.cat : x.t === 'in' ? 'Income' : 'Saved', x.name, x.amt]) };
   const chat = st.chat.filter((m) => m.text && !m.secret).slice(-8).filter((m) => m.text !== text && m.text !== local).slice(-6).map((m) => [m.k ? 1 : 0, m.text.slice(0, 240)]);
   try {
-    const a = await fetch(AI, { method: 'POST', headers: { 'content-type': 'application/json' }, signal: stop.signal, body: JSON.stringify({ text: text.slice(0, 400), lang: st.lang, local, facts, chat }) });
+    const a = await fetch(AI, { method: 'POST', headers: { 'content-type': 'application/json' }, signal: stop.signal, body: JSON.stringify({ text: text.slice(0, 400), lang: st.lang, local, facts, chat, saved: x ? { name: x.name, category: x.cat, amount: x.amt } : undefined }) });
     if (!a.ok) return null; const j = await a.json(); if (typeof j.reply !== 'string' || !j.reply.trim()) return null;
     const reply = j.reply.trim().slice(0, 700), nums = (x) => (String(x).replace(/(\d),(?=\d{3})/g, '$1').match(/\d+(\.\d+)?/g) || []).map(Number);
     /* a reply with a money figure the app does not know is thrown away */
@@ -157,7 +161,7 @@ function runActions(list, text, m) {
   st.chat.filter((x) => !x.k && x.text).slice(-3).forEach((x) => K.items(x.text, st, today()).forEach((y) => said.add(y.amt)));
   const by = (n) => { const w = K.clean(n || ''); return w && st.tx.slice().reverse().find((x) => K.clean(x.name).includes(w)); };
   for (const a of list) {
-    const amt = Number(a && a.amount), name = K.cap(String((a && a.name) || '').replace(/[^\p{L}\p{N} ,&'-]/gu, '').trim().slice(0, 40)), ok = amt > 0 && said.has(amt);
+    const amt = Number(a && a.amount), name = tidy(a && a.name), ok = amt > 0 && said.has(amt);
     if (a.type === 'expense' && ok) rows.push(addTx({ t: 'out', amt, name: name || 'Expense', cat: K.CATS.includes(a.category) ? a.category : K.category(name, st.learn) }).id);
     else if (a.type === 'income' && ok && a.monthly) st.extras.push({ id: K.uid(), name: name || 'Other income', amt });
     else if (a.type === 'income' && ok) rows.push(addTx({ t: 'in', kind: 'extra', use: 'spend', amt, name: name || 'Extra income' }).id);
@@ -384,7 +388,7 @@ function setTab() {
   if (!N) box.append(h('div', { class: 'mut sm', style: 'padding:0 4px' }, 'The web version cannot send alerts. Tap "Add to Calendar" and your phone will remind you. Kanjoos also asks inside the chat.'));
   if (N) box.append(nativeAlerts());
   box.append(incomeBox(),
-    h('div', {}, h('div', { class: 'b' }, 'My data'), h('div', { class: 'mut sm' }, 'It is only on this phone. Save a backup every week.'), lineB('Save a backup file', () => { share('kanjoos-backup-' + today() + '.json', 'application/json', JSON.stringify(st)); }), lineB('Restore from a backup', () => restore.click()), lineB('Export for Excel', () => share('kanjoos-' + today() + '.csv', 'text/csv', '\ufeff' + K.csv(st))),
+    h('div', {}, h('div', { class: 'b' }, 'My data'), h('div', { class: 'mut sm' }, 'Your records are saved on this phone. Save a backup every week.'), lineB('Save a backup file', () => { share('kanjoos-backup-' + today() + '.json', 'application/json', JSON.stringify(st)); }), lineB('Restore from a backup', () => restore.click()), lineB('Export for Excel', () => share('kanjoos-' + today() + '.csv', 'text/csv', '\ufeff' + K.csv(st))),
       lineB('Delete everything', () => sheet('Delete everything?', (close) => [h('div', {}, 'All expenses, income and chat will be gone from this phone. You cannot undo this unless you have a backup.'), h('button', { class: 'bigb red', onclick: () => { close(); const th = st.theme; st = K.fresh(); st.theme = th; try { localStorage.removeItem(KEY); } catch (e) { } if (N) N.clearAll(); tab = 'chat'; back = 0; render(); } }, 'Delete everything')]), true)),
     AI ? h('div', {}, h('div', { class: 'b' }, 'Kanjoos AI'), sw('Use Kanjoos AI', 'Sends your messages, totals and recent expenses to a free online AI, never pasted bank messages. Off keeps everything on this phone.', st.ai, (v) => { st.ai = v; })) : null,
     h('div', {}, h('div', { class: 'b' }, 'Voice language'), h('div', { class: 'wrap', style: 'padding-top:8px' }, [['ur-PK', 'Urdu'], ['en-PK', 'English']].map((v) => h('button', { class: 'pill' + (st.voice === v[0] ? ' sel' : ''), 'aria-pressed': String(st.voice === v[0]), onclick: () => { st.voice = v[0]; save(); render(); } }, v[1])))));

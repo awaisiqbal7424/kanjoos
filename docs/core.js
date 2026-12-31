@@ -137,9 +137,10 @@ function category(name, learn) {
   const ws = clean(name).split(/[\s,\-]+/);
   for (const w of ws) if (learn && learn[w]) return learn[w];
   if (/\b(ghar|makan|house|flat|hostel)\b.*\b(kiraya|rent)\b/.test(clean(name))) return 'Bills';
-  for (const w of ws.slice().reverse()) if (LOOK[w]) return LOOK[w];
+  for (const w of ws.slice().reverse()) if (LOOK[w] && !/^bills?$/.test(w)) return LOOK[w];
   for (const w of ws) if (w.length > 4 && w.endsWith('s') && LOOK[w.slice(0, -1)]) return LOOK[w.slice(0, -1)];
-  return 'Other';
+  /* "KFC bill" is food; a bare "bill" is a bill */
+  return ws.some((w) => /^bills?$/.test(w)) ? 'Bills' : 'Other';
 }
 function when(t, today) {
   if (/\b(parson|parso)\b|پرسوں/.test(t)) return addDays(today, -2);

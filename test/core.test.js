@@ -103,3 +103,7 @@ test('friendly words stay out of the name', () => {
   eq(n('bhai woh jo party thi us mein 3500 ura diye'), [['Party', 3500]]);
   eq(n('bhai ko 500 diye'), [['Bhai', 500]]);
 });
+
+test('a restaurant bill is food', () => {
+  eq([K.category('Kfc bill'), K.category('Bijli bill'), K.category('Bill')], ['Food', 'Bills', 'Bills']);
+});
