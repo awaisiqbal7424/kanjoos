@@ -245,7 +245,8 @@ function coach(t, n, it, st) {
   const talk = /\b(plan\w*|manage\w*|strateg\w*|goals?|targets?|resolution\w*|advi[cs]e|tips?|mashwar\w*|guide|improve|behtar|start|shuru|kya kar\w*|kia kar\w*|kaise|kese|how|should|chahiye|chahye|cheya|chaiye|kitn\w*|properly|sudhar\w*)\b/, money = /\b(sav\w*|bach\w*|paise|paisa|paison|money|budget\w*|financ\w*|kharch\w*|spend\w*|wealth|ameer|rich|invest\w*|emergency|qarz\w*|debt)\b/;
   if (/\b(kitni bachat|last month|pichl\w+)\b/.test(t)) return null;
   if (YEAR.test(t) && (talk.test(t) || SAVE.test(t))) return { do: 'coach', year: 1 };
-  if (money.test(t) && /\b(plan(ning|s)?|manage\w*|strateg\w*|advi[cs]e|tips?|mashwar\w*|guide|improve|behtar|properly|best|emergency|invest\w*|ameer|rich|qarz\w*|debt)\b/.test(t)) return { do: 'coach' };
+  const tip = /\b(advi[cs]e|tips?|mashwar\w*|best|kaise bacha\w*|save more)\b/.test(t) && !/\bplan\w*\b/.test(t) ? 1 : undefined;
+  if (money.test(t) && /\b(plan(ning|s)?|manage\w*|strateg\w*|advi[cs]e|tips?|mashwar\w*|guide|improve|behtar|properly|best|emergency|invest\w*|ameer|rich|qarz\w*|debt)\b/.test(t)) return { do: 'coach', tip };
   if (/\b(financial|money|budget|bachat|saving) (plan|planning|advice)|emergency fund|money manager\b/.test(t)) return { do: 'coach' };
   return null;
 }
@@ -278,6 +279,21 @@ function planWords(p, lg) {
   l.push(p.cutTwentyPercent ? L('3. Cut ' + p.biggestSpending.toLowerCase() + ' by 20%. That is ' + fmt(p.cutTwentyPercent) + ' a month and ' + fmt(p.cutInAYear) + ' a year.', '3. ' + p.biggestSpending + ' ka kharcha 20% kam karo. Mahine ke ' + fmt(p.cutTwentyPercent) + ', saal ke ' + fmt(p.cutInAYear) + '.') : L('3. Keep each day under ' + fmt(p.spendPerDayAfterSuggested) + ' and tell me every expense, so I can find where it leaks.', '3. Roz ka kharcha ' + fmt(p.spendPerDayAfterSuggested) + ' se neeche rakho, aur har kharcha mujhe batao, phir main bataunga paisa kahan leak ho raha hai.'));
   if (p.target && p.monthsAtGoal) l.push(L('Good news: you already put away ' + fmt(p.savingNow) + ' a month. At that speed it takes ' + p.monthsAtGoal + ' months. Do not ruin it.', 'Achi khabar: tum pehle hi ' + fmt(p.savingNow) + ' mahina alag kar rahe ho. Isi speed se ' + p.monthsAtGoal + ' mahine lagenge. Bas kharab mat karna.'));
   else l.push(p.target ? L('Shall I set this as your goal?', 'Isi ko goal bana doon?') : L('What are you saving for this year?', 'Waise is saal bacha kis cheez ke liye rahe ho?')); return l.join('\n');
+}
+/* saving tips without the AI: a different set each time, with the person's own numbers */
+function tipWords(p, lg, seed) {
+  const L = (e, u) => lg === 'en' ? e : u, F = [
+    L('Pay yourself first. ' + fmt(p.suggestedSaving) + ' goes to another account the day your salary lands. What you cannot see, you cannot spend.', 'Pehle khud ko pay karo. Salary aate hi ' + fmt(p.suggestedSaving) + ' doosre account mein. Jo nazar nahi aayega, wo kharch bhi nahi hoga.'),
+    L('Wait 24 hours before any big buy. Most of the love is gone by morning.', 'Koi bari cheez lene se pehle 24 ghante ruko. Aksar subah tak ishq utar jata hai.'),
+    L('Clear card debt and qarz first. Paying interest while saving is filling a bucket with a hole.', 'Card ka bill aur qarz pehle khatam karo. Sood dete hue bachat karna, sooraakh wali balti bharna hai.'),
+    L('Put a little aside each month for Eid, weddings and school fees. They come every year, so stop acting surprised.', 'Eid, shaadiyon aur fees ke liye har mahine thora alag rakho. Har saal aati hain, phir bhi har saal jhatka lagta hai.'),
+    L('Check your subscriptions and unused packages tonight. Cancel one.', 'Aaj raat apni subscriptions aur faltu packages dekho. Ek to abhi band karo.'),
+    L('When your salary goes up, save half of the raise before your lifestyle hears about it.', 'Salary jitni barhe, us ka aadha seedha bachat mein, is se pehle ke shauq ko khabar ho.'),
+    L('Cook at home on weekdays and keep one meal out for the weekend. Food leaks the most, quietly.', 'Hafte mein ghar ka khana, bahar sirf weekend pe ek dafa. Sab se zyada paisa khamoshi se khane mein jata hai.'),
+    L('Keep each day under ' + fmt(p.spendPerDayAfterSuggested) + '. Small limits are easier to keep than big promises.', 'Roz ' + fmt(p.spendPerDayAfterSuggested) + ' se neeche raho. Chota limit nibhana, bare waade se asaan hai.')];
+  if (p.cutTwentyPercent) F.unshift(L('Your biggest leak is ' + p.biggestSpending.toLowerCase() + '. 20% less there is ' + fmt(p.cutTwentyPercent) + ' a month, ' + fmt(p.cutInAYear) + ' a year.', 'Tumhara sab se bara leak ' + p.biggestSpending + ' hai. Wahan 20% kam karo to mahine ke ' + fmt(p.cutTwentyPercent) + ', saal ke ' + fmt(p.cutInAYear) + '.'));
+  const k = Math.abs(seed) * 4 % F.length, four = [0, 1, 2, 3].map((i) => F[(k + i) % F.length]);
+  return [L('Advice from a wallet that never opens:', 'Mashwara us batway se jo kabhi khulta hi nahi:')].concat(four.map((x, i) => (i + 1) + '. ' + x), L('Which one do you start with today?', 'Aaj kis se shuru karoge?')).join('\n');
 }
 function converse(t, n, it, st, today) {
   const inc = incomePlan(t, n, it, st); if (inc) return inc;
@@ -527,6 +543,6 @@ function merge(base, mine, theirs) {
   if (!eq(m, t) && !eq(m, b) && !eq(t, b)) { const q = t.find((x) => !x.k && x.text); if (q) { out.old = (out.old || []).concat({ at: Date.now(), title: cap(q.text.slice(0, 60)), m: t }); } }
   return valid(out);
 }
-root.K = { strip, merge, same, CATS, byDay, billFor, startsWhen, snap, changes, note, fresh, cycle, summary, keepPlan, parse, items, category, looksLikeAlert, parseAlert, parseReceipt, photoReceipt, yearPlan, planWords, answer, lang, pick, amounts, plainFood, onlyMeal, mealIn, extra, roman, spell, future, big, fmt, cap, day, toDate, addDays, diff, uid, csv, valid, clean };
+root.K = { strip, merge, same, CATS, byDay, billFor, startsWhen, snap, changes, note, fresh, cycle, summary, keepPlan, parse, items, category, looksLikeAlert, parseAlert, parseReceipt, photoReceipt, yearPlan, planWords, tipWords, answer, lang, pick, amounts, plainFood, onlyMeal, mealIn, extra, roman, spell, future, big, fmt, cap, day, toDate, addDays, diff, uid, csv, valid, clean };
 if (typeof module !== 'undefined') module.exports = root.K;
 })(typeof window !== 'undefined' ? window : globalThis);

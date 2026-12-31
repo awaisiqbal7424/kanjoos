@@ -204,5 +204,6 @@ test('money planning is never written as spending', () => {
   const y = K.yearPlan(s, d, {}); eq([y.suggestedSaving, y.suggestedInAYear, y.billsEachMonth, y.monthsLeftThisYear, y.monthlyLiving, y.emergencyFundThreeMonths, y.monthsToEmergencyFund], [20000, 240000, 30000, 12, 90000, 270000, 14]);
   const g = K.yearPlan(s, d, { target: 60000, months: 6 }); eq([g.neededEachMonth, g.possible], [10000, true]); eq(K.yearPlan(s, d, { target: 1500000 }).possible, false);
   /* never more than half of what is left after bills */
-  eq(K.yearPlan(Object.assign({}, s, { income: 40000, goal: 0 }), d, {}).suggestedSaving, 5000); for (const l of ['ur', 'en']) for (const o of [{}, { target: 60000, months: 6 }, { target: 9e6 }]) { const w = K.planWords(K.yearPlan(s, d, o), l); if (/undefined|NaN|null/.test(w) || w.split('\n').length < 5) throw new Error(w); }
+  eq(K.yearPlan(Object.assign({}, s, { income: 40000, goal: 0 }), d, {}).suggestedSaving, 5000); for (let i = 0; i < 6; i++) for (const l of ['ur', 'en']) { const w = K.tipWords(y, l, i); if (/undefined|NaN/.test(w) || w.split('\n').length !== 6 || w === K.tipWords(y, l, i + 1)) throw new Error(w); } eq(p('best saving advice').tip, 1); eq(p('new year ka plan').tip, undefined);
+  for (const l of ['ur', 'en']) for (const o of [{}, { target: 60000, months: 6 }, { target: 9e6 }]) { const w = K.planWords(K.yearPlan(s, d, o), l); if (/undefined|NaN|null/.test(w) || w.split('\n').length < 5) throw new Error(w); }
 });
