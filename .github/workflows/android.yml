@@ -1,0 +1,50 @@
+name: Test and build
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    env:
+      HAS_KEY: ${{ secrets.KANJOOS_KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Test the money logic
+        run: node --test test/core.test.js
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 8.14.3 }
+      - name: Build the test APK
+        working-directory: android
+        run: gradle --no-daemon assembleDebug lintDebug
+      - name: Build the Google Play file
+        if: env.HAS_KEY == 'true' && github.event_name != 'pull_request'
+        working-directory: android
+        env:
+          KEY_FILE: ${{ secrets.KANJOOS_KEYSTORE_BASE64 }}
+          KANJOOS_STORE_PASSWORD: ${{ secrets.KANJOOS_STORE_PASSWORD }}
+          KANJOOS_KEY_ALIAS: ${{ secrets.KANJOOS_KEY_ALIAS }}
+          KANJOOS_KEY_PASSWORD: ${{ secrets.KANJOOS_KEY_PASSWORD }}
+        run: |
+          printf '%s' "$KEY_FILE" | base64 -d > "$RUNNER_TEMP/play.keystore"
+          KANJOOS_KEYSTORE="$RUNNER_TEMP/play.keystore" gradle --no-daemon bundleRelease
+          rm "$RUNNER_TEMP/play.keystore"
+      - name: Collect files
+        run: |
+          mkdir out
+          cp android/app/build/outputs/apk/debug/app-debug.apk out/kanjoos-test.apk
+          cp android/app/build/outputs/bundle/release/app-release.aab out/kanjoos-play.aab 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        with: { name: kanjoos, path: out }
+      - name: Put the test APK on the Releases page
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release view test-build >/dev/null 2>&1 || gh release create test-build --prerelease --title "Kanjoos test build" --notes "Newest test APK for Android. Not the Google Play version."
+          gh release upload test-build out/kanjoos-test.apk --clobber

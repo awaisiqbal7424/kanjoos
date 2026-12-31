@@ -1,0 +1,49 @@
+plugins { id 'com.android.application' }
+
+def key = System.getenv('KANJOOS_KEYSTORE')
+
+android {
+    namespace 'com.kanjoos.app'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.kanjoos.app'
+        minSdk 26
+        targetSdk 36
+        versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger())
+        versionName '1.0'
+    }
+    signingConfigs {
+        // For test installs only. This key is public, so never use it for Google Play.
+        test { storeFile file('test.keystore'); storePassword 'kanjoos-test'; keyAlias 'test'; keyPassword 'kanjoos-test' }
+        if (key) play { storeFile file(key); storePassword System.getenv('KANJOOS_STORE_PASSWORD'); keyAlias System.getenv('KANJOOS_KEY_ALIAS'); keyPassword System.getenv('KANJOOS_KEY_PASSWORD') }
+    }
+    buildTypes {
+        debug { applicationIdSuffix '.test'; signingConfig signingConfigs.test }
+        release { minifyEnabled false; if (key) signingConfig signingConfigs.play }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    lint { abortOnError true; checkReleaseBuilds false; disable 'GradleDependency', 'NewerVersionAvailable', 'AndroidGradlePluginVersion' }
+}
+
+// The Android app shows the same screens as the web app, copied from /docs.
+abstract class CopyWeb extends DefaultTask {
+    @InputDirectory abstract DirectoryProperty getWebDir()
+    @OutputDirectory abstract DirectoryProperty getOutDir()
+    @javax.inject.Inject abstract FileSystemOperations getFiles()
+    @TaskAction void copyWeb() {
+        def source = webDir, target = outDir.dir('web')
+        files.sync { spec ->
+            spec.from(source)
+            spec.into(target)
+            spec.exclude('ocr/**', 'sw.js', 'manifest.webmanifest', 'privacy.html', '.nojekyll')
+        }
+    }
+}
+def copyWeb = tasks.register('copyWeb', CopyWeb) { webDir = rootProject.file('../docs') }
+androidComponents { onVariants(selector().all()) { v -> v.sources.assets.addGeneratedSourceDirectory(copyWeb) { it.outDir } } }
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.14.0'
+    implementation 'androidx.core:core:1.16.0'
+    implementation 'com.google.mlkit:text-recognition:16.0.1'
+}

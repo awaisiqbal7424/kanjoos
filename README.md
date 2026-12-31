@@ -1,2 +1,37 @@
-# kanjoos
-Project Kanjoos
+# Kanjoos
+
+Say what you spent. Kanjoos keeps the record. Free for everyone, with no ads, no account and no server.
+
+- `docs/` is the web app (iPhone, Android, computer). GitHub Pages serves this folder.
+- `android/` is the Android app. It shows the same screens and adds payment alerts, voice, a daily reminder and offline receipt reading.
+- `test/` checks the money logic: `node --test test/core.test.js`
+
+## Put it on an iPhone
+
+1. In this repo, open **Settings > Pages**. Under "Branch" choose `main` and `/docs`, then **Save**. On a free GitHub plan the repo must be public for this. The repo holds only code, never anyone's records.
+2. After a minute or two, open `https://YOUR-NAME.github.io/kanjoos/` in Safari on the iPhone.
+3. Tap **Share > Add to Home Screen**, then open Kanjoos from the Home Screen.
+
+Records live only on that phone. Use **Settings > Save a backup file** in the app every week.
+
+## Get the Android test APK
+
+Every push to `main` builds it. Open **Releases > Kanjoos test build** and download `kanjoos-test.apk`. Android may warn about apps from outside Google Play, and Play Protect may block apps that read notifications.
+
+## Google Play
+
+The Play file (`.aab`) is built once these repository secrets exist: `KANJOOS_KEYSTORE_BASE64`, `KANJOOS_STORE_PASSWORD`, `KANJOOS_KEY_ALIAS`, `KANJOOS_KEY_PASSWORD`. Make the key once and keep a private copy:
+
+    keytool -genkeypair -keystore play.keystore -alias kanjoos -keyalg RSA -keysize 4096 -validity 10000
+
+`android/app/test.keystore` is public and only for test installs. Never use it for Google Play.
+
+The privacy policy for the store page is `docs/privacy.html`.
+
+## Changing the web app
+
+After any change in `docs/`, raise the number in `const V = 'kanjoos-1'` in `docs/sw.js`, so phones fetch the new version.
+
+## Credits
+
+Rubik font (SIL Open Font License) and Tesseract.js (Apache License 2.0). Licences are next to the files.
