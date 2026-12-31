@@ -14,6 +14,8 @@ export function digits(text) {
   const t = String(text).replace(/[۰-۹]/g, (c) => c.charCodeAt(0) - 0x6f0).replace(/[٠-٩]/g, (c) => c.charCodeAt(0) - 0x660).replace(/[०-९]/g, (c) => c.charCodeAt(0) - 0x966).replace(/(\d),(?=\d{2,3}(\D|$))/g, '$1').replace(/(\d)(?=[\u0600-\u06ff\u0900-\u097f])/g, '$1 ');
   const p = t.split(/(\s+)/), W = (i) => flat((p[i] || '').replace(/[،۔,.!?؟।]+$/, '')), num = (i) => /^\d+(\.\d+)?$/.test(W(i)) ? Number(W(i)) : ONE.has(W(i)) ? ONE.get(W(i)) : null, stop = (i) => /[،۔,.!?؟।]$/.test(p[i] || '');
   for (let i = 0; i < p.length; i += 2) if (ALIKE.has(W(i)) && (MUL.has(W(i + 2)) || MUL.has(W(i + 4)))) p[i] = ALIKE.get(W(i));
+  /* "aik sau usi ki" is 180 */
+  for (let i = 4; i < p.length; i += 2) if (/^(उसी|उस्सी|असी|اوسی|اسی)$/.test(W(i)) && MUL.get(W(i - 2)) === 100) p[i] = 'اسی';
   const out = [];
   for (let i = 0; i < p.length; i++) {
     /* one part: "paanch sau", "dhai hazar", "saadhe teen sau" */

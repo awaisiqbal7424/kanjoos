@@ -65,8 +65,8 @@ async function hear(req, env, send, url) {
   const buf = new Uint8Array(await req.arrayBuffer()); if (buf.length < 2000) return send({ error: 'empty' }, 400); if (buf.length > 2000000) return send({ error: 'too long' }, 413);
   const lang = url.searchParams.get('l') === 'en' ? 'en' : 'ur', audio = b64(buf), t0 = Date.now();
   const pass = async (l) => { const r = await env.AI.run(HEAR, { audio, task: 'transcribe', language: l, vad_filter: true, condition_on_previous_text: false, initial_prompt: HINT[l] }); return digits(String((r && r.text) || '').trim().slice(0, 600)); };
-  /* both passes run together; the slower one gets 1.8 seconds more, then we go on without it */
-  const two = (lang === 'en' ? ['en'] : ['ur', 'hi']).map(pass), good = (x) => x.then((v) => v || Promise.reject(new Error('empty'))), limit = Promise.any(two.map(good)).then(() => new Promise((ok) => setTimeout(ok, 1800)), () => {});
+  /* both passes run together; the slower one gets 2.5 seconds more, then we go on without it */
+  const two = (lang === 'en' ? ['en'] : ['ur', 'hi']).map(pass), good = (x) => x.then((v) => v || Promise.reject(new Error('empty'))), limit = Promise.any(two.map(good)).then(() => new Promise((ok) => setTimeout(ok, 2500)), () => {});
   const got = await Promise.allSettled(two.map((x) => Promise.race([x, limit.then(() => '')]))), l = got.map((x) => x.status === 'fulfilled' ? x.value : '').filter(Boolean), t1 = Date.now();
   if (!l.length) return got.some((x) => x.status === 'fulfilled') ? send({ text: '' }) : send({ error: 'busy' }, 503);
   if (l.every((x) => !SCRIPT.test(x))) return send({ text: l[0], raw: l, ms: [t1 - t0] });
