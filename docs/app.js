@@ -73,7 +73,7 @@ function onAlert(a, app, d) {
   const t = addTx({ t: 'out', amt: x.amt, name: x.name, cat: x.cat, d, src: 'alert' });
   say('I found this payment' + from + '. ' + (x.cat === 'Other' ? 'What was it for?' : leftLine()), { rows: [t.id], acts: x.cat === 'Other' ? K.CATS.map((c) => [c, 'cat', { id: t.id, c }]) : null });
 }
-let thinking = 0, asked = false, halt = null;
+let watch = null, thinking = 0, asked = false, halt = null;
 function send(text) {
   text = K.roman(text).trim(); if (!text) return;
   st.lang = K.lang(text) || st.lang; mine(text); thinking++; asked = false; save(); render(true);
@@ -479,7 +479,11 @@ function render(end) {
   const top = h('div', { class: 'top' }, h('span'), head, h('button', { class: 'mode', 'aria-label': dark ? 'Switch to light mode' : 'Switch to dark mode', onclick: () => { st.theme = dark ? 'light' : 'dark'; save(); render(); } }, h('span', {}, ic(dark ? 'sun' : 'moon', 19))));
   const body = !st.setup ? (iOS && !standalone && !seen && !N ? installTab() : tab === 'setup' ? setupTab() : welcomeTab()) : { chat: chatTab, month: monthTab, calc: calcTab, set: setTab, setup: setupTab, allow: allowTab }[tab]();
   body.dataset.tab = tab;
-  app.replaceChildren(top, body, ...(inApp && tab === 'chat' ? [composer()] : []), ...(inApp ? [h('div', { class: 'nav' }, h('nav', { 'aria-label': 'Main' }, [['chat', 'Chat'], ['month', 'Month'], ['calc', 'Calculator'], ['set', 'Settings']].map((x) => h('button', { class: tab === x[0] ? 'on' : '', 'aria-label': x[1], 'aria-current': tab === x[0] ? 'page' : null, onclick: () => { tab = x[0]; back = 0; render(tab === 'chat'); } }, ic(x[0], 25)))))] : []));
+  /* the page runs under the chat box and tabs and fades out there */
+  const dock = inApp ? h('div', { class: 'dock' }, tab === 'chat' ? composer() : null, h('div', { class: 'nav' }, h('nav', { 'aria-label': 'Main' }, [['chat', 'Chat'], ['month', 'Month'], ['calc', 'Calculator'], ['set', 'Settings']].map((x) => h('button', { class: tab === x[0] ? 'on' : '', 'aria-label': x[1], 'aria-current': tab === x[0] ? 'page' : null, onclick: () => { tab = x[0]; back = 0; render(tab === 'chat'); } }, ic(x[0], 25)))))) : null;
+  app.replaceChildren(top, body, ...(dock ? [dock] : []));
+  if (watch) watch.disconnect();
+  if (dock) { const fit = () => { const low = body.scrollHeight - body.scrollTop - body.clientHeight < 40; body.style.paddingBottom = dock.offsetHeight + 34 + 'px'; if (low && tab === 'chat') body.scrollTop = body.scrollHeight; }; fit(); if (window.ResizeObserver) { watch = new ResizeObserver(fit); watch.observe(dock); } }
   if (end || (tab === 'chat' && !old)) body.scrollTop = body.scrollHeight; else body.scrollTop = at;
 }
 function size() { const v = window.visualViewport; if (!v) return; const kb = innerHeight - v.height > 120; document.documentElement.style.setProperty('--vh', v.height + 'px'); document.documentElement.classList.toggle('kb', kb); if (kb) { scrollTo(0, 0); const l = $('#log'); if (l) l.scrollTop = l.scrollHeight; } }

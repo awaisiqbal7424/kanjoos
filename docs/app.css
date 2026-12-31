@@ -11,7 +11,12 @@ button{border:0;background:none;padding:0;cursor:pointer;touch-action:manipulati
 :focus-visible{outline:3px solid var(--g);outline-offset:2px}
 h1,h2{margin:0;font-weight:600}
 #app{position:fixed;left:0;right:0;top:0;height:var(--vh,100dvh);max-width:560px;margin:0 auto;display:flex;flex-direction:column;padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left)}
-.top{position:absolute;top:0;left:0;right:0;z-index:2;display:grid;grid-template-columns:44px 1fr 44px;align-items:center;justify-items:center;padding:calc(env(safe-area-inset-top) + 10px) 14px 20px;background:linear-gradient(var(--bg) calc(100% - 18px),transparent);pointer-events:none}
+.top{position:absolute;top:0;left:0;right:0;z-index:2;display:grid;grid-template-columns:44px 1fr 44px;align-items:center;justify-items:center;padding:calc(env(safe-area-inset-top) + 10px) 14px 20px;pointer-events:none}
+/* soft edges: the page blurs and fades under the top and bottom controls */
+.top::before,.dock::before{content:"";position:absolute;left:0;right:0;z-index:-1;pointer-events:none;-webkit-backdrop-filter:blur(7px);backdrop-filter:blur(7px)}
+.top::before{top:0;bottom:-14px;background:linear-gradient(var(--bg) 45%,transparent);-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent)}
+.dock{position:absolute;left:0;right:0;bottom:0;z-index:2;pointer-events:none}.dock>*>*{pointer-events:auto}
+.dock::before{top:-44px;bottom:0;background:linear-gradient(transparent,var(--bg) 78%);-webkit-mask-image:linear-gradient(transparent,#000 64px);mask-image:linear-gradient(transparent,#000 64px)}
 .top>*{pointer-events:auto}
 /* iPhone shades the strip under the clock, so the pill sits below it */
 .ios .top{padding-top:calc(env(safe-area-inset-top) + 28px)}
@@ -20,14 +25,14 @@ h1,h2{margin:0;font-weight:600}
 .mode{width:44px;height:44px;display:flex;align-items:center;justify-content:center}.mode span{width:36px;height:36px;border-radius:18px;background:var(--soft);display:flex;align-items:center;justify-content:center}
 .ic{width:44px;height:44px;display:flex;align-items:center;justify-content:center}.ic:disabled{opacity:.25}
 .body{flex:1 1 0;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:4px 16px 16px;display:flex;flex-direction:column;gap:14px}
-.body{padding-top:calc(env(safe-area-inset-top) + 72px);scroll-padding-top:90px;-webkit-mask-image:linear-gradient(#000 calc(100% - 18px),transparent);mask-image:linear-gradient(#000 calc(100% - 18px),transparent)}
+.body{padding-top:calc(env(safe-area-inset-top) + 72px);scroll-padding-top:90px}
 .ios .body{padding-top:calc(env(safe-area-inset-top) + 90px)}
 .body>*{flex:none}
 /* flat tabs, only the open one has a pill */
 .nav{flex:none;padding:4px 40px calc(6px + env(safe-area-inset-bottom))}
-.nav nav{display:flex;justify-content:space-between}
+.nav{position:relative}.nav nav{display:flex;justify-content:space-between}
 .nav button{width:68px;height:46px;border-radius:23px;display:flex;align-items:center;justify-content:center;color:var(--mut)}
-.nav .on{background:var(--soft);color:var(--fg)}.nav .on svg{stroke-width:2.4}.nav button.on:first-child svg{fill:currentColor}
+.nav .on{background:var(--soft);color:var(--fg)}.nav .on svg{stroke-width:2.4}.nav button.on:first-child svg,.nav .on rect,.nav .on circle{fill:currentColor}.nav .on rect~path{stroke:var(--soft);stroke-width:1.9}.nav button.on:nth-child(2) svg{stroke-width:3.4}
 .kb .nav{display:none}
 .mut{color:var(--mut)}.b{font-weight:600}.sm{font-size:14px;line-height:20px}
 .pill{min-height:44px;border-radius:22px;padding:8px 18px;font-weight:500;font-size:15px;line-height:20px;background:var(--soft);color:var(--fg)}
