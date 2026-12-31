@@ -224,9 +224,14 @@ function setMeal(id, meal) { const x = find(id); if (!x) return; x.name = meal; 
 function setPlace(id, place) { const x = find(id); if (!x) return; place = place.replace(/\b[bcdfghjklmnpqrstvwxz]{2,4}\b/gi, (w) => w.toUpperCase()); x.name = (K.plainFood(x.name) ? 'Khana' : x.name.split(',')[0]) + ', ' + place; st.ctx = null; say(place === 'Ghar' ? L('Home food, my favourite. Cheap!', 'Ghar ka khana, sab se acha aur sasta!') : L('OK, ' + place + '. ', 'Theek hai, ' + place + '. ') + leftLine(), { rows: [x.id] }); }
 const TALK = ['say', 'hello', 'top', 'advice', 'forecast', 'average', 'compare', 'summary', 'savings', 'earned', 'plan'];
 async function replyLocal(text) {
-  const ctx = st.ctx, r = K.parse(text, st, today()), s = K.summary(st, today(), 0), seed = st.chat.length + st.tx.length; st.ctx = null;
+  const ctx = st.ctx; let r = K.parse(text, st, today()); const s = K.summary(st, today(), 0), seed = st.chat.length + st.tx.length; st.ctx = null;
+  /* something bigger than this month's money needs months of saving, not a yes or no for today */
+  if (r.do === 'plan' && ((ctx && ctx.year) || r.amt > Math.max(s.left, (st.income + K.extra(st)) * 0.6))) r = { do: 'coach', target: r.amt, months: Math.round(r.months || 0), thisYear: !!(ctx && ctx.year), name: r.name };
+  if (r.do === 'askplan') r.name = K.cap(r.name.replace(/\b(is|this|saal|sal|year)\b/gi, '').replace(/\s+/g, ' ').trim()) || r.name;
   if (r.do === 'reset') { askReset(r.only); return 'talk'; }
   if (r.do === 'restore') { restore(); return 'talk'; }
+  /* far more than a month's income: ask before writing it down */
+  if (r.do === 'spend' && r.items.length === 1 && r.items[0].amt > Math.max(50000, st.income + K.extra(st)) * 1.5 && !/\b(paid|spent|bought|diye|diya|liye|liya|kharch|khareed\w*|gaye|gaya)\b/i.test(text)) { const x = r.items[0], nm = x.name === 'Expense' ? '' : x.name; say(L(K.fmt(x.amt) + '? Is it already spent, or are you saving for it?', K.fmt(x.amt) + '? Kharch ho gaye, ya is ke liye bachana hai?'), { acts: [[L('Saving for it', 'Bachana hai'), 'ask', L('i want to save ' + x.amt + (nm ? ' for ' + nm : '') + ', how', (nm ? nm + ' ke liye ' : '') + x.amt + ' jama karne hain, kaise')], [L('Already spent', 'Kharch ho gaye'), 'did', { amt: x.amt, name: nm || 'Expense' }]] }); return 'talk'; }
   if (r.do === 'spend') { if (await readSpend(text, r.items)) return 'talk'; spend(r.items, 'chat', /^\s*(hi+|hello|hey|salam|salaam|assalam|aoa)\b/i.test(text) ? L('Hello! ', 'Salam! ') : ''); if (r.items.length === 1) follow(st.tx[st.tx.length - 1]); }
   else if (r.do === 'askamount') { say(K.category(r.name, st.learn) === 'Food' ? L(['Yum. How much was it?', 'Nice! How much did it cost?'], ['Wah! Kitne ka tha?', 'Acha, ' + r.name.toLowerCase() + '! Kitne lage?']) : L(r.name + ', how much?', r.name + ' kitne ka tha?')); st.ctx = { ask: 'amount', name: r.name, d: r.d }; }
   else if (r.do === 'meal') setMeal(r.id, r.meal);
@@ -262,9 +267,9 @@ async function replyLocal(text) {
     if (r.do === 'coach' && !plan.income) { say(K.planWords(plan, st.lang)); st.ctx = { ask: 'salary' }; return 'talk'; }
     if (plan) {
       const words = r.do === 'coach' ? K.planWords(plan, st.lang) : '', a = await askAI(text, words, null, plan), reply = (a && a.reply) || words || local, amt = plan.target ? (plan.possible ? plan.neededEachMonth : plan.suggestedSaving) : plan.suggestedSaving;
-      if (reply) { say(reply, { coach: 1, acts: r.do === 'coach' && amt && amt !== st.goal ? [[L('Make ' + K.fmt(amt) + ' my goal', K.fmt(amt) + ' ko goal bana do'), 'goal', { amt }], [L('Not now', 'Abhi nahi'), 'hide']] : undefined }); return 'talk'; }
+      if (reply) { say(reply, { coach: 1, acts: r.do === 'coach' && amt > st.goal ? [[L('Make ' + K.fmt(amt) + ' my goal', K.fmt(amt) + ' ko goal bana do'), 'goal', { amt }], [L('Not now', 'Abhi nahi'), 'hide']] : undefined }); return 'talk'; }
     }
-    let smart = await askAI(text, local); if (!smart && !local && AI && st.ai && navigator.onLine) { asked = false; smart = await askAI(text, local); } if (r.do === 'askplan') st.ctx = { ask: 'plan', name: r.name }; const more = r.do === 'plan' ? { acts: planActs(r.amt, r.name) } : r.do === 'hello' || r.k === 'who' ? { acts: ASK() } : null; if (r.do === 'total') st.ctx = { total: { span: r.span, cat: r.cat, name: r.name } };
+    let smart = await askAI(text, local); if (!smart && !local && AI && st.ai && navigator.onLine) { asked = false; smart = await askAI(text, local); } if (r.do === 'askplan') st.ctx = { ask: 'plan', name: r.name, year: talking || /\b(saal|sal|year)\b/i.test(text) ? 1 : undefined }; const more = r.do === 'plan' ? { acts: planActs(r.amt, r.name) } : r.do === 'hello' || r.k === 'who' ? { acts: ASK() } : null; if (r.do === 'total') st.ctx = { total: { span: r.span, cat: r.cat, name: r.name } };
     if (smart && smart.reply && !(/^(ask)?plan$/.test(r.do) && /likh (liya|di)|note kar|not(ed|ing it)|written|saved it/i.test(smart.reply))) {
       if (local) { say(smart.reply, r.do === 'plan' ? more : null); return 'talk'; }
       const n = st.chat.length; say(smart.reply); const did = runActions(smart.actions, text, st.chat[n]);

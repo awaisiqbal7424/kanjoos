@@ -260,7 +260,7 @@ function yearPlan(st, today, o) {
   const living = r5(bills + (pace || Math.max(0, free - goal))), fund = living * 3, months = 12 - now.getMonth();
   const p = { income, billsEachMonth: bills, savingNow: goal, savingNowInAYear: goal * 12, suggestedSaving: better, suggestedInAYear: better * 12, suggestedUntilDecember: better * months, monthsLeftThisYear: months, spendAfterSuggested: Math.max(0, free - better), spendPerDayAfterSuggested: Math.floor(Math.max(0, free - better) / 30 / 10) * 10, monthlyLiving: living, emergencyFundThreeMonths: fund, monthsToEmergencyFund: better ? Math.ceil(fund / better) : 0, percentSaved: income ? Math.round(better / income * 100) : 0 };
   if (top) { const m = r5(by[top] / days * 30), cut = r5(m * 0.2); if (cut) Object.assign(p, { biggestSpending: top, biggestPerMonth: m, cutTwentyPercent: cut, cutInAYear: cut * 12 }); }
-  if (o.target) { const k = o.months || (o.thisYear ? months : 12), need = Math.ceil(o.target / k / 100) * 100; Object.assign(p, { target: o.target, targetMonths: k, neededEachMonth: need, neededEachDay: Math.ceil(need / 30 / 10) * 10, possible: need <= free * 0.6, monthsAtSuggested: better ? Math.ceil(o.target / better) : 0 }); }
+  if (o.target) { const k = o.months || (o.thisYear ? months : 12), need = Math.ceil(o.target / k / 100) * 100; Object.assign(p, { savingFor: o.name || undefined, target: o.target, targetMonths: k, neededEachMonth: need, neededEachDay: Math.ceil(need / 30 / 10) * 10, possible: need <= free * 0.6, monthsAtGoal: goal >= need ? Math.ceil(o.target / goal) : undefined, monthsAtSuggested: better ? Math.ceil(o.target / better) : 0 }); }
   return p;
 }
 /* the same plan in words, for when there is no AI */
@@ -268,7 +268,7 @@ function planWords(p, lg) {
   const L = (e, u) => lg === 'en' ? e : u, l = [];
   if (!p.income) return L('A plan needs a number to start with. What is your monthly income?', 'Plan banane ke liye pehle yeh batao, mahine ki income kitni hai?');
   if (p.target) {
-    l.push(p.possible ? L(fmt(p.target) + ' in ' + p.targetMonths + ' months? Doable, if this wallet stays shut.', fmt(p.target) + ', ' + p.targetMonths + ' mahine mein? Ho jayega, bas batwa band rakhna.') : L(fmt(p.target) + ' in ' + p.targetMonths + ' months is a dream, not a plan. Here is the real one:', fmt(p.target) + ', ' + p.targetMonths + ' mahine mein? Yeh plan nahi, khwab hai. Asli hisaab yeh hai:'));
+    const what = p.savingFor ? p.savingFor + ', ' : ''; l.push(p.possible ? L(what + fmt(p.target) + ' in ' + p.targetMonths + ' months? Doable, if this wallet stays shut.', what + fmt(p.target) + ', ' + p.targetMonths + ' mahine mein? Ho jayega, bas batwa band rakhna.') : L(what + fmt(p.target) + ' in ' + p.targetMonths + ' months is a dream, not a plan. Here is the real one:', what + fmt(p.target) + ', ' + p.targetMonths + ' mahine mein? Yeh plan nahi, khwab hai. Asli hisaab yeh hai:'));
     l.push(p.possible ? L('1. Put away ' + fmt(p.neededEachMonth) + ' the day your salary comes. That is ' + fmt(p.neededEachDay) + ' a day.', '1. Salary aate hi ' + fmt(p.neededEachMonth) + ' alag karo. Yani roz ke ' + fmt(p.neededEachDay) + '.') : L('1. It would need ' + fmt(p.neededEachMonth) + ' a month. With ' + fmt(p.suggestedSaving) + ' a month you get there in ' + p.monthsAtSuggested + ' months.', '1. Is ke liye mahine ke ' + fmt(p.neededEachMonth) + ' chahiye. ' + fmt(p.suggestedSaving) + ' mahina rakho to ' + p.monthsAtSuggested + ' mahine mein ho jayega.'));
   } else {
     l.push(L('Finally, someone with a plan. Here is your year:', 'Shukar hai, plan ka khayal to aaya. Yeh raha saal ka hisaab:'));
@@ -276,7 +276,8 @@ function planWords(p, lg) {
   }
   l.push(L('2. Build an emergency fund of ' + fmt(p.emergencyFundThreeMonths) + ' first, 3 months of living. It takes about ' + p.monthsToEmergencyFund + ' months.', '2. Pehle ' + fmt(p.emergencyFundThreeMonths) + ' ka emergency fund, yani 3 mahine ka kharcha. Taqreeban ' + p.monthsToEmergencyFund + ' mahine lagenge.'));
   l.push(p.cutTwentyPercent ? L('3. Cut ' + p.biggestSpending.toLowerCase() + ' by 20%. That is ' + fmt(p.cutTwentyPercent) + ' a month and ' + fmt(p.cutInAYear) + ' a year.', '3. ' + p.biggestSpending + ' ka kharcha 20% kam karo. Mahine ke ' + fmt(p.cutTwentyPercent) + ', saal ke ' + fmt(p.cutInAYear) + '.') : L('3. Keep each day under ' + fmt(p.spendPerDayAfterSuggested) + ' and tell me every expense, so I can find where it leaks.', '3. Roz ka kharcha ' + fmt(p.spendPerDayAfterSuggested) + ' se neeche rakho, aur har kharcha mujhe batao, phir main bataunga paisa kahan leak ho raha hai.'));
-  l.push(p.target ? L('Shall I set this as your goal?', 'Isi ko goal bana doon?') : L('What are you saving for this year?', 'Waise is saal bacha kis cheez ke liye rahe ho?')); return l.join('\n');
+  if (p.target && p.monthsAtGoal) l.push(L('Good news: you already put away ' + fmt(p.savingNow) + ' a month. At that speed it takes ' + p.monthsAtGoal + ' months. Do not ruin it.', 'Achi khabar: tum pehle hi ' + fmt(p.savingNow) + ' mahina alag kar rahe ho. Isi speed se ' + p.monthsAtGoal + ' mahine lagenge. Bas kharab mat karna.'));
+  else l.push(p.target ? L('Shall I set this as your goal?', 'Isi ko goal bana doon?') : L('What are you saving for this year?', 'Waise is saal bacha kis cheez ke liye rahe ho?')); return l.join('\n');
 }
 function converse(t, n, it, st, today) {
   const inc = incomePlan(t, n, it, st); if (inc) return inc;
