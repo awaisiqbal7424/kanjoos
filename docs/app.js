@@ -30,7 +30,7 @@ function h(tag, p, ...kids) {
 const P = {
   chat: '<path d="M20 11.5a8 8 0 0 1-11.6 7.1L4 20l1.4-4.2A8 8 0 1 1 20 11.5z"/>', month: '<path d="M5 20V11M12 20V4M19 20v-6"/>',
   calc: '<rect x="5" y="3" width="14" height="18" rx="3"/><path d="M9 8h6M9 13h.01M12 13h.01M15 13h.01M9 17h.01M12 17h.01M15 17h.01"/>', set: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
-  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>', plus: '<path d="M12 5v14M5 12h14"/>', stop: '<rect x="6" y="6" width="12" height="12" rx="3" fill="currentColor"/>', up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>', plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', pause: '<path d="M9 6v12M15 6v12" stroke-width="3.4"/>', pen: '<path d="M12 5H7.5A3.5 3.5 0 0 0 4 8.5v8A3.5 3.5 0 0 0 7.5 20h8a3.5 3.5 0 0 0 3.5-3.5V12"/><path d="M17.6 4.4a1.7 1.7 0 0 1 2.4 2.4l-7.6 7.6-3.1.7.7-3.1z"/>', stop: '<rect x="6" y="6" width="12" height="12" rx="3" fill="currentColor"/>', up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
   cam: '<path d="M4 8.5A2.5 2.5 0 0 1 6.5 6H8l1.3-2h5.4L16 6h1.5A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.5"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v1.5M12 19.5V21M3 12h1.5M19.5 12H21M5.6 5.6l1 1M17.4 17.4l1 1M18.4 5.6l-1 1M6.6 17.4l-1 1"/>', moon: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>',
   left: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>', share: '<path d="M12 15V4M8 7.5L12 4l4 3.5M7 11H5.5v9h13v-9H17"/>'
@@ -114,7 +114,52 @@ let watch = null, thinking = 0, asked = false, halt = null;
 function send(text) {
   text = K.roman(text).trim(); if (!text) return;
   st.lang = K.lang(text) || st.lang; mine(text); thinking++; asked = false; save(); render(true);
-  setTimeout(async () => { try { await reply(text); } finally { thinking--; if (!st.chat[st.chat.length - 1].acts) offerAI(); save(); render(true); } }, 420);
+  setTimeout(async () => { try { await reply(text); } finally { thinking--; if (st.chat.length && !st.chat[st.chat.length - 1].acts) offerAI(); save(); render(true); } }, AI && st.ai ? 30 : 380);
+}
+const YES = /^(yes|yep|yeah|ok|okay|sure|do it|han|haan|haa|ha|hanji|haanji|han ji|haan ji|ji|ji haan|ji han|theek hai|kar do|kardo|kar de|confirm|pakka|bilkul)\b[ .!]*(kar do|kardo|kar de|ji|please|delete|hatao)?[.! ]*$/i, NO = /^(no|nope|nah|nahi|nahin|nai|na|rehne do|cancel|mat karo|chhoro|choro)\b[ .!]*(rehne do|mat karo)?[.! ]*$/i;
+async function reply(text) {
+  /* "han" or "nahi" answers the buttons of the last message, like tapping them */
+  const q = st.chat.slice(0, -1).reverse().find((x) => x.text), acts = q && q.k && q.acts;
+  if (acts) {
+    const go = ['reset', 'restore', 'del', 'did', 'paybill'].includes(acts[0][1]) ? acts[0] : null, stop = acts.find((a) => a[1] === 'hide' || a[1] === 'nope');
+    const pick = go && YES.test(text.trim()) ? go : go && stop && NO.test(text.trim()) ? stop : null;
+    if (pick) { const n = st.chat.length; act(q, pick[1], pick[2]); if (st.chat.length === n) say(L('OK, nothing changed.', 'Theek hai, kuch nahi badla.')); return; }
+  }
+  const n = st.chat.length, r = await replyLocal(text);
+  /* the record is already saved by the app; the AI only words the answer */
+  if (r && r !== 'talk' && st.chat.length > n) { const m = st.chat[n]; if (AI && st.ai && !asked && navigator.onLine) { m.wait = 1; save(); render(true); } const a = await askAI(text, m.text); delete m.wait; if (a && a.reply) m.text = a.reply; }
+}
+/* ---------- start again, with a way back ---------- */
+function askReset(only) {
+  const n = st.tx.length;
+  if (only) return say(L('Delete all ' + n + ' records? Your salary, goal and bills stay.', 'Saare ' + n + ' records hata doon? Salary, goal aur bills rahenge.'), { acts: [[L('Yes, delete records', 'Haan, records hatao'), 'reset', 'tx'], [L('No', 'Nahi'), 'hide']] });
+  say(L('Everything to zero? Salary, savings goal, bills, limit and ' + n + (n === 1 ? ' record' : ' records') + ', all gone. Sure?', 'Sab kuch zero? Salary, goal, bills, limit aur ' + n + (n === 1 ? ' record' : ' records') + ', sab. Pakka?'), { acts: [[L('Yes, all to zero', 'Haan, sab zero'), 'reset', 'all'], [L('Only my records', 'Sirf records'), 'reset', 'tx'], [L('No', 'Nahi'), 'hide']] });
+}
+function reset(what) {
+  const c = (x) => JSON.parse(JSON.stringify(x)), a = K.snap(st), sum = st.tx.filter((x) => x.t === 'out').reduce((q, x) => q + x.amt, 0), n = st.tx.length;
+  st.trash = { at: Date.now(), data: c({ tx: st.tx, income: st.income, goal: st.goal, extras: st.extras, bills: st.bills, limit: st.limit, plans: st.plans, nudged: st.nudged }) };
+  st.tx = []; st.plans = {}; if (what === 'all') Object.assign(st, { income: 0, goal: 0, extras: [], bills: [], limit: 0, nudged: {} });
+  a.t = []; const b = K.snap(st); K.note(st, (n ? [['All ' + n + ' records', K.fmt(sum) + ' spent', 'Deleted']] : []).concat(K.changes(a, b)), Date.now()); shot = b;
+  say(what === 'all' ? L('Done, everything is zero now. A clean wallet, let us keep it that way. What is your salary?', 'Ho gaya, ab sab kuch zero hai. Bilkul saaf batwa! Ab batao, salary kitni hai?') : L('Done. All ' + n + ' records are gone. Salary, goal and bills are the same.', 'Ho gaya. Saare ' + n + ' records hata diye. Salary, goal aur bills wahi hain.'), { acts: [[L('Bring it back', 'Wapas lao'), 'restore']] });
+  st.ctx = what === 'all' ? { ask: 'salary' } : null;
+}
+function restore() {
+  if (!st.trash) return say(L('There is nothing to bring back.', 'Wapas lane ko kuch nahi hai.'));
+  const v = K.valid(Object.assign({}, st, st.trash.data, { trash: null })), a = K.snap(st); if (!v) return;
+  /* anything written after the reset is kept too */
+  const ids = new Set(v.tx.map((x) => x.id)), later = st.tx.filter((x) => !ids.has(x.id));
+  for (const k of ['income', 'goal', 'extras', 'bills', 'limit', 'plans', 'nudged']) st[k] = v[k]; st.tx = v.tx.concat(later); delete st.trash; st.ctx = null;
+  const b = K.snap(st); a.t = b.t = []; K.note(st, [['Records brought back', '', v.tx.length + ' records']].concat(K.changes(a, b)), Date.now()); shot = K.snap(st);
+  say(L('Everything is back, all ' + v.tx.length + ' records. ', 'Sab kuch wapas aa gaya, ' + v.tx.length + ' records. ') + leftLine());
+}
+/* ---------- new chat ---------- */
+function newChat() {
+  if (thinking || busy) return; const m = st.chat.filter((x) => x.text).map((x) => ({ k: x.k, text: x.text, d: x.d }));
+  if (m.some((x) => !x.k)) { st.old.push({ at: Date.now(), title: (m.find((x) => !x.k) || m[0]).text.slice(0, 60), m: m.slice(-60) }); st.old = st.old.slice(-10); }
+  stopVoice('drop'); st.chat = []; st.ctx = null; draft = ''; tab = 'chat'; save(); render(true);
+}
+function oldChats() {
+  sheet('Old chats', (close) => [st.old.length ? h('div', {}, st.old.slice().reverse().map((c) => h('button', { class: 'line', onclick: () => { close(); sheet(c.title, () => [h('div', { class: 'log', style: 'font-size:16px' }, c.m.map((x) => x.k ? h('div', { class: 'k' }, face(34), h('div', {}, h('div', {}, x.text))) : h('div', { class: 'me' }, x.text)))], 'Close'); } }, h('span', {}, c.title, h('br'), h('span', { class: 'mut sm' }, K.cap(niceDay(K.day(new Date(c.at))))))))) : h('div', {}, 'No old chats yet. Tap the pencil at the top of the chat to start a new one.'), h('div', { class: 'mut sm' }, 'Kanjoos keeps your last 10 chats on this phone.'), st.old.length ? h('button', { class: 'bigb red', onclick: () => { st.old = []; save(); close(); toast('Old chats deleted.'); } }, 'Delete old chats') : null], 'Close');
 }
 const ASK = () => [[L('How am I doing?', 'Mera kya haal hai?'), 'ask', L('How am I doing?', 'mera hisab batao')], [L('Where does my money go?', 'Paise kahan ja rahe hain?'), 'ask', L('Where does my money go?', 'paise kahan ja rahe hain?')], [L('How can I save more?', 'Kaise bachaun?'), 'ask', L('How can I save more?', 'paise kaise bachaun?')]];
 const find = (id) => st.tx.find((x) => x.id === id);
@@ -132,13 +177,10 @@ function askPlace(x) { const m = last(); m.text += ' ' + L('Where did you eat?',
 function setMeal(id, meal) { const x = find(id); if (!x) return; x.name = meal; x.cat = 'Food'; say(L(meal + ', nice.', 'Acha, ' + meal.toLowerCase() + '.'), { rows: [x.id] }); askPlace(x); }
 function setPlace(id, place) { const x = find(id); if (!x) return; place = place.replace(/\b[bcdfghjklmnpqrstvwxz]{2,4}\b/gi, (w) => w.toUpperCase()); x.name = (K.plainFood(x.name) ? 'Khana' : x.name.split(',')[0]) + ', ' + place; st.ctx = null; say(place === 'Ghar' ? L('Home food, my favourite. Cheap!', 'Ghar ka khana, sab se acha aur sasta!') : L('OK, ' + place + '. ', 'Theek hai, ' + place + '. ') + leftLine(), { rows: [x.id] }); }
 const TALK = ['say', 'hello', 'top', 'advice', 'forecast', 'average', 'compare', 'summary', 'savings', 'earned', 'plan'];
-async function reply(text) {
-  const n = st.chat.length, r = await replyLocal(text);
-  /* the record is already saved by the app; the AI only words the answer */
-  if (r && r !== 'talk' && st.chat.length > n) { const m = st.chat[n], a = await askAI(text, m.text); if (a && a.reply) m.text = a.reply; }
-}
 async function replyLocal(text) {
   const ctx = st.ctx, r = K.parse(text, st, today()), s = K.summary(st, today(), 0), seed = st.chat.length + st.tx.length; st.ctx = null;
+  if (r.do === 'reset') { askReset(r.only); return 'talk'; }
+  if (r.do === 'restore') { restore(); return 'talk'; }
   if (r.do === 'spend') { if (await readSpend(text, r.items)) return 'talk'; spend(r.items, 'chat', /^\s*(hi+|hello|hey|salam|salaam|assalam|aoa)\b/i.test(text) ? L('Hello! ', 'Salam! ') : ''); if (r.items.length === 1) follow(st.tx[st.tx.length - 1]); }
   else if (r.do === 'askamount') { say(K.category(r.name, st.learn) === 'Food' ? L(['Yum. How much was it?', 'Nice! How much did it cost?'], ['Wah! Kitne ka tha?', 'Acha, ' + r.name.toLowerCase() + '! Kitne lage?']) : L(r.name + ', how much?', r.name + ' kitne ka tha?')); st.ctx = { ask: 'amount', name: r.name, d: r.d }; }
   else if (r.do === 'meal') setMeal(r.id, r.meal);
@@ -149,6 +191,8 @@ async function replyLocal(text) {
   else if (r.do === 'delete') { const x = r.id && find(r.id); if (x) { st.tx = st.tx.filter((y) => y !== x); say(L('Gone. ' + x.name + ', ' + K.fmt(x.amt) + ' is removed. ', 'Hata diya, ' + x.name + ' ' + K.fmt(x.amt) + '. ') + leftLine()); } else say(L('I cannot find ' + r.name + ' in your records.', r.name + ' mujhe record mein nahi mila.')); }
   else if (r.do === 'list') { const l = st.tx.slice(-5).reverse(); say(l.length ? L('Here are the last ' + l.length + '. Tap one to change it.', 'Yeh lo, aakhri ' + l.length + '. Badalna ho to us par tap karo.') : L('Nothing written yet.', 'Abhi kuch nahi likha.'), { rows: l.map((x) => x.id) }); }
   else if (r.do === 'alert') { const u = st.chat[st.chat.length - 1]; if (!u.k) u.secret = 1; onAlert(r.a, ''); return ''; }
+  else if (r.do === 'goal') { st.goal = Math.min(r.amt, st.income + K.extra(st)); say(L('Savings goal is now ' + K.fmt(st.goal) + ' a month. ', 'Bachat ka goal ab ' + K.fmt(st.goal) + ' mahina hai. ') + leftLine()); }
+  else if (r.do === 'payday') { st.payday = r.day; say(L('OK, your month now starts on the ' + nth(r.day) + '. ', 'Theek hai, mahina ab ' + r.day + ' tareekh se shuru hoga. ') + leftLine()); }
   else if (r.do === 'limit') { st.limit = r.amt; say(limitSay()); }
   else if (r.do === 'limit?') say(limitSay());
   else if (r.do === 'bills') { const no = s.bills.filter((b) => !b.paid); say(billsSay(), no.length === 1 ? { acts: billActs(no[0]) } : null); }
@@ -166,7 +210,12 @@ async function replyLocal(text) {
     const local = r.do === 'left' ? (s.left < 0 ? L('Nothing. You are ' + K.fmt(-s.left) + ' over.', 'Kuch nahi. Tum ' + K.fmt(-s.left) + ' upar ho.') : L('You have ' + K.fmt(s.left) + ' until ' + niceDay(s.c.end) + '. ', niceDay(s.c.end) + ' tak ' + K.fmt(s.left) + ' hain. ') + (s.leftToday >= 0 ? L(K.fmt(s.leftToday) + ' of it is for today.', 'Us mein se aaj ke ' + K.fmt(s.leftToday) + '.') : L('But today you went ' + K.fmt(-s.leftToday) + ' over, so stop now.', 'Lekin aaj ' + K.fmt(-s.leftToday) + ' zyada ho gaye, ab bas karo.')))
       : r.do === 'askplan' ? L(r.name + '? Fancy. How much will it cost?', r.name + '? Bari baat hai. Kitne ka plan hai?') : r.do === 'plan' ? planText(r, s) : r.do === 'afford' ? afford(r, s) : r.do === 'total' ? total(r, s) : TALK.includes(r.do) ? K.answer(r, st, today(), seed) : '';
     const smart = await askAI(text, local); if (r.do === 'askplan') st.ctx = { ask: 'plan', name: r.name }; const more = r.do === 'plan' ? { acts: planActs(r.amt, r.name) } : r.do === 'hello' || r.k === 'who' ? { acts: ASK() } : null; if (r.do === 'total') st.ctx = { total: { span: r.span, cat: r.cat, name: r.name } };
-    if (smart && smart.reply && !(/^(ask)?plan$/.test(r.do) && /likh (liya|di)|note kar|not(ed|ing it)|written|saved it/i.test(smart.reply))) { say(smart.reply, r.do === 'plan' ? more : null); if (!local) runActions(smart.actions, text, st.chat[st.chat.length - 1]); return 'talk'; }
+    if (smart && smart.reply && !(/^(ask)?plan$/.test(r.do) && /likh (liya|di)|note kar|not(ed|ing it)|written|saved it/i.test(smart.reply))) {
+      if (local) { say(smart.reply, r.do === 'plan' ? more : null); return 'talk'; }
+      const n = st.chat.length; say(smart.reply); const did = runActions(smart.actions, text, st.chat[n]);
+      if (!did && CLAIM.test(smart.reply)) { st.chat.splice(n, 1); if (/\b(sab|saare|saari|sara|zero|saaf|everything|all)\b/i.test(smart.reply)) askReset(false); else say(L('I have not changed anything yet. Tell me exactly, like "salary 90000", "goal 20000", "delete chai" or "limit 1500".', 'Maine abhi kuch nahi badla. Seedha batao, jaise "salary 90000", "goal 20000", "chai delete karo" ya "limit 1500".')); }
+      return 'talk';
+    }
     if (local) { say(local, more); return 'talk'; }
     say(L(['Hmm, I did not get that. I only know your money. Tell me what you spent, or pick one:', 'You lost me there. Ask me about your spending, income or savings:'], ['Yeh samajh nahi aaya yaar. Main sirf paison ka hisaab janta hoon. Batao kya kharch kiya, ya in mein se pucho:', 'Yeh mere bas ka nahi. Kharcha, income ya bachat ka pucho:']), { acts: ASK() }); return 'talk';
   }
@@ -192,6 +241,8 @@ function total(r, s) {
 }
 /* ---------- optional online AI ---------- */
 const AI = window.KANJOOS_AI || '';
+/* words that say something was changed; only allowed when the app really changed it */
+const CLAIM = /\b(mita|hata|saaf kar|delete kar|zero kar|reset kar|badal|change kar|update kar|set kar|note kar|likh|save kar|add kar|jama kar|wapas kar) ?(diya|diye|di|liya|liye|li|deta|dunga|doonga|raha)\b|\b(deleted|removed|erased|cleared|updated|have (changed|added|saved|set|reset)|is now set|written (it )?down)\b/i;
 const tidy = (n) => K.cap(String(n || '').replace(/[^\p{L}\p{N} ,&'-]/gu, '').trim().slice(0, 40));
 /* longer or mixed messages: the AI reads them, the app checks that the amounts add up */
 const planActs = (amt, name) => [[L('I did it, write it', 'Kar liya, likh do'), 'did', { amt, name }], [L('I will skip it', 'Rehne diya'), 'nope', { amt }]];
@@ -199,6 +250,7 @@ async function readSpend(text, items) {
   if (items.length < 2 && text.trim().split(/\s+/).length < 5) return false;
   const a = await askAI(text, '', items), said = K.amounts(text), l = a && a.actions.filter((y) => y.type === 'expense').map((y) => ({ amt: Number(y.amount), name: tidy(y.name), cat: y.category, d: items[0].d }));
   const p = a && a.actions.find((y) => y.type === 'plan' && said.includes(Number(y.amount)));
+  if (a && a.reply && !l.length && CLAIM.test(a.reply)) return false;
   if (a && a.reply && !l.length && (p || a.intent === 'plan' || a.intent === 'unclear' || a.intent === 'chat')) { say(a.reply, p ? { acts: planActs(Number(p.amount), tidy(p.name) || items[0].name) } : null); return true; }
   if (!l || !l.length || l.some((y) => !(y.amt > 0) || !y.name)) return false;
   const sum = l.reduce((q, y) => q + y.amt, 0), odd = l.filter((y) => !said.includes(y.amt)), top = Math.max(...said);
@@ -229,18 +281,23 @@ async function askAI(text, local, guess) {
 }
 /* what the AI may do: only amounts the user really said, and deleting always asks first */
 function runActions(list, text, m) {
-  const said = new Set(K.items(text, st, today()).map((x) => x.amt)), rows = [], acts = [];
-  st.chat.filter((x) => !x.k && x.text).slice(-3).forEach((x) => K.items(x.text, st, today()).forEach((y) => said.add(y.amt)));
+  const near = [text].concat(st.chat.filter((x) => !x.k && x.text).slice(-3).map((x) => x.text)), said = new Set(near.flatMap((x) => K.amounts(x).concat(K.items(x, st, today()).map((y) => y.amt)))), rows = [], acts = []; let did = 0;
+  if (/\b(zero|0)\b/i.test(text)) said.add(0);
   const by = (n) => { const w = K.clean(n || ''); return w && st.tx.slice().reverse().find((x) => K.clean(x.name).includes(w)); };
   for (const a of list) {
-    const amt = Number(a && a.amount), name = tidy(a && a.name), ok = amt > 0 && said.has(amt);
-    if (a.type === 'expense' && ok) rows.push(addTx({ t: 'out', amt, name: name || 'Expense', cat: K.CATS.includes(a.category) ? a.category : K.category(name, st.learn) }).id);
-    else if (a.type === 'income' && ok && a.monthly) st.extras.push({ id: K.uid(), name: name || 'Other income', amt });
-    else if (a.type === 'income' && ok) rows.push(addTx({ t: 'in', kind: 'extra', use: 'spend', amt, name: name || 'Extra income' }).id);
-    else if (a.type === 'change' && ok) { const x = by(name); if (x) { x.amt = amt; rows.push(x.id); } }
-    else if (a.type === 'delete') { const x = by(name); if (x) acts.push([L('Yes, delete ' + x.name, 'Haan, ' + x.name + ' hatao'), 'del', { id: x.id }], [L('No', 'Nahi'), 'hide']); }
+    const amt = Number(a && a.amount), name = tidy(a && a.name), has = said.has(amt), ok = amt > 0 && has, what = K.clean((a && a.name) || '');
+    if (a.type === 'expense' && ok) { rows.push(addTx({ t: 'out', amt, name: name || 'Expense', cat: K.CATS.includes(a.category) ? a.category : K.category(name, st.learn) }).id); did++; }
+    else if (a.type === 'income' && ok && a.monthly) { st.extras.push({ id: K.uid(), name: name || 'Other income', amt }); did++; }
+    else if (a.type === 'income' && ok) { rows.push(addTx({ t: 'in', kind: 'extra', use: 'spend', amt, name: name || 'Extra income' }).id); did++; }
+    else if (a.type === 'change' && ok) { const x = by(name); if (x) { x.amt = amt; rows.push(x.id); did++; } }
+    else if (a.type === 'set' && has) {
+      if (/salary|income/.test(what)) { st.income = amt; st.goal = Math.min(st.goal, amt + K.extra(st)); did++; } else if (/goal|sav/.test(what)) { st.goal = Math.min(amt, st.income + K.extra(st)); did++; } else if (/limit/.test(what)) { st.limit = amt; did++; } else if (/pay ?day/.test(what) && amt >= 1 && amt <= 31) { st.payday = Math.round(amt); did++; }
+    }
+    else if (a.type === 'bill' && ok && name) { const d = Number(a.day) || 0, b = { id: K.uid(), name, amt, day: d >= 1 && d <= 31 ? Math.round(d) : 0, dup: /\bcard\b/i.test(name) }; st.bills.push(b); billAdded(b); did++; }
+    else if (a.type === 'delete') { const x = by(name); if (x) { acts.push([L('Yes, delete ' + x.name, 'Haan, ' + x.name + ' hatao'), 'del', { id: x.id }], [L('No', 'Nahi'), 'hide']); m.text = L('Delete ' + x.name + ', ' + K.fmt(x.amt) + '?', x.name + ', ' + K.fmt(x.amt) + ', hata doon?'); did++; } }
+    else if (a.type === 'reset') { st.chat.splice(st.chat.indexOf(m), 1); askReset(false); return 1; }
   }
-  if (rows.length) m.rows = rows; if (acts.length) m.acts = acts.slice(0, 2);
+  if (rows.length) m.rows = rows; if (acts.length) m.acts = acts.slice(0, 2); return did;
 }
 function offerAI() { if (!AI || st.ai !== undefined || st.chat.length < 4) return; st.ai = false; say(L('Want to switch on Kanjoos AI? Then I can chat about anything to do with your money. For that, your messages, totals and recent expenses go to a free online AI. Bank messages you paste are never sent. You can turn it off in Settings.', 'Kanjoos AI on karoon? Phir paison ki har baat khul ke karenge. Us ke liye tumhare messages, totals aur recent kharche free online AI ko jayenge. Bank ke messages kabhi nahi jate. Settings mein kabhi bhi band kar sakte ho.'), { acts: [[L('Yes, turn it on', 'Haan, on karo'), 'ai', 1], [L('No, stay offline', 'Nahi, offline raho'), 'ai', 0]] }); }
 
@@ -270,6 +327,8 @@ function act(m, a, p) {
   if (a === 'nope') say(L('That is my friend! ' + K.fmt(p.amt) + ' stays in the pocket.', 'Yeh hui na baat! ' + K.fmt(p.amt) + ' jeb mein hi rahe.'));
   if (a === 'paybill') { st.ctx = null; const y = payBill(p.bill, p.amt); if (y) say(billLine(y, st.bills.find((b) => b.id === p.bill)), { rows: [y.id] }); }
   if (a === 'askbill') { say(L('How much was it?', 'Kitna aaya?')); st.ctx = { ask: 'bill', id: p.bill }; }
+  if (a === 'reset') reset(p);
+  if (a === 'restore') restore();
   if (a === 'hide') st.ctx = null;
   if (a === 'ai') { st.ai = !!p; say(p ? L('Done. Now ask me anything about your money.', 'Ho gaya. Ab paison ke bare mein kuch bhi pucho.') : L('Fine, everything stays on this phone.', 'Theek hai, sab kuch isi phone par rahega.')); }
   if (a === 'skip') say('OK, not counted.');
@@ -310,7 +369,7 @@ function fixReceipt(p) {
   sheet('Fix the receipt', (close) => [field('Total', amt), field('Name', name), chips(() => cat, (c) => { cat = c; }), h('button', { class: 'bigb', onclick: () => { const v = Number(amt.value.replace(/,/g, '')); if (!(v > 0)) return toast('Write the total first.'); close(); spend([{ amt: v, name: name.value.trim() || 'Receipt', cat }], 'receipt'); save(); render(true); } }, 'Save')]);
 }
 /* ---------- voice ---------- */
-let rec, heard = '';
+let rec = null, heard = '', typed = '', hush = 0;
 function voiceHelp() {
   sheet('Speak with your keyboard', (close) => [h('div', {}, 'Your phone did not let Kanjoos use the mic directly. The keyboard mic works just as well:'),
     ['Tap the message box.', 'Tap the mic on your keyboard and speak.', 'Tap the arrow to send.'].map((x, i) => h('div', { class: 'row', style: 'justify-content:flex-start' }, h('b', {}, i + 1), h('span', { style: 'font-weight:400;white-space:normal' }, x))),
@@ -319,27 +378,40 @@ function voiceHelp() {
 }
 function voice() {
   if (N) return N.startVoice(st.voice);
-  if (rec) { rec.stop(); return; }
+  if (rec) return stopVoice('keep');
   const R = window.SpeechRecognition || window.webkitSpeechRecognition; if (!R) return voiceHelp();
+  typed = draft.trim();
   /* iPhone has no Urdu voice, but its Hindi voice understands spoken Urdu */
   listen(R, st.voice === 'ur-PK' ? (iOS ? ['hi-IN', 'en-IN'] : ['ur-PK', 'hi-IN']) : ['en-IN', 'en-US'], 0);
 }
+const redraw = () => { const c = $('.comp'); if (c) c.replaceWith(composer()); };
+const spoken = () => (typed + ' ' + K.roman(heard)).trim();
+/* send: send what was heard now. keep: put it in the box to edit. drop: forget it. */
+function stopVoice(how) {
+  const r = rec, t = spoken(); if (!r) return; rec = null; clearTimeout(hush); clearTimeout(r.late); try { if (how === 'drop') r.abort(); else r.stop(); } catch (e) { }
+  heard = ''; draft = how === 'keep' ? t : how === 'drop' ? typed : ''; typed = '';
+  if (how === 'send' && t) return send(t); redraw(); if (how === 'send') toast('I heard nothing. Tap the mic and try again.');
+}
 function listen(R, langs, n) {
-  let started = false, failed = '', wait; const r = rec = new R(); heard = '';
-  const show = (t) => { const i = $('#say'), f = $('.comp form'); if (i) i.placeholder = t; if (f) f.classList.toggle('rec', !!rec); };
+  let started = false, failed = ''; const r = rec = new R(); heard = '';
+  const show = (t) => { const i = $('.heard'); if (i) { i.textContent = t; i.classList.toggle('mut', !heard); } };
   r.lang = langs[n]; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
-  r.onstart = r.onaudiostart = () => { started = true; clearTimeout(wait); show('Listening, speak now'); };
-  r.onresult = (e) => { heard = Array.from(e.results).map((x) => x[0].transcript).join(' ').trim(); show(K.roman(heard) || 'Listening, speak now'); if (e.results[e.results.length - 1].isFinal) r.stop(); };
+  r.onstart = r.onaudiostart = () => { if (rec !== r) return; started = true; clearTimeout(r.late); if (!heard) show('Listening, speak now'); };
+  r.onresult = (e) => {
+    if (rec !== r) return; const l = Array.from(e.results); heard = l.map((x) => x[0].transcript).join(' ').trim(); show(spoken());
+    /* do not wait for the phone: send when it says it is final, or after a short silence */
+    clearTimeout(hush); if (heard) hush = setTimeout(() => { if (rec === r) stopVoice('send'); }, l[l.length - 1].isFinal ? 250 : 1800);
+  };
   r.onerror = (e) => { failed = e.error; };
   r.onend = () => {
-    if (rec !== r) return; clearTimeout(wait); rec = null; show('Ask Kanjoos');
-    if (heard) { const t = heard; heard = ''; return send(t); }
+    if (rec !== r) return; clearTimeout(r.late); clearTimeout(hush); if (heard) return stopVoice('send');
     if (failed === 'language-not-supported' && n + 1 < langs.length) return listen(R, langs, n + 1);
+    rec = null; draft = typed; typed = ''; redraw();
     if (failed === 'no-speech' || (started && !failed)) return toast('I heard nothing. Tap the mic and try again.');
     if (failed !== 'aborted') voiceHelp();
   };
-  wait = setTimeout(() => { if (!started && rec === r) { rec = null; try { r.abort(); } catch (e) { } show('Ask Kanjoos'); voiceHelp(); } }, 6000);
-  try { r.start(); show('Starting the mic'); } catch (e) { clearTimeout(wait); rec = null; voiceHelp(); }
+  r.late = setTimeout(() => { if (!started && rec === r) { stopVoice('drop'); voiceHelp(); } }, 6000);
+  redraw(); try { r.start(); } catch (e) { stopVoice('drop'); voiceHelp(); }
 }
 window.onVoice = (t) => { if (t) { tab = 'chat'; send(t); } };
 
@@ -369,7 +441,7 @@ function slider(label, val, min, max, step, show, set, hard) {
 }
 function kbubble(m) {
   const rows = (m.rows || []).map((id) => st.tx.find((t) => t.id === id)).filter(Boolean);
-  return h('div', { class: 'k' }, face(34), h('div', {}, m.wait ? h('div', { class: 'dots', 'aria-label': 'Kanjoos is thinking' }, h('i'), h('i'), h('i')) : h('div', {}, m.text),
+  return h('div', { class: 'k' }, face(34), h('div', {}, (m.wait === 1 && (thinking || busy || !m.text)) ? h('div', { class: 'dots', 'aria-label': 'Kanjoos is thinking' }, h('i'), h('i'), h('i')) : h('div', {}, m.text),
     rows.map((x) => h('button', { class: 'row', 'aria-label': 'Edit ' + x.name, onclick: () => edit(x) }, h('span', {}, x.name + ' ', x.t === 'out' ? h('span', { class: 'mut' }, x.cat) : null), h('span', {}, x.amt.toLocaleString('en-US')))),
     (m.show || []).map((g) => h('div', { class: 'row' }, h('span', {}, g[0] + ' ', h('span', { class: 'mut' }, g[1])), h('span', {}, g[2].toLocaleString('en-US')))),
     m.acts ? h('div', { class: 'wrap' }, m.acts.map((a, i) => h('button', { class: 'pill' + (i === 0 && m.acts.length < 4 ? ' dk' : ''), onclick: () => act(m, a[1], a[2]) }, a[0]))) : null));
@@ -378,10 +450,13 @@ function chatTab() {
   if (!st.chat.length && !busy) return h('div', { class: 'body' }, h('div', { class: 'hero' }, face(140), h('h1', {}, 'What did you spend today?'), h('div', { class: 'wrap' }, ['200 chai', '500 petrol', 'How can I save more?'].map((t) => h('button', { class: 'pill', onclick: () => { if (/afford|How/.test(t)) return send(t); const i = $('#say'); draft = t; render(); const j = $('#say'); j.focus(); } }, t)))));
   let d = ''; const log = h('div', { class: 'log' });
   st.chat.slice(-60).forEach((m) => { if (m.d !== d) { d = m.d; log.append(h('div', { class: 'when' }, K.cap(niceDay(d)))); } log.append(m.k ? kbubble(m) : h('div', { class: 'me' }, m.img ? h('img', { src: m.img, alt: 'Your receipt photo' }) : m.text)); });
-  if (busy || thinking) log.append(kbubble({ wait: 1 }));
+  if (busy || (thinking && !(st.chat[st.chat.length - 1] || {}).wait)) log.append(kbubble({ wait: 1 }));
   return h('div', { class: 'body', id: 'log' }, log);
 }
 function composer() {
+  if (rec) return h('div', { class: 'comp' }, h('form', { class: 'rec', onsubmit: (e) => { e.preventDefault(); stopVoice('send'); } }, h('button', { class: 'rb', type: 'button', 'aria-label': 'Cancel recording', onclick: () => stopVoice('drop') }, ic('x', 22)),
+    h('div', { class: 'wave', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i')), h('div', { class: 'heard' + (heard ? '' : ' mut'), role: 'status' }, heard ? spoken() : 'Starting the mic'),
+    h('button', { class: 'rb', type: 'button', 'aria-label': 'Pause and edit', onclick: () => stopVoice('keep') }, ic('pause', 22)), h('button', { class: 'go on', type: 'submit', 'aria-label': 'Send what I said' }, ic('up', 22))));
   const file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: (e) => { const f = e.target.files[0]; e.target.value = ''; receipt(f); } });
   const go = h('button', { class: 'go', type: 'submit' }), inp = h('input', { id: 'say', autocomplete: 'off', autocapitalize: 'none', enterkeyhint: 'send', placeholder: 'Ask Kanjoos', 'aria-label': 'Say or type what you spent' });
   const sync = () => { draft = inp.value; const on = !!draft.trim(), wait = thinking && !on; go.replaceChildren(ic(wait ? 'stop' : 'up', 22)); go.className = on ? 'go on' : 'go'; go.disabled = !on && !wait; go.setAttribute('aria-label', wait ? 'Stop' : 'Send'); }; inp.value = draft; inp.addEventListener('input', sync); sync();
@@ -425,7 +500,7 @@ function calcTab() {
   const c = st.calc, sm = K.summary(st, today(), 0), box = h('div', { class: 'body' }), live = h('div', { style: 'display:flex;flex-direction:column;gap:14px' }), foot = h('div');
   const hero = (a, n, b) => h('div', { style: 'padding:0 4px' }, h('div', { class: 'mut' }, a), h('h1', { class: 'num' }, K.fmt(n)), b ? h('div', { class: 'mut sm' }, b) : null);
   box.append(h('div', { class: 'seg' }, [['in', 'Income'], ['cost', 'Expenses'], ['grow', 'Savings']].map((x) => h('button', { class: calc === x[0] ? 'on' : '', 'aria-pressed': String(calc === x[0]), onclick: () => { calc = x[0]; $('.body').scrollTop = 0; render(); $('.body').scrollTop = 0; } }, x[1]))));
-  if (calc === 'in') { box.append(hero('You earn this month', sm.income, K.fmt(st.goal) + ' is saved first, ' + K.fmt(sm.bills.reduce((a, b) => a + (b.dup ? 0 : b.paid ? b.paid.amt : b.amt), 0)) + ' is for bills'), incomeBox()); return box; }
+  if (calc === 'in') { box.append(hero('You earn this month', sm.income, K.fmt(st.goal) + ' is saved first' + (sm.bills.length ? ', ' + K.fmt(sm.bills.reduce((a, b) => a + (b.dup ? 0 : b.paid ? b.paid.amt : b.amt), 0)) + ' is for bills' : '')), incomeBox()); return box; }
   if (calc === 'cost') { const fix = st.bills.reduce((a, b) => a + (b.dup ? 0 : b.amt), 0); box.append(hero('Fixed every month', fix, sm.bills.length ? (sm.reserved ? K.fmt(sm.reserved) + ' still to pay' : 'All paid this month') : 'Add your rent and bills below'), billsBox(), limitBox(), h('div', { class: 'b', style: 'padding-top:10px;margin-bottom:-6px' }, 'What a small habit costs')); }
   else box.append(h('div', {}, step('Savings goal', st.goal, 5000, (v) => { st.goal = Math.min(v, st.income + K.extra(st)); if (st.goal) c.save = st.goal; })));
   box.append(live);
@@ -516,7 +591,7 @@ function setTab() {
   if (!N) box.append(h('div', { class: 'mut sm', style: 'padding:0 4px' }, 'The web version cannot send alerts. Tap "Add to Calendar" and your phone will remind you. Kanjoos also asks inside the chat.'));
   if (N) box.append(nativeAlerts());
   box.append(
-    h('div', {}, h('div', { class: 'b' }, 'My data'), h('div', { class: 'mut sm' }, 'Your records are saved on this phone. Save a backup every week.'), lineB('History of changes', history), lineB('Save a backup file', () => { share('kanjoos-backup-' + today() + '.json', 'application/json', JSON.stringify(st)); }), lineB('Restore from a backup', () => restore.click()), lineB('Export for Excel', () => share('kanjoos-' + today() + '.csv', 'text/csv', '\ufeff' + K.csv(st))),
+    h('div', {}, h('div', { class: 'b' }, 'My data'), h('div', { class: 'mut sm' }, 'Your records are saved on this phone. Save a backup every week.'), lineB('History of changes', history), lineB('Old chats', oldChats), lineB('Save a backup file', () => { share('kanjoos-backup-' + today() + '.json', 'application/json', JSON.stringify(st)); }), lineB('Restore from a backup', () => restore.click()), lineB('Export for Excel', () => share('kanjoos-' + today() + '.csv', 'text/csv', '\ufeff' + K.csv(st))),
       lineB('Delete everything', () => sheet('Delete everything?', (close) => [h('div', {}, 'All expenses, income and chat will be gone from this phone. You cannot undo this unless you have a backup.'), h('button', { class: 'bigb red', onclick: () => { close(); const th = st.theme; st = K.fresh(); shot = null; st.theme = th; try { localStorage.removeItem(KEY); } catch (e) { } if (N) N.clearAll(); tab = 'chat'; back = 0; render(); } }, 'Delete everything')]), true)),
     AI ? h('div', {}, h('div', { class: 'b' }, 'Kanjoos AI'), sw('Use Kanjoos AI', 'Sends your messages, totals and recent expenses to a free online AI, never pasted bank messages. Off keeps everything on this phone.', st.ai, (v) => { st.ai = v; })) : null,
     h('div', {}, h('div', { class: 'b' }, 'Voice language'), h('div', { class: 'wrap', style: 'padding-top:8px' }, [['ur-PK', 'Urdu'], ['en-PK', 'English']].map((v) => h('button', { class: 'pill' + (st.voice === v[0] ? ' sel' : ''), 'aria-pressed': String(st.voice === v[0]), onclick: () => { st.voice = v[0]; save(); render(); } }, v[1])))));
@@ -577,7 +652,7 @@ function render(end) {
   const title = !st.setup ? '' : tab === 'chat' ? (s.leftToday >= 0 ? K.fmt(s.leftToday) + ' left today' : K.fmt(-s.leftToday) + ' over today') : { calc: 'Plan', set: 'Settings' }[tab] || '';
   const m = K.cycle(st, today(), back);
   const head = tab === 'month' && inApp ? h('div', { class: 'cap months' }, h('button', { class: 'ic', 'aria-label': 'Month before', onclick: () => { back--; render(); } }, ic('left', 20)), h('div', {}, m.name), h('button', { class: 'ic', 'aria-label': 'Month after', disabled: back >= 0, onclick: () => { back++; render(); } }, ic('right', 20))) : title ? h('div', { class: 'cap' }, title) : h('span');
-  const top = h('div', { class: 'top' }, h('span'), head, h('button', { class: 'mode', 'aria-label': dark ? 'Switch to light mode' : 'Switch to dark mode', onclick: () => { st.theme = dark ? 'light' : 'dark'; save(); render(); } }, h('span', {}, ic(dark ? 'sun' : 'moon', 19))));
+  const top = h('div', { class: 'top' }, inApp && tab === 'chat' && st.chat.length ? h('button', { class: 'mode', 'aria-label': 'New chat', onclick: newChat }, h('span', {}, ic('pen', 19))) : h('span'), head, h('button', { class: 'mode', 'aria-label': dark ? 'Switch to light mode' : 'Switch to dark mode', onclick: () => { st.theme = dark ? 'light' : 'dark'; save(); render(); } }, h('span', {}, ic(dark ? 'sun' : 'moon', 19))));
   const body = !st.setup ? (iOS && !standalone && !seen && !N ? installTab() : tab === 'setup' ? setupTab() : welcomeTab()) : { chat: chatTab, month: monthTab, calc: calcTab, set: setTab, setup: setupTab, allow: allowTab }[tab]();
   body.dataset.tab = tab;
   /* the page runs under the chat box and tabs and fades out there */
@@ -605,7 +680,7 @@ if (!N && 'serviceWorker' in navigator && /^https:|^http:\/\/(localhost|127)/.te
   const touch = () => { used = true; }; ['pointerdown', 'keydown', 'focusin'].forEach((n) => addEventListener(n, touch, true));
   const swap = () => { const e = document.activeElement; if (!fresh || used || document.hidden || draft || thinking || rec || (e && /^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName)) || $('#layer').firstChild || tab === 'setup') return; fresh = false; save(); location.reload(); };
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) { fresh = true; swap(); } });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { const e = document.activeElement; if (e && e.blur) e.blur(); } else { used = false; setTimeout(swap, 60); } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { stopVoice('keep'); const e = document.activeElement; if (e && e.blur) e.blur(); } else { used = false; setTimeout(swap, 60); } });
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((g) => document.addEventListener('visibilitychange', () => { if (!document.hidden) g.update().catch(() => { }); })).catch(() => { });
 }
 })();

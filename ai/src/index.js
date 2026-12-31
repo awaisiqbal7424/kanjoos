@@ -32,12 +32,15 @@ actions, only when DRAFT is "none" and the person clearly tells you something to
 - {"type":"income","amount":20000,"name":"Rent","monthly":true}
 - {"type":"change","name":"Chai","amount":300}
 - {"type":"plan","amount":10000,"name":"Party"} for something they want to buy but have not bought
+- {"type":"set","name":"salary","amount":90000} with name salary, goal, limit or payday, only when they ask to change it
+- {"type":"bill","amount":30000,"name":"Rent","day":5} for a bill they pay every month
+- {"type":"reset"} when they want to delete everything or start from zero (the app asks them to confirm)
 - {"type":"delete","name":"Chai"} (the app asks the person before deleting, so ask in your reply too)
 If GUESS is given, GUESS is a rough automatic reading that may be wrong. Read USER and the earlier chat yourself. If it is a plan, unclear or just chat, do not return an "expense" action. If the money was spent, return every expense as an "expense" action, even though DRAFT is "none".
 - Give each a short clear name of 1 to 4 words that says what was bought, and the right category. A restaurant bill is Food, not Bills. Bills is only for electricity, gas, internet, phone and rent.
 - If one amount is a total and the others are parts of it ("500 gaye, us mein 180 ki cigarettes"), do not count twice: list the parts, and one more expense for what is left of the total, named after the thing the rest was spent on. All amounts together must equal the total.
 - For money left after this spending, use only the numbers in FACTS.afterGuess. For a plan, afterGuess is what would be left if they do it. Answer any question they asked.
-If the amount is missing, ask for it and leave actions empty. Never say something is saved, changed or deleted unless you put it in actions.
+If the amount is missing, ask for it and leave actions empty. You cannot do anything except through actions. Never say or promise that something is saved, changed, cleared or deleted unless the matching action is in this answer. If you cannot do what they ask, say so plainly.
 
 Also:
 - Money tips must be simple and everyday. Never recommend a specific investment, loan or bet. For serious money, health or safety trouble, be kind, drop the jokes and suggest a trusted person or professional.
@@ -46,10 +49,10 @@ Also:
 
 const words = (r) => { const t = (r && (r.response || (r.choices && r.choices[0] && r.choices[0].message && r.choices[0].message.content))) || ''; return typeof t === 'string' ? t.replace(/<think>[\s\S]*?<\/think>/g, '').trim() : ''; };
 
-const TYPES = ['plan', 'expense', 'income', 'change', 'delete'];
+const TYPES = ['plan', 'expense', 'income', 'change', 'delete', 'set', 'bill', 'reset'];
 function read(t) {
   const a = t.indexOf('{'), z = t.lastIndexOf('}');
-  if (a >= 0 && z > a) { try { const o = JSON.parse(t.slice(a, z + 1)); if (typeof o.reply === 'string' && o.reply.trim()) return { intent: String(o.intent || ''), reply: o.reply.replace(/[*#`]/g, '').trim(), actions: (Array.isArray(o.actions) ? o.actions : []).filter((x) => x && TYPES.includes(x.type)).slice(0, 4).map((x) => ({ type: x.type, amount: Number(x.amount) || 0, name: String(x.name || '').slice(0, 40), category: String(x.category || ''), monthly: x.monthly === true })) }; } catch (e) { return null; } }
+  if (a >= 0 && z > a) { try { const o = JSON.parse(t.slice(a, z + 1)); if (typeof o.reply === 'string' && o.reply.trim()) return { intent: String(o.intent || ''), reply: o.reply.replace(/[*#`]/g, '').trim(), actions: (Array.isArray(o.actions) ? o.actions : []).filter((x) => x && TYPES.includes(x.type)).slice(0, 4).map((x) => ({ type: x.type, amount: Number(x.amount) || 0, name: String(x.name || '').slice(0, 40), category: String(x.category || ''), monthly: x.monthly === true, day: Number(x.day) || 0 })) }; } catch (e) { return null; } }
   return a < 0 && t ? { intent: 'chat', reply: t.replace(/[*#`]/g, '').trim(), actions: [] } : null;
 }
 

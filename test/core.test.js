@@ -146,3 +146,11 @@ test('history keeps what changed', () => {
   eq(f.log, [{ at: 2000, what: 'Salary', from: 'Rs 80,000', to: 'Rs 90,000' }]); a = K.snap(f); f.tx = []; f.bills = [{ id: 'r', name: 'Rent', amt: 30000, day: 5 }]; f.limit = 1500; K.note(f, K.changes(a, K.snap(f)), 3000);
   eq(f.log.slice(1).map((x) => [x.what, x.from, x.to]), [['Daily limit', 'Auto', 'Rs 1,500'], ['Bill: Rent', '', 'Rs 30,000'], ['Expense: Chai', 'Rs 500', 'Deleted']]); eq(K.valid(JSON.parse(JSON.stringify(f))).log.length, 4);
 });
+
+test('start again and settings by chat', () => {
+  const f = K.fresh(), p = (t, c) => { f.ctx = c; const r = K.parse(t, f, T); return [r.do, r.amt, r.only, r.day].filter((x) => x !== undefined); };
+  for (const x of ['sab kuch zero kar do', 'reset', 'mujhe sari chizon ko dobara set karana hai sab kuchh', 'delete everything', 'sab delete karo', 'naye sire se shuru karo']) eq(p(x), ['reset', false], x);
+  eq(p('saare kharche delete kar do'), ['reset', true]); eq(p('sab kuch theek hai')[0] !== 'reset', true); eq(p('sab paise khatam ho gaye')[0] !== 'reset', true); eq(p('chai delete karo')[0], 'delete');
+  eq(p('goal 30000 kar do'), ['goal', 30000]); eq(p('payday 25'), ['payday', 25]); eq(p('200000', { ask: 'salary' }), ['incomeplan', 200000]);
+  f.trash = { at: 1, data: { tx: [] } }; eq(p('wapas lao'), ['restore']); eq(K.valid(JSON.parse(JSON.stringify(f))).trash.data.tx.length, 0);
+});

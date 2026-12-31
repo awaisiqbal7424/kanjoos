@@ -30,7 +30,7 @@ const diff = (a, b) => Math.round((toDate(b) - toDate(a)) / 864e5);
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
-function fresh() { return { v: 1, setup: false, theme: '', income: 80000, goal: 20000, payday: 1, tx: [], plans: {}, chat: [], learn: {}, remind: { on: true, time: '21:30' }, lastRemind: '', calc: { save: 20000, years: 5, rate: 12, price: 650, times: 3 }, apps: {}, voice: 'ur-PK', lang: 'ur', extras: [], bills: [], limit: 0, log: [], nudged: {} }; }
+function fresh() { return { v: 1, setup: false, theme: '', income: 80000, goal: 20000, payday: 1, tx: [], plans: {}, chat: [], learn: {}, remind: { on: true, time: '21:30' }, lastRemind: '', calc: { save: 20000, years: 5, rate: 12, price: 650, times: 3 }, apps: {}, voice: 'ur-PK', lang: 'ur', extras: [], bills: [], limit: 0, log: [], nudged: {}, old: [] }; }
 
 /* The month runs from payday to payday. offset 0 is now, -1 the one before. */
 function paydayIn(y, m, p) { const last = new Date(y, m + 1, 0).getDate(); return new Date(y, m, Math.min(p, last)); }
@@ -307,11 +307,17 @@ const PLAN = /\b(ka?rn[iaey]|len[iae]|den[iae]|kh?aree?dn[iae]|jan[ae]|\w+wan[ia
 const MONTHLY = /\b(har mahin\w*|every month|monthly|per month|mahana|each month)\b/;
 const dayIn = (t) => { const m = /\b(\d{1,2}) ?(?:st|nd|rd|th|tareekh|tarikh|tareek|tarik|date)\b|\b(?:day|on the|date) (\d{1,2})\b/.exec(t), n = m ? Number(m[1] || m[2]) : 0; return n >= 1 && n <= 31 ? n : 0; };
 /* monthly bills and the daily limit */
+const ALL = /\b(sab|sabhi|saara|saare|sare|sari|saari|all|everything|every thing|poora|pura|poori|puri)\b/, WIPE = /\b(zero|delete|mita\w*|hata\w*|saaf|clear|reset|remove|erase|wipe|naye sire|(dobara|dubara|phir) se|(dobara|dubara) set)\b/;
 function plans(text, t, st, today) {
   const c = st.ctx || {};
+  if (/\b(wapas la\w*|restore|undo reset|bring (it )?back)\b/.test(t) && st.trash) return { do: 'restore' };
+  if (!/\b(limit|bills? (de|diy))\b/.test(t) && (/^(please )?reset\b|\b(start over|start fresh|start again|naye sire se|zero se shuru|reset (kar\w*|do|everything|all|app))\b/.test(t) || (ALL.test(t) && WIPE.test(t)))) return { do: 'reset', only: /\b(kharch\w*|expenses?|spending|records?|entries)\b/.test(t) && !/\b(salary|income|goal|sab kuch\w*|everything)\b/.test(t) };
   if (c.ask === 'billday') { const m = /^\D*(\d{1,2})\D*$/.exec(t); if (m && m[1] >= 1 && m[1] <= 31) return { do: 'billday', id: c.id, day: Number(m[1]) }; }
   const d = dayIn(t), it = items(d ? t.replace(/\b\d{1,2} ?(st|nd|rd|th|tareekh|tarikh|tareek|tarik|date)\b( ko)?|\b(day|on the|date) \d{1,2}\b/, ' ') : text, st, today), n = it.length ? it[0].amt : 0;
   if (c.ask === 'bill' && n && it.length === 1 && it[0].name === 'Expense') return { do: 'billpay', id: c.id, amt: n };
+  if (c.ask === 'salary' && n && it.length === 1 && it[0].name === 'Expense') return { do: 'incomeplan', mode: 'set', amt: n };
+  if (/\b(goal|target)\b/.test(t) && (n || /\b(zero|0)\b/.test(t))) return { do: 'goal', amt: n };
+  if (/\bpay ?day\b/.test(t) && (d || /\b\d{1,2}\b/.test(t))) { const p = d || Number(/\b(\d{1,2})\b/.exec(t)[1]); if (p >= 1 && p <= 31) return { do: 'payday', day: p }; }
   if (/\blimit\b/.test(t) && !/\b(credit|card)\b/.test(t)) return /\b(auto|automatic|hata\w*|remove|khatam|off)\b/.test(t) ? { do: 'limit', amt: 0 } : n ? { do: 'limit', amt: n } : { do: 'limit?' };
   const billy = /\b(bills?|bijli|gas|internet|wifi|electricity)\b/.test(t);
   if (n && it.length === 1 && MONTHLY.test(t) && (billy || !/\b(aat[aei]|aatay|milt[aei]|miltay|earn\w*|kamat[aei]|receive|get|freelanc\w*|income|salary|tankhwa|save|bachat|bachan\w*)\b/.test(t))) {
@@ -406,6 +412,8 @@ function valid(o) {
   s.tx = o.tx.filter((x) => x && ['out', 'in', 'save', 'pay'].includes(x.t) && isFinite(x.amt) && x.amt > 0 && /^\d{4}-\d{2}-\d{2}$/.test(x.d)).map((x) => ({ id: String(x.id || uid()), t: x.t, amt: Number(x.amt), name: String(x.name || '').slice(0, 60), cat: x.t === 'out' ? (CATS.includes(x.cat) ? x.cat : 'Other') : undefined, d: x.d, src: String(x.src || ''), kind: x.kind, use: x.use, bill: x.bill ? String(x.bill) : undefined }));
   const A = (v) => Array.isArray(v) ? v : []; s.limit = N(s.limit, 0, 0, 1e8); s.nudged = o.nudged && typeof o.nudged === 'object' ? o.nudged : {};
   s.bills = A(o.bills).filter((x) => x && isFinite(x.amt) && x.amt > 0).map((x) => ({ id: String(x.id || uid()), name: String(x.name || 'Bill').slice(0, 40), amt: Number(x.amt), day: Math.round(N(x.day, 0, 0, 31)), dup: !!x.dup }));
+  s.old = A(o.old).filter((x) => x && Array.isArray(x.m)).slice(-10).map((x) => ({ at: Number(x.at) || 0, title: String(x.title || 'Chat').slice(0, 60), m: x.m.filter((y) => y && typeof y.text === 'string').slice(-60).map((y) => ({ k: y.k ? 1 : undefined, text: y.text.slice(0, 2000), d: String(y.d || '') })) }));
+  if (o.trash && o.trash.data && Array.isArray(o.trash.data.tx)) s.trash = { at: Number(o.trash.at) || 0, data: o.trash.data }; else delete s.trash;
   s.log = A(o.log).filter((x) => x && isFinite(x.at)).slice(-1000).map((x) => ({ at: Number(x.at), what: String(x.what || '').slice(0, 80), from: String(x.from || '').slice(0, 40), to: String(x.to || '').slice(0, 40) }));
   s.chat = Array.isArray(o.chat) ? o.chat.slice(-200) : []; for (const k of ['plans', 'learn', 'apps']) if (!s[k] || typeof s[k] !== 'object') s[k] = {};
   s.remind = Object.assign(fresh().remind, o.remind); s.calc = Object.assign(fresh().calc, o.calc); return s;
