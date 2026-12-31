@@ -42,7 +42,7 @@ let tt; function toast(t) { const e = $('#toast'); e.textContent = t; e.classLis
 const say = (text, o) => { st.chat.push(Object.assign({ k: 1, text, d: today() }, o)); };
 const mine = (text, o) => { st.chat.push(Object.assign({ text, d: today() }, o)); };
 function addTx(x) { const t = Object.assign({ id: K.uid(), d: today(), src: 'chat' }, x); st.tx.push(t); return t; }
-function leftLine() { const s = K.summary(st, today(), 0); return s.leftToday >= 0 ? K.fmt(s.leftToday) + ' left for today.' : 'You are ' + K.fmt(-s.leftToday) + ' over for today.'; }
+function leftLine() { const s = K.summary(st, today(), 0); return s.leftToday >= 0 ? K.fmt(s.leftToday) + ' left for today.' : 'You are ' + K.fmt(-s.leftToday) + ' over for today' + (s.left > 0 ? ', but ' + K.fmt(s.left) + ' is left this month.' : '.'); }
 function tease(list) {
   const from = K.addDays(today(), -6);
   for (const x of list) { if (x.name === 'Expense') continue; const n = st.tx.filter((t) => t.t === 'out' && t.d >= from && K.clean(t.name) === K.clean(x.name)).length; if (n >= 3 && x.cat !== 'Bills') return ' ' + x.name + ' phir? That is ' + n + ' times in 7 days.'; }
@@ -76,7 +76,7 @@ function reply(text) {
   const r = K.parse(text, st, today()), s = K.summary(st, today(), 0), seed = st.chat.length + st.tx.length; st.ctx = null;
   const find = (id) => st.tx.find((x) => x.id === id);
   if (r.do === 'spend') {
-    spend(r.items); const last = st.tx[st.tx.length - 1];
+    spend(r.items, 'chat', /^\s*(hi+|hello|hey|salam|salaam|assalam|aoa)\b/i.test(text) ? 'Hello! Saved. ' : ''); const last = st.tx[st.tx.length - 1];
     if (r.items.length === 1 && last.name === 'Expense') { st.chat[st.chat.length - 1].text += ' What was it for?'; st.ctx = { ask: 'name', id: last.id }; }
     else if (r.items.length === 1 && last.cat === 'Other' && !st.learn[K.clean(last.name).split(' ')[0]]) { const m = st.chat[st.chat.length - 1]; m.text += ' Where should I put ' + last.name + '?'; m.acts = K.CATS.map((c) => [c, 'cat', { id: last.id, c }]); }
   }
@@ -90,11 +90,11 @@ function reply(text) {
   else if (r.do === 'income') income(r);
   else if (r.do === 'save') { const x = addTx({ t: 'save', amt: r.amt, name: 'Saved', d: r.d }); say('Shabash. ' + K.fmt(r.amt) + ' moved to savings. ' + leftLine(), { rows: [x.id] }); }
   else if (r.do === 'undo') { const x = st.tx.pop(); say(x ? 'Removed ' + x.name + ', ' + K.fmt(x.amt) + '. ' + leftLine() : 'There is nothing to remove.'); }
-  else if (r.do === 'left') say(K.fmt(s.left) + ' left until ' + niceDay(s.c.end) + '. ' + leftLine());
+  else if (r.do === 'left') say(s.left < 0 ? 'Nothing. You are ' + K.fmt(-s.left) + ' over until ' + niceDay(s.c.end) + '.' : K.fmt(s.left) + ' left until ' + niceDay(s.c.end) + '. ' + (s.leftToday >= 0 ? K.fmt(s.leftToday) + ' of it is for today.' : 'Today you went ' + K.fmt(-s.leftToday) + ' over your daily limit, so stop now.'));
   else if (r.do === 'afford') {
     const after = s.left - r.amt, per = Math.max(0, after / s.daysLeft), full = s.left / s.daysLeft;
     if (after < 0) say('No. You have only ' + K.fmt(s.left) + ' left until ' + niceDay(s.c.end) + '.');
-    else say((per < full * 0.6 ? 'You can, but it will hurt. ' : 'Yes. ') + 'After that you have ' + K.fmt(after) + ' left, about ' + K.fmt(Math.floor(per / 10) * 10) + ' a day for ' + s.daysLeft + (s.daysLeft === 1 ? ' day.' : ' days.'));
+    else say((per < full * 0.6 ? 'You can, but it will hurt. ' : 'Yes. ') + 'After that you have ' + K.fmt(after) + ' left' + (s.daysLeft === 1 ? '. Your new month starts tomorrow, so what you do not spend is saved.' : ', about ' + K.fmt(Math.floor(per / 10) * 10) + ' a day for ' + s.daysLeft + ' days.'));
   }
   else if (r.do === 'total') {
     const t = today(), a = r.span === 'today' ? t : r.span === 'yesterday' ? K.addDays(t, -1) : r.span === 'week' ? K.addDays(t, -6) : s.c.start, b = r.span === 'yesterday' ? a : t;

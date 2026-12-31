@@ -23,6 +23,7 @@ h1,h2{margin:0;font-weight:600}
 .months{display:flex;align-items:center;margin-left:-16px}.months .t{min-width:112px;text-align:center}
 .ic{width:44px;height:44px;display:flex;align-items:center;justify-content:center}.ic:disabled{opacity:.25}
 .body{flex:1 1 0;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:4px 16px 16px;display:flex;flex-direction:column;gap:14px}
+.body{-webkit-mask-image:linear-gradient(transparent,#000 12px,#000 calc(100% - 14px),transparent);mask-image:linear-gradient(transparent,#000 12px,#000 calc(100% - 14px),transparent);padding-top:12px}
 .body>*{flex:none}
 .nav{flex:none;padding:6px 16px calc(12px + env(safe-area-inset-bottom))}
 .nav nav{background:var(--soft);border-radius:34px;padding:7px;display:flex;justify-content:space-between}

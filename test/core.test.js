@@ -78,3 +78,10 @@ test('conversation', () => {
   s.ctx = { total: { span: 'month', cat: 'Food' } }; eq(K.parse('aur kal?', s, T).span, 'yesterday');
   for (const k of ['top', 'advice', 'forecast', 'average', 'compare', 'summary', 'savings', 'earned', 'hello']) { const a = K.answer({ do: k }, s, T, 1); ok(a.length > 20 && !/NaN|undefined|Infinity/.test(a), k + a); const b = K.answer({ do: k }, K.fresh(), T, 1); ok(!/NaN|undefined|Infinity/.test(b), k + b); }
 });
+test('second phone test', () => {
+  const s = K.fresh(); const f = (t) => K.parse(t, s, T).items.map((x) => [x.amt, x.name, x.cat])[0];
+  eq(f('hi so aaj 5000 khana khaya tha'), [5000, 'Khana', 'Food']); eq(f('salam yaar aaj maine 1200 ka petrol dalwaya'), [1200, 'Petrol', 'Transport']);
+  eq(f('dost ke sath raat ko 2500 ka dinner kiya tha'), [2500, 'Dost dinner', 'Food']); eq(f('hello maine aaj 800 rupay ki dawai li'), [800, 'Dawai', 'Health']);
+  const l = Object.assign(K.fresh(), { tx: [{ t: 'out', amt: 5000, cat: 'Food', d: '2026-12-31' }] }), r = K.summary(l, '2026-12-31', 0);
+  eq([r.left, r.daysLeft, Math.round(r.perDay), r.leftToday], [55000, 1, 1935, -3065]);
+});
