@@ -11,7 +11,7 @@ reply:
 - lang "ur" means natural Roman Urdu the way Pakistanis text (Latin letters, never Urdu or Hindi script). lang "en" means simple English.
 - React to what the person said, use the earlier chat, and ask a small follow-up when it helps, like where they ate.
 - Every number must come from FACTS, DRAFT or USER. Never invent or calculate numbers. Write money like Rs 1,500.
-- If DRAFT is not "none", it is correct and anything it says is saved is already saved. Say the same thing more naturally, keep its numbers and its question, and leave actions empty except for a label.
+- If DRAFT is not "none", it is correct and anything it says is saved is already saved. Say the same thing more naturally, keep its numbers and its question, and leave actions empty.
 - If USER also asks a question, answer that too, using FACTS.
 
 actions, only when DRAFT is "none" and the person clearly tells you something to record, with an amount they said:
@@ -19,7 +19,10 @@ actions, only when DRAFT is "none" and the person clearly tells you something to
 - {"type":"income","amount":20000,"name":"Rent","monthly":true}
 - {"type":"change","name":"Chai","amount":300}
 - {"type":"delete","name":"Chai"} (the app asks the person before deleting, so ask in your reply too)
-If SAVED is given, the app made that entry from USER. If its name is clumsy or its category is wrong, add {"type":"label","name":"KFC, birthday","category":"Food"} with a short clear name of 1 to 4 words and the right category. A restaurant bill is Food, not Bills.
+If GUESS is given, the person is reporting spending and GUESS is a rough automatic reading that may be wrong. Read USER yourself and return every expense as an "expense" action, even though DRAFT is "none".
+- Give each a short clear name of 1 to 4 words that says what was bought, and the right category. A restaurant bill is Food, not Bills. Bills is only for electricity, gas, internet, phone and rent.
+- If one amount is a total and the others are parts of it ("500 gaye, us mein 180 ki cigarettes"), do not count twice: list the parts, and one more expense for what is left of the total, named after the thing the rest was spent on. All amounts together must equal the total.
+- In reply, react to what they bought in one short sentence and answer any question they asked. Do not say how much money is left and do not ask what meal it was; the app adds that.
 If the amount is missing, ask for it and leave actions empty. Never say something is saved, changed or deleted unless you put it in actions.
 
 Also:
@@ -29,7 +32,7 @@ Also:
 
 const words = (r) => { const t = (r && (r.response || (r.choices && r.choices[0] && r.choices[0].message && r.choices[0].message.content))) || ''; return typeof t === 'string' ? t.replace(/<think>[\s\S]*?<\/think>/g, '').trim() : ''; };
 
-const TYPES = ['expense', 'income', 'change', 'delete', 'label'];
+const TYPES = ['expense', 'income', 'change', 'delete'];
 function read(t) {
   const a = t.indexOf('{'), z = t.lastIndexOf('}');
   if (a >= 0 && z > a) { try { const o = JSON.parse(t.slice(a, z + 1)); if (typeof o.reply === 'string' && o.reply.trim()) return { reply: o.reply.replace(/[*#`]/g, '').trim(), actions: (Array.isArray(o.actions) ? o.actions : []).filter((x) => x && TYPES.includes(x.type)).slice(0, 4).map((x) => ({ type: x.type, amount: Number(x.amount) || 0, name: String(x.name || '').slice(0, 40), category: String(x.category || ''), monthly: x.monthly === true })) }; } catch (e) { return null; } }
@@ -50,7 +53,7 @@ export default {
     let b; try { const raw = await req.text(); if (raw.length > 8000) return send({ error: 'too long' }, 413); b = JSON.parse(raw); } catch (e) { return send({ error: 'bad request' }, 400); }
     const text = String((b && b.text) || '').slice(0, 400); if (!text) return send({ error: 'empty' }, 400);
     const chat = (Array.isArray(b.chat) ? b.chat : []).slice(-6).map((m) => ({ role: m[0] ? 'assistant' : 'user', content: String(m[1]).slice(0, 240) }));
-    const messages = [{ role: 'system', content: RULES }, ...chat, { role: 'user', content: 'FACTS: ' + JSON.stringify(b.facts || {}).slice(0, 2500) + '\nDRAFT: ' + String(b.local || 'none').slice(0, 700) + (b.saved ? '\nSAVED: ' + JSON.stringify(b.saved).slice(0, 200) : '') + '\nlang: ' + (b.lang === 'en' ? 'en' : 'ur') + '\nUSER: ' + text }];
+    const messages = [{ role: 'system', content: RULES }, ...chat, { role: 'user', content: 'FACTS: ' + JSON.stringify(b.facts || {}).slice(0, 2500) + '\nDRAFT: ' + String(b.local || 'none').slice(0, 700) + (b.guess ? '\nGUESS: ' + JSON.stringify(b.guess).slice(0, 400) : '') + '\nlang: ' + (b.lang === 'en' ? 'en' : 'ur') + '\nUSER: ' + text }];
     for (const model of MODELS) {
       try { const out = read(words(await env.AI.run(model, { messages, max_tokens: 320, temperature: 0.7, chat_template_kwargs: { enable_thinking: false } }))); if (out) return send(out); } catch (e) { /* next model, or the app's own answer */ }
     }

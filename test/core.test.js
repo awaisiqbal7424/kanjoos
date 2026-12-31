@@ -107,3 +107,10 @@ test('friendly words stay out of the name', () => {
 test('a restaurant bill is food', () => {
   eq([K.category('Kfc bill'), K.category('Bijli bill'), K.category('Bill')], ['Food', 'Bills', 'Bills']);
 });
+
+test('parts inside a total are not counted twice', () => {
+  const n = (t) => K.items(t, K.fresh(), T).map((x) => [x.name, x.amt, x.cat]);
+  const l = n('yar pasia lagy ach lays laya bachu ko 500 gaya tha us mae 180 ki cigrates thi aur 100 ki sting');
+  eq(l.map((x) => x[1]), [220, 180, 100]); ok(/^Lays/.test(l[0][0])); eq(l[1][0], 'Cigarettes');
+  eq(n('chai 200 aur petrol 500').map((x) => x[1]), [200, 500]);
+});

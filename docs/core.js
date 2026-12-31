@@ -3,7 +3,7 @@
 'use strict';
 const CATS = ['Food', 'Transport', 'Bills', 'Shopping', 'Family', 'Health', 'Personal', 'Other'];
 const WORDS = {
-  Food: 'chai tea coffee food khana khaana lunch dinner breakfast nashta burger biryani pizza sabzi sabzee grocery groceries foodpanda milk doodh egg eggs anday anda bread roti naan atta flour rice chawal daal meat gosht chicken fruit phal cake mithai shawarma karahi snacks juice pani water restaurant cafe hotel dahi yogurt cheeni sugar ghee butter cheese biscuit biscuits chips cola pepsi kfc mcdonalds kulfi icecream ice samosa pakora paratha daig nihari haleem sweets tiffin چائے کھانا کھانے سبزی دودھ روٹی انڈے گوشت ناشتہ پھل پانی',
+  Food: 'lays sting chai tea coffee food khana khaana lunch dinner breakfast nashta burger biryani pizza sabzi sabzee grocery groceries foodpanda milk doodh egg eggs anday anda bread roti naan atta flour rice chawal daal meat gosht chicken fruit phal cake mithai shawarma karahi snacks juice pani water restaurant cafe hotel dahi yogurt cheeni sugar ghee butter cheese biscuit biscuits chips cola pepsi kfc mcdonalds kulfi icecream ice samosa pakora paratha daig nihari haleem sweets tiffin چائے کھانا کھانے سبزی دودھ روٹی انڈے گوشت ناشتہ پھل پانی',
   Transport: 'petrol fuel diesel cng careem uber indrive yango bus metro rickshaw taxi cab kiraya fare parking toll train ticket bike car gari driver service tyre puncture mechanic پٹرول پیٹرول رکشہ کرایہ گاڑی بس',
   Bills: 'bill bills bijli electricity gas sui internet wifi ptcl rent load balance recharge jazz zong ufone telenor netflix youtube spotify subscription iesco lesco بل بجلی گیس کرایہ_مکان',
   Shopping: 'shoes jootay joote kapray kapre clothes clothing shirt pant jeans suit daraz shopping shampoo soap sabun mobile phone charger watch bag perfume makeup detergent surf toothpaste tissue کپڑے جوتے شاپنگ',
@@ -13,7 +13,7 @@ const WORDS = {
 };
 const LOOK = {};
 for (const c in WORDS) for (const w of WORDS[c].split(' ')) if (!LOOK[w]) LOOK[w] = c;
-const FILL = new Set(('woh wo jo yeh ye us uss iss yaar ura uraa uda udaa uraye udaye i we me my hi hello hey hii helo salam salaam assalam alaikum aoa sir bro bhai_jan sath saath raat subah dopahar shaam sham tonight morning evening night around almost taqreeban approx taqriban sirf_ hum humne ham hamne maine_ kiye_ khatam_ apne apni apna liay lya piyi pii kha pi_ lay leay thaa thi_ raha rahi gya gyi kr kar krdiye krdia diay dye kahin kisi jagah kahi aata aati aate karta karti karte chala chali piya. piya peya pia pi piye pee piyi khaya khaai khai khaye khayi kharida khareeda khareedi khareede kharidi liye karwaya karwai bharwaya dalwaya ach aj aaj ajj yaar bhai_ please plz ok okay so then it is was were are am been this that there some more im jo woh wo ye yeh ab phir tou toh to_ na nahi han haan ji put record write likho likh note log have had with bheje bheja bheji sent cheez cheezein  mera meri mere maine mene ne ka ki ke ko k ky rs rs. pkr rupay rupaye rupees rupee rupiya pe par per mein main me in for on at of the a an to from se say tak spent spend paid pay bought buy got gave diya diye diyay dia de di kharch kharcha kharche kiya kiye kia kie laga lage lagay hua hue huay gaye gaya gayi gai ho hai hain tha the thi aur and or plus add save_it wala wali walay liya liye lia li aaj today kal yesterday abhi now just only sirf bhi worth cost costs costed total amount '
+const FILL = new Set(('yar mae ach pasia lagy lagay laya layi laye lae woh wo jo yeh ye us uss iss yaar ura uraa uda udaa uraye udaye i we me my hi hello hey hii helo salam salaam assalam alaikum aoa sir bro bhai_jan sath saath raat subah dopahar shaam sham tonight morning evening night around almost taqreeban approx taqriban sirf_ hum humne ham hamne maine_ kiye_ khatam_ apne apni apna liay lya piyi pii kha pi_ lay leay thaa thi_ raha rahi gya gyi kr kar krdiye krdia diay dye kahin kisi jagah kahi aata aati aate karta karti karte chala chali piya. piya peya pia pi piye pee piyi khaya khaai khai khaye khayi kharida khareeda khareedi khareede kharidi liye karwaya karwai bharwaya dalwaya ach aj aaj ajj yaar bhai_ please plz ok okay so then it is was were are am been this that there some more im jo woh wo ye yeh ab phir tou toh to_ na nahi han haan ji put record write likho likh note log have had with bheje bheja bheji sent cheez cheezein  mera meri mere maine mene ne ka ki ke ko k ky rs rs. pkr rupay rupaye rupees rupee rupiya pe par per mein main me in for on at of the a an to from se say tak spent spend paid pay bought buy got gave diya diye diyay dia de di kharch kharcha kharche kiya kiye kia kie laga lage lagay hua hue huay gaye gaya gayi gai ho hai hain tha the thi aur and or plus add save_it wala wali walay liya liye lia li aaj today kal yesterday abhi now just only sirf bhi worth cost costs costed total amount '
   + 'کا کی کے کو پر میں سے اور نے دیا دیے دی خرچ کیا کیے ہوا ہوئے گئے گیا روپے روپیہ لیا لی آج کل تک ہے ہیں تھا').split(/\s+/));
 const NUMW = { ek: 1, aik: 1, one: 1, do: 2, two: 2, teen: 3, three: 3, char: 4, chaar: 4, four: 4, panch: 5, paanch: 5, five: 5, che: 6, chay: 6, chhe: 6, six: 6, saat: 7, sat: 7, seven: 7, aath: 8, ath: 8, eight: 8, nau: 9, no: 9, nine: 9, das: 10, dus: 10, ten: 10, gyara: 11, barah: 12, bara: 12, pandra: 15, pandrah: 15, fifteen: 15, bees: 20, bis: 20, twenty: 20, pachees: 25, pachis: 25, tees: 30, thirty: 30, chalis: 40, chalees: 40, forty: 40, pachas: 50, pachaas: 50, fifty: 50, dedh: 1.5, dhai: 2.5, adha: 0.5,
   'ایک': 1, 'دو': 2, 'تین': 3, 'چار': 4, 'پانچ': 5, 'چھ': 6, 'سات': 7, 'آٹھ': 8, 'نو': 9, 'دس': 10, 'پندرہ': 15, 'بیس': 20, 'پچیس': 25, 'تیس': 30, 'چالیس': 40, 'پچاس': 50, 'ڈیڑھ': 1.5, 'ڈھائی': 2.5 };
@@ -154,6 +154,10 @@ function items(text, st, today) {
   const known = new Set(Object.keys(st.learn || {}).concat(st.tx.slice(-300).filter((x) => x.src !== 'alert').flatMap((x) => clean(x.name).split(' '))));
   const word = (o) => o.w && !o.q && o.w !== ',' && !FILL.has(o.w) && !MULT[o.w];
   const names = (a, b) => tk.slice(a, b).filter(word).map((o) => known.has(o.w) && (st.learn || {})[o.w] ? o.w : spell(o.w));
+  /* "500 gaye, us mein 180 ki cigarettes": the parts are inside the total, so the total becomes what is left */
+  const inside = at.length > 1 && /^(us|is|jis|un|in|iss|uss) (mein|main|mai|mae|me|may)\b|\b(us|is|jis|un|iss|uss) (mein|main|mai|mae|me|may)\b|\b(of|out of) (which|that|it)\b|\bincluding\b/.test(tk.slice(at[0] + 1, at[1]).map((o) => o.w || '').join(' '));
+  const rest = inside ? tk[at[0]].n - at.slice(1).reduce((a, p) => a + tk[p].n, 0) : -1;
+  if (rest >= 0) return at.map((p, k) => { const n = k ? names(p + 1, at[k + 1] || tk.length) : names(0, p), name = cap(n.slice(0, 4).join(' ')) || (k ? 'Expense' : 'Other things'); return { amt: k ? tk[p].n : rest, name, cat: category(name, st.learn), d }; }).filter((x) => x.amt > 0);
   const before = names(0, at[0]).length > 0, last = names(at[at.length - 1] + 1, tk.length).length > 0;
   return at.map((p, k) => {
     let n;
@@ -164,6 +168,7 @@ function items(text, st, today) {
     return { amt: tk[p].n, name, cat: category(name, st.learn), d };
   }).filter((x) => x.amt > 0 && x.amt < 1e9);
 }
+const amounts = (text) => tokens(text).filter((o) => o.n > 0).map((o) => o.n);
 const has = (t, re) => re.test(t);
 /* Everything that is not simply "I spent this" */
 function findTx(st, words) { for (let i = st.tx.length - 1; i >= Math.max(0, st.tx.length - 60); i--) { const nm = clean(st.tx[i].name).split(' '); if (words.some((w) => nm.includes(w) || nm.includes(spell(w)))) return st.tx[i]; } return null; }
@@ -336,6 +341,6 @@ function valid(o) {
   s.chat = Array.isArray(o.chat) ? o.chat.slice(-200) : []; for (const k of ['plans', 'learn', 'apps']) if (!s[k] || typeof s[k] !== 'object') s[k] = {};
   s.remind = Object.assign(fresh().remind, o.remind); s.calc = Object.assign(fresh().calc, o.calc); return s;
 }
-root.K = { CATS, fresh, cycle, summary, keepPlan, parse, items, category, looksLikeAlert, parseAlert, parseReceipt, answer, lang, pick, plainFood, onlyMeal, mealIn, extra, roman, spell, future, big, fmt, cap, day, toDate, addDays, diff, uid, csv, valid, clean };
+root.K = { CATS, fresh, cycle, summary, keepPlan, parse, items, category, looksLikeAlert, parseAlert, parseReceipt, answer, lang, pick, amounts, plainFood, onlyMeal, mealIn, extra, roman, spell, future, big, fmt, cap, day, toDate, addDays, diff, uid, csv, valid, clean };
 if (typeof module !== 'undefined') module.exports = root.K;
 })(typeof window !== 'undefined' ? window : globalThis);
