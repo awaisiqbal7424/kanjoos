@@ -257,7 +257,14 @@ async function replyLocal(text) {
   else {
     const local = r.do === 'left' ? (s.left < 0 ? L('Nothing. You are ' + K.fmt(-s.left) + ' over.', 'Kuch nahi. Tum ' + K.fmt(-s.left) + ' upar ho.') : L('You have ' + K.fmt(s.left) + ' until ' + niceDay(s.c.end) + '. ', niceDay(s.c.end) + ' tak ' + K.fmt(s.left) + ' hain. ') + (s.leftToday >= 0 ? L(K.fmt(s.leftToday) + ' of it is for today.', 'Us mein se aaj ke ' + K.fmt(s.leftToday) + '.') : L('But today you went ' + K.fmt(-s.leftToday) + ' over, so stop now.', 'Lekin aaj ' + K.fmt(-s.leftToday) + ' zyada ho gaye, ab bas karo.')))
       : r.do === 'askplan' ? L(r.name + '? Fancy. How much will it cost?', r.name + '? Bari baat hai. Kitne ka plan hai?') : r.do === 'plan' ? planText(r, s) : r.do === 'afford' ? afford(r, s) : r.do === 'total' ? total(r, s) : TALK.includes(r.do) ? K.answer(r, st, today(), seed) : '';
-    const smart = await askAI(text, local); if (r.do === 'askplan') st.ctx = { ask: 'plan', name: r.name }; const more = r.do === 'plan' ? { acts: planActs(r.amt, r.name) } : r.do === 'hello' || r.k === 'who' ? { acts: ASK() } : null; if (r.do === 'total') st.ctx = { total: { span: r.span, cat: r.cat, name: r.name } };
+    /* planning: also while the talk about the plan goes on */
+    const talking = st.chat.filter((x) => x.k && x.text).slice(-1).some((x) => x.coach), plan = r.do === 'coach' || r.do === 'advice' || (talking && ['unsure', 'savings', 'hello', 'left'].includes(r.do)) ? K.yearPlan(st, today(), r) : null;
+    if (r.do === 'coach' && !plan.income) { say(K.planWords(plan, st.lang)); st.ctx = { ask: 'salary' }; return 'talk'; }
+    if (plan) {
+      const words = r.do === 'coach' ? K.planWords(plan, st.lang) : '', a = await askAI(text, words, null, plan), reply = (a && a.reply) || words || local, amt = plan.target ? (plan.possible ? plan.neededEachMonth : plan.suggestedSaving) : plan.suggestedSaving;
+      if (reply) { say(reply, { coach: 1, acts: r.do === 'coach' && amt && amt !== st.goal ? [[L('Make ' + K.fmt(amt) + ' my goal', K.fmt(amt) + ' ko goal bana do'), 'goal', { amt }], [L('Not now', 'Abhi nahi'), 'hide']] : undefined }); return 'talk'; }
+    }
+    let smart = await askAI(text, local); if (!smart && !local && AI && st.ai && navigator.onLine) { asked = false; smart = await askAI(text, local); } if (r.do === 'askplan') st.ctx = { ask: 'plan', name: r.name }; const more = r.do === 'plan' ? { acts: planActs(r.amt, r.name) } : r.do === 'hello' || r.k === 'who' ? { acts: ASK() } : null; if (r.do === 'total') st.ctx = { total: { span: r.span, cat: r.cat, name: r.name } };
     if (smart && smart.reply && !(/^(ask)?plan$/.test(r.do) && /likh (liya|di)|note kar|not(ed|ing it)|written|saved it/i.test(smart.reply))) {
       if (local) { say(smart.reply, r.do === 'plan' ? more : null); return 'talk'; }
       const n = st.chat.length; say(smart.reply); const did = runActions(smart.actions, text, st.chat[n]);
@@ -267,6 +274,7 @@ async function replyLocal(text) {
       return 'talk';
     }
     if (local) { say(local, more); return 'talk'; }
+    if (AI && st.ai && navigator.onLine) { say(L('My brain is slow right now. Ask me again in a moment, or pick one:', 'Dimagh thora slow chal raha hai. Ek minute baad phir pucho, ya in mein se chuno:'), { acts: ASK() }); return 'talk'; }
     say(L(['Hmm, I did not get that. I only know your money. Tell me what you spent, or pick one:', 'You lost me there. Ask me about your spending, income or savings:'], ['Yeh samajh nahi aaya yaar. Main sirf paison ka hisaab janta hoon. Batao kya kharch kiya, ya in mein se pucho:', 'Yeh mere bas ka nahi. Kharcha, income ya bachat ka pucho:']), { acts: ASK() }); return 'talk';
   }
   return r.do;
@@ -311,26 +319,35 @@ async function readSpend(text, items) {
   say(same ? a.reply : L('Got it. ', 'Likh liya. ') + leftLine() + tease(l), { rows: ids });
   if (ids.length === 1) follow(find(ids[0])); return true;
 }
-async function askAI(text, local, guess) {
+/* some amounts are fine to say even if they are not in the records: years, and simple sums from the plan */
+const planNums = (p) => { const o = []; for (const k in p) if (typeof p[k] === 'number') o.push(p[k], p[k] * 12, p[k] * 6, p[k] * 3, p[k] * 2, Math.round(p[k] / 2)); return o; };
+/* keep every sentence whose amounts are known, and drop only the others */
+function honest(t, ok) {
+  let n = 0; return t.split('\n').map((l) => { const list = /^\s*(\d+[.)]|[-•])\s+/.exec(l), body = list ? l.slice(list[0].length) : l, keep = body.split(/(?<=[.!?])\s+/).filter(ok).join(' ').trim(); return !keep ? '' : list && /\d/.test(list[1]) ? ++n + '. ' + keep : list ? '- ' + keep : keep; }).filter(Boolean).join('\n');
+}
+/* real line breaks, one step on each line */
+const lines = (t) => t.replace(/\\+n/g, '\n').replace(/([.!?:])\s+(?=\d[.)]\s+\S)/g, '$1\n').replace(/\n{2,}/g, '\n');
+async function askAI(text, local, guess, plan) {
   if (!AI || !st.ai || asked || !navigator.onLine) return null; asked = true;
   const s = K.summary(st, today(), 0), stop = new AbortController(); let t = setTimeout(() => stop.abort(), 5000); live = ''; halt = () => stop.abort();
   const g = guess ? K.summary(Object.assign({}, st, { tx: st.tx.concat(guess.map((y) => { const b = K.billFor(st, today(), y.name, y.amt); return { t: b && b.dup ? 'pay' : 'out', amt: y.amt, cat: y.cat, name: y.name, d: y.d || today(), bill: b ? b.id : undefined }; })) }), today(), 0) : null, later = (left) => s.daysLeft > 1 ? Math.max(0, Math.floor(left / (s.daysLeft - 1) / 10) * 10) : 0, often = {};
   st.tx.forEach((x) => { if (x.t === 'out' && x.d >= K.addDays(today(), -30)) { const k = x.name, o = often[k] = often[k] || [0, 0]; o[0]++; o[1] += x.amt; } });
   const habits = Object.keys(often).filter((k) => often[k][0] > 1).sort((x, y) => often[y][0] - often[x][0]).slice(0, 5).map((k) => k + ': ' + often[k][0] + ' times, ' + often[k][1]);
-  const facts = { name: first() || undefined, today: today(), newMonthStarts: s.c.end, perDayFromTomorrow: later(s.left), habits, afterGuess: g ? { leftToday: g.leftToday, leftThisMonth: g.left, perDayFromTomorrow: later(g.left) } : undefined, billsSetAside: s.reserved, mostExpensiveDay: (() => { const b = K.byDay(st, today(), 0); return b.top ? { date: longDay(b.top), amount: b.amt } : null; })(), bills: s.bills.map((b) => ({ name: b.name, amount: b.amt, due: b.due, paid: !!b.paid, startsNextMonth: b.later })), dailyLimitIsMine: s.mine, income: s.income, savingsGoal: st.goal, spent: s.spent, saved: s.saved, leftThisMonth: s.left, leftToday: s.leftToday, dailyLimit: Math.round(s.perDay), daysLeft: s.daysLeft, byCategory: s.cats, recent: s.tx.slice(-10).map((x) => [x.d, x.t === 'out' ? x.cat : x.t === 'in' ? 'Income' : x.t === 'pay' ? 'Card payment' : 'Saved', x.name, x.amt]) };
+  const facts = { name: first() || undefined, today: today(), newMonthStarts: s.c.end, perDayFromTomorrow: later(s.left), habits, afterGuess: g ? { leftToday: g.leftToday, leftThisMonth: g.left, perDayFromTomorrow: later(g.left) } : undefined, billsSetAside: s.reserved, mostExpensiveDay: (() => { const b = K.byDay(st, today(), 0); return b.top ? { date: longDay(b.top), amount: b.amt } : null; })(), bills: s.bills.map((b) => ({ name: b.name, amount: b.amt, due: b.due, paid: !!b.paid, startsNextMonth: b.later })), dailyLimitIsMine: s.mine, income: s.income, savingsGoal: st.goal, spent: s.spent, saved: s.saved, leftThisMonth: s.left, leftToday: s.leftToday, dailyLimit: Math.round(s.perDay), daysLeft: s.daysLeft, byCategory: s.cats, yearPlan: plan || undefined, recent: s.tx.slice(-10).map((x) => [x.d, x.t === 'out' ? x.cat : x.t === 'in' ? 'Income' : x.t === 'pay' ? 'Card payment' : 'Saved', x.name, x.amt]) };
   const chat = st.chat.filter((m) => m.text && !m.secret).slice(-14).filter((m) => m.text !== text && m.text !== local).slice(-12).map((m) => [m.k ? 1 : 0, m.text.slice(0, 240)]);
   try {
-    const a = await fetch(AI, { method: 'POST', headers: { 'content-type': 'application/json' }, signal: stop.signal, body: JSON.stringify({ text: text.slice(0, 400), lang: st.lang, local, facts, chat, stream: 1, guess: guess ? guess.map((y) => [y.amt, y.name, y.cat]) : undefined }) });
+    const a = await fetch(AI, { method: 'POST', headers: { 'content-type': 'application/json' }, signal: stop.signal, body: JSON.stringify({ text: text.slice(0, 400), lang: st.lang, local, facts, chat, stream: 1, coach: plan ? 1 : undefined, guess: guess ? guess.map((y) => [y.amt, y.name, y.cat]) : undefined }) });
     if (!a.ok) return null; const nums = (x) => (String(x).replace(/(\d),(?=\d{3})/g, '$1').match(/\d+(\.\d+)?/g) || []).map(Number);
     /* a reply with a money figure the app does not know is thrown away */
     const known = new Set(nums(JSON.stringify(facts) + ' ' + local + ' ' + text + ' ' + chat.map((m) => m[1]).join(' '))); K.items(text, st, today()).forEach((x) => known.add(x.amt));
-    known.delete(NaN);
+    if (plan) planNums(plan).forEach((n) => known.add(n)); for (let y = 2024; y < 2040; y++) known.add(y); known.delete(NaN); const fine = (x) => !nums(x).some((n) => n >= 100 && !known.has(n));
     /* show the words as they come, but only while every amount in them is known and nothing false is claimed */
-    let all = ''; const part = () => { const m = /"reply"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(all); return m ? m[1].replace(/\\n/g, ' ').replace(/\\(.)/g, '$1') : ''; };
+    let all = ''; const part = () => { const m = /"reply"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(all); return m ? lines(m[1]).replace(/\\(.)/g, '$1') : ''; };
     const read = a.body.getReader(), dec = new TextDecoder(); clearTimeout(t); t = setTimeout(() => stop.abort(), 9000);
-    for (;;) { const c = await read.read(); if (c.done) break; all += dec.decode(c.value, { stream: true }); const p = part().replace(/\s*\S*$/, ''); if (p && !nums(p).some((n) => n >= 100 && !known.has(n)) && (local || !CLAIM.test(p))) paint(p); }
+    for (;;) { const c = await read.read(); if (c.done) break; all += dec.decode(c.value, { stream: true }); const p = part().replace(/\s*\S*$/, ''); if (p && (local || !CLAIM.test(p))) { const q = fine(p) ? p : honest(p, fine); if (q) paint(q); } }
     const x0 = all.indexOf('{'), x1 = all.lastIndexOf('}'); let j; try { j = JSON.parse(all.slice(x0, x1 + 1)); } catch (e) { const p = part().trim(); if (!p || !/[.!?]$/.test(p)) return null; j = { reply: p }; }
-    if (typeof j.reply !== 'string' || !j.reply.trim()) return null; const reply = j.reply.replace(/[*#`]/g, '').trim().slice(0, 700); const bad = nums(reply).some((n) => n >= 100 && !known.has(n)); if (bad && !guess) return null;
+    if (typeof j.reply !== 'string' || !j.reply.trim()) return null; const reply = lines(j.reply).replace(/[*#`]/g, '').trim().slice(0, plan ? 1500 : 700); const bad = !fine(reply);
+    if (bad && !guess) { const kept = honest(reply, fine); return kept.length > (plan ? 140 : 35) ? { reply: kept, intent: j.intent, actions: [] } : null; }
     return { reply: bad ? '' : reply, intent: j.intent, actions: Array.isArray(j.actions) ? j.actions.filter((x) => x && typeof x.type === 'string').slice(0, 4) : [] };
   } catch (e) { return null; } finally { clearTimeout(t); halt = null; live = ''; }
 }
@@ -391,6 +408,8 @@ function act(m, a, p) {
   if (a === 'nope') say(L('That is my friend! ' + K.fmt(p.amt) + ' stays in the pocket.', 'Yeh hui na baat! ' + K.fmt(p.amt) + ' jeb mein hi rahe.'));
   if (a === 'paybill') { st.ctx = null; const y = payBill(p.bill, p.amt); if (y) say(billLine(y, st.bills.find((b) => b.id === p.bill)), { rows: [y.id] }); }
   if (a === 'askbill') { say(L('How much was it?', 'Kitna aaya?')); st.ctx = { ask: 'bill', id: p.bill }; }
+  if (a === 'goal') { const was = st.goal; st.goal = Math.min(p.amt, st.income + K.extra(st)); say(L('Done. ' + K.fmt(st.goal) + ' is locked away every month, before you can touch it. ', 'Ho gaya. Har mahine ' + K.fmt(st.goal) + ' pehle hi alag, haath bhi mat lagana. ') + leftLine(), was !== st.goal ? { acts: [[L('Undo', 'Wapas karo'), 'goalback', { amt: was }]] } : null); }
+  if (a === 'goalback') { st.goal = p.amt; say(L('OK, back to ' + K.fmt(p.amt) + '.', 'Theek hai, wapas ' + K.fmt(p.amt) + '.')); }
   if (a === 'reset') reset(p);
   if (a === 'restore') restore();
   if (a === 'hide') st.ctx = null;

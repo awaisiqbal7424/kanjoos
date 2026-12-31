@@ -234,6 +234,50 @@ function incomePlan(t, n, it, st) {
   if (/\b(is|hai|ab|now|set|change|update|kar do|kardo|ho gayi|hogayi)\b/.test(t) && !/\b(aa|aayi|aai|aagayi|mili|mil|received|credited|got)\b/.test(t)) return { do: 'incomeplan', mode: 'set', amt: n };
   return null;
 }
+/* saving for something, a plan for the year, or money advice: never a purchase */
+const YEAR = /\b(saal|sal|year|years|yearly|annual\w*|salana|resolution)\b/, SAVE = /\b(bacha(na|ne|ni|un|oon|on|o|aye|ye)|bacha sak\w*|jama kar(na|ne|ni|un|oon)|jama ho\w*|ikath\w+|save|saving|savings|bachat)\b/;
+function coach(t, n, it, st) {
+  const c = st.ctx || {}; if (c.ask === 'amount' || c.ask === 'bill') return null;
+  if (/\b(bacha (liye|liya|lie|chuk\w*)|jama (kiye|kiya|kar (diye|liye))|saved|rakh (diye|do)|dal (diye|do)|daal (diye|do))\b/.test(t) || (/\b(goal|limit|salary)\b/.test(t) && n && !YEAR.test(t))) return null;
+  const mo = t.match(/(\d+|[a-z]+)\s*(months?|mahin[ae]y?|mahinon|mahino|saal|years?)\b/), k = mo ? Number(mo[1]) || NUMW[mo[1]] || (/^(is|this|next|agle|ek|a|one)$/.test(mo[1]) && /saal|year/.test(mo[2]) ? 1 : 0) : 0, months = k ? Math.min(120, k * (/saal|year/.test(mo[2]) ? 12 : 1)) : 0;
+  if (n >= 1000 && SAVE.test(t) && (months || YEAR.test(t) || /\b(kaise|kese|how|plan|want|need|chah\w*|hain?|hy|goal|target)\b/.test(t))) { const big = Math.max(...it.map((x) => x.amt), n); return { do: 'coach', target: big, months, thisYear: YEAR.test(t) && /\b(is|this)\b/.test(t) }; }
+  if (n) return null;
+  const talk = /\b(plan\w*|manage\w*|strateg\w*|goals?|targets?|resolution\w*|advi[cs]e|tips?|mashwar\w*|guide|improve|behtar|start|shuru|kya kar\w*|kia kar\w*|kaise|kese|how|should|chahiye|chahye|cheya|chaiye|kitn\w*|properly|sudhar\w*)\b/, money = /\b(sav\w*|bach\w*|paise|paisa|paison|money|budget\w*|financ\w*|kharch\w*|spend\w*|wealth|ameer|rich|invest\w*|emergency|qarz\w*|debt)\b/;
+  if (/\b(kitni bachat|last month|pichl\w+)\b/.test(t)) return null;
+  if (YEAR.test(t) && (talk.test(t) || SAVE.test(t))) return { do: 'coach', year: 1 };
+  if (money.test(t) && /\b(plan(ning|s)?|manage\w*|strateg\w*|advi[cs]e|tips?|mashwar\w*|guide|improve|behtar|properly|best|emergency|invest\w*|ameer|rich|qarz\w*|debt)\b/.test(t)) return { do: 'coach' };
+  if (/\b(financial|money|budget|bachat|saving) (plan|planning|advice)|emergency fund|money manager\b/.test(t)) return { do: 'coach' };
+  return null;
+}
+/* the numbers behind a plan, worked out from the person's own records, never by the AI */
+function yearPlan(st, today, o) {
+  o = o || {}; const s = summary(st, today, 0), r5 = (v) => Math.max(0, Math.round(v / 500) * 500), income = st.income + extra(st), bills = (st.bills || []).filter((b) => !b.dup).reduce((a, b) => a + b.amt, 0), now = toDate(today);
+  const out = st.tx.filter((x) => x.t === 'out' && x.d > addDays(today, -60) && x.d <= today && x.cat !== 'Bills' && !x.bill && x.src !== 'setup'), firstDay = out.reduce((a, x) => x.d < a ? x.d : a, today), days = diff(firstDay, today) + 1, sure = days >= 10 && out.length >= 8;
+  const pace = sure ? r5(out.reduce((a, x) => a + x.amt, 0) / days * 30) : 0, by = {}; if (sure) out.forEach((x) => { by[x.cat] = (by[x.cat] || 0) + x.amt; });
+  const top = Object.keys(by).filter((c) => !['Health', 'Family'].includes(c)).sort((a, b) => by[b] - by[a])[0], free = Math.max(0, income - bills), goal = st.goal;
+  /* a hard but livable saving: at most half of what is left after bills */
+  const cap2 = r5(free * 0.5), steps = { easy: Math.min(cap2, r5(income * 0.1)), good: Math.min(cap2, r5(income * 0.2)), strong: Math.min(cap2, r5(income * 0.3)) }, better = goal >= steps.strong ? goal : goal >= steps.good ? Math.min(cap2, Math.max(goal, r5(goal + income * 0.05))) : steps.good;
+  const living = r5(bills + (pace || Math.max(0, free - goal))), fund = living * 3, months = 12 - now.getMonth();
+  const p = { income, billsEachMonth: bills, savingNow: goal, savingNowInAYear: goal * 12, suggestedSaving: better, suggestedInAYear: better * 12, suggestedUntilDecember: better * months, monthsLeftThisYear: months, spendAfterSuggested: Math.max(0, free - better), spendPerDayAfterSuggested: Math.floor(Math.max(0, free - better) / 30 / 10) * 10, monthlyLiving: living, emergencyFundThreeMonths: fund, monthsToEmergencyFund: better ? Math.ceil(fund / better) : 0, percentSaved: income ? Math.round(better / income * 100) : 0 };
+  if (top) { const m = r5(by[top] / days * 30), cut = r5(m * 0.2); if (cut) Object.assign(p, { biggestSpending: top, biggestPerMonth: m, cutTwentyPercent: cut, cutInAYear: cut * 12 }); }
+  if (o.target) { const k = o.months || (o.thisYear ? months : 12), need = Math.ceil(o.target / k / 100) * 100; Object.assign(p, { target: o.target, targetMonths: k, neededEachMonth: need, neededEachDay: Math.ceil(need / 30 / 10) * 10, possible: need <= free * 0.6, monthsAtSuggested: better ? Math.ceil(o.target / better) : 0 }); }
+  return p;
+}
+/* the same plan in words, for when there is no AI */
+function planWords(p, lg) {
+  const L = (e, u) => lg === 'en' ? e : u, l = [];
+  if (!p.income) return L('A plan needs a number to start with. What is your monthly income?', 'Plan banane ke liye pehle yeh batao, mahine ki income kitni hai?');
+  if (p.target) {
+    l.push(p.possible ? L(fmt(p.target) + ' in ' + p.targetMonths + ' months? Doable, if this wallet stays shut.', fmt(p.target) + ', ' + p.targetMonths + ' mahine mein? Ho jayega, bas batwa band rakhna.') : L(fmt(p.target) + ' in ' + p.targetMonths + ' months is a dream, not a plan. Here is the real one:', fmt(p.target) + ', ' + p.targetMonths + ' mahine mein? Yeh plan nahi, khwab hai. Asli hisaab yeh hai:'));
+    l.push(p.possible ? L('1. Put away ' + fmt(p.neededEachMonth) + ' the day your salary comes. That is ' + fmt(p.neededEachDay) + ' a day.', '1. Salary aate hi ' + fmt(p.neededEachMonth) + ' alag karo. Yani roz ke ' + fmt(p.neededEachDay) + '.') : L('1. It would need ' + fmt(p.neededEachMonth) + ' a month. With ' + fmt(p.suggestedSaving) + ' a month you get there in ' + p.monthsAtSuggested + ' months.', '1. Is ke liye mahine ke ' + fmt(p.neededEachMonth) + ' chahiye. ' + fmt(p.suggestedSaving) + ' mahina rakho to ' + p.monthsAtSuggested + ' mahine mein ho jayega.'));
+  } else {
+    l.push(L('Finally, someone with a plan. Here is your year:', 'Shukar hai, plan ka khayal to aaya. Yeh raha saal ka hisaab:'));
+    l.push(L('1. Save ' + fmt(p.suggestedSaving) + ' the day your salary comes, before spending anything. In a year that is ' + fmt(p.suggestedInAYear) + '.', '1. Salary aate hi ' + fmt(p.suggestedSaving) + ' alag, baqi kharcha baad mein. Saal mein ' + fmt(p.suggestedInAYear) + ' ban jayenge.'));
+  }
+  l.push(L('2. Build an emergency fund of ' + fmt(p.emergencyFundThreeMonths) + ' first, 3 months of living. It takes about ' + p.monthsToEmergencyFund + ' months.', '2. Pehle ' + fmt(p.emergencyFundThreeMonths) + ' ka emergency fund, yani 3 mahine ka kharcha. Taqreeban ' + p.monthsToEmergencyFund + ' mahine lagenge.'));
+  l.push(p.cutTwentyPercent ? L('3. Cut ' + p.biggestSpending.toLowerCase() + ' by 20%. That is ' + fmt(p.cutTwentyPercent) + ' a month and ' + fmt(p.cutInAYear) + ' a year.', '3. ' + p.biggestSpending + ' ka kharcha 20% kam karo. Mahine ke ' + fmt(p.cutTwentyPercent) + ', saal ke ' + fmt(p.cutInAYear) + '.') : L('3. Keep each day under ' + fmt(p.spendPerDayAfterSuggested) + ' and tell me every expense, so I can find where it leaks.', '3. Roz ka kharcha ' + fmt(p.spendPerDayAfterSuggested) + ' se neeche rakho, aur har kharcha mujhe batao, phir main bataunga paisa kahan leak ho raha hai.'));
+  l.push(p.target ? L('Shall I set this as your goal?', 'Isi ko goal bana doon?') : L('What are you saving for this year?', 'Waise is saal bacha kis cheez ke liye rahe ho?')); return l.join('\n');
+}
 function converse(t, n, it, st, today) {
   const inc = incomePlan(t, n, it, st); if (inc) return inc;
   const c = st.ctx || {}, q = /\?|^(what|how|why|when|where|which|who|is|am|are|do|does|did|will|can|should|kya|kyun|kaise|kaisa|kab|kahan|kitn|show|tell|give|batao|dikhao)\b/.test(t);
@@ -250,7 +294,7 @@ function converse(t, n, it, st, today) {
   if (/\b(delete|remove|hata|hatao|hata do|mita|nikal|nikalo)\b/.test(t)) { const ws = plain.filter((w) => !/^(delete|remove|hata|hatao|mita|nikal|nikalo|last|wala|do|kar|karo|entry|expense)$/.test(w)); if (ws.length) { const x = findTx(st, ws); return { do: 'delete', id: x && x.id, name: cap(ws[0]) }; } return { do: 'undo' }; }
   if (n && st.tx.length && /\b(change|make it|update|badal\w*|theek kar|correct|actually|asal|instead|nahi|galat|ghalat|wrong|tha nahi|kar do|kardo)\b/.test(t) && !/\b(can i|afford)\b/.test(t)) { const ws = plain.filter((w) => !/^(change|make|update|badal\w*|theek|kar|karo|kardo|correct|actually|asal|instead|nahi|galat|ghalat|wrong)$/.test(w)); const x = ws.length ? findTx(st, ws) : st.tx[st.tx.length - 1]; if (x) return { do: 'edit', id: x.id, amt: n }; }
   if (n) return null;
-  if (/\b(thanks|thank you|thankyou|shukriya|shukria|jazak\w*|meherbani|great|nice|good job|zabardast|shabash|love you|best)\b/.test(t)) return { do: 'say', k: 'thanks' };
+  if (/\b(thanks|thank you|thankyou|shukriya|shukria|jazak\w*|meherbani|great|nice|good job|zabardast|shabash|love you|you are (the )?best|best ho)\b/.test(t)) return { do: 'say', k: 'thanks' };
   if (/\b(who are you|what are you|tum kaun|aap kaun|kaun ho|your name|naam kya|are you (an? )?(ai|robot|bot)|kya ho tum)\b/.test(t)) return { do: 'say', k: 'who' };
   if (/\b(how are you|kaise ho|kese ho|kaisay ho|kya haal|kya hal|whats up|what's up|sup|theek ho)\b/.test(t)) return { do: 'say', k: 'fine' };
   if (/\b(joke|latifa|hasao|mazak|funny)\b/.test(t)) return { do: 'say', k: 'joke' };
@@ -272,7 +316,7 @@ function converse(t, n, it, st, today) {
   if (!q && plain.length && plain.length <= 3 && !/kitn|how much|total|bach|left|baqi|baaki|hisa/.test(t)) { const w = plain.map(spell); if (w.some((x) => LOOK[x] || (st.learn || {})[x])) return { do: 'askamount', name: cap(w.join(' ')), d: when(t, today) }; }
   return null;
 }
-const URDU = /\b(hai|hain|tha|thi|the|ka|ki|ke|ko|aaj|kal|khana|khaya|gaya|gayi|gaye|kitna|kitni|kitne|kya|kaise|kaisay|kahan|mein|maine|mera|meri|mujhe|diye|diya|liya|liye|nahi|aur|kharch|kharcha|paisa|paise|bacha|bachat|bachaun|zyada|karo|kardo|do|se|ho|kaun|tum|yaar|salam|shukriya|mahine|hazar|sau|mile|aaye|chai|nashta)\b|[\u0600-\u06ff]/i;
+const URDU = /\b(hai|hain|tha|thi|the|ka|ki|ke|ko|aaj|kal|khana|khaya|gaya|gayi|gaye|kitna|kitni|kitne|kya|kaise|kaisay|kahan|mein|maine|mera|meri|mujhe|diye|diya|liya|liye|nahi|aur|kharch|kharcha|paisa|paise|bacha|bachat|bachaun|zyada|karo|kardo|do|se|ho|kaun|tum|yaar|salam|shukriya|mahine|hazar|sau|mile|aaye|chai|nashta|yar|kea|kia|krna|krni|karna|karni|karne|krte|karte|kro|sab|saal|hona|cheya|chahiye|chahye|chaiye|chaheye|banao|bana|bachane|bachana|hy|hay|hoon|hun|lekin|phir|abhi|batao|wala|bas|acha|theek|raha|rahi|rahe)\b|[\u0600-\u06ff]/i;
 const ENG = /\b(the|is|are|what|how|much|did|i|my|can|spent|spend|bought|for|on|and|left|where|why|save|money|month|today|yesterday|please|thanks|hello)\b/i;
 /* 'ur', 'en', or '' when the message could be either */
 function lang(t) { t = roman(t); const u = (t.match(new RegExp(URDU, 'gi')) || []).length, e = (t.match(new RegExp(ENG, 'gi')) || []).length; return u > e ? 'ur' : e > u ? 'en' : ''; }
@@ -360,6 +404,7 @@ function parse(text, st, today) {
   const pl = plans(text, t, st, today); if (pl) return pl;
   /* "party karni hai" is a plan, not money already spent */
   if (st.ctx && st.ctx.ask === 'plan' && it.length === 1 && it[0].name === 'Expense') return { do: 'plan', amt: n, name: st.ctx.name };
+  const co = coach(t, n, it, st); if (co) return co;
   if (PLAN.test(t) && !/\b(sav\w*|bach\w*|salary|tankhwa|delete|hata\w*|change|edit|remove|kitn\w*|kya|kaise|how)\b/.test(t)) { const nm = (n ? it[0] : items(text + ' 1', st, today)[0] || {}).name || ''; if (nm && nm !== 'Expense') return n ? { do: 'plan', amt: n, name: nm } : { do: 'askplan', name: nm }; }
   const talk = converse(t, n, it, st, today); if (talk) return talk;
   if (/^(undo|remove last|delete last|galat|ghalat|wapas|cancel|واپس|غلط)\b/.test(t)) return { do: 'undo' };
@@ -379,7 +424,7 @@ function parse(text, st, today) {
     const nm = it[0].name.split(' ').filter((w) => !/^(mile|milay|mila|mili|got|aaye|aa|received|income|gay)$/i.test(w)).join(' ');
     return { do: 'income', kind: 'extra', amt: n, name: cap(nm && nm !== 'Expense' ? nm : 'Extra income'), d: it[0].d };
   }
-  if (n && has(t, /^(save|saved|bachat|bachaye|bachaya)\b|\b(save kiy|save kar|bachat mein|bachat me|bachaye|savings)\b|بچت/)) return { do: 'save', amt: n, d: it[0].d };
+  if (n && has(t, /^(save|saved|bachat|bachaye|bachaya)\b|\b(save kiy|save kar|bachat mein|bachat me|bachaye|savings|bacha (liye|liya|lie)|jama (kiye|kiya|kar diye|kar liye))\b|بچت/)) return { do: 'save', amt: n, d: it[0].d };
   if (n) return { do: 'spend', items: it };
   return { do: 'unsure' };
 }
@@ -481,6 +526,6 @@ function merge(base, mine, theirs) {
   if (!eq(m, t) && !eq(m, b) && !eq(t, b)) { const q = t.find((x) => !x.k && x.text); if (q) { out.old = (out.old || []).concat({ at: Date.now(), title: cap(q.text.slice(0, 60)), m: t }); } }
   return valid(out);
 }
-root.K = { strip, merge, same, CATS, byDay, billFor, startsWhen, snap, changes, note, fresh, cycle, summary, keepPlan, parse, items, category, looksLikeAlert, parseAlert, parseReceipt, photoReceipt, answer, lang, pick, amounts, plainFood, onlyMeal, mealIn, extra, roman, spell, future, big, fmt, cap, day, toDate, addDays, diff, uid, csv, valid, clean };
+root.K = { strip, merge, same, CATS, byDay, billFor, startsWhen, snap, changes, note, fresh, cycle, summary, keepPlan, parse, items, category, looksLikeAlert, parseAlert, parseReceipt, photoReceipt, yearPlan, planWords, answer, lang, pick, amounts, plainFood, onlyMeal, mealIn, extra, roman, spell, future, big, fmt, cap, day, toDate, addDays, diff, uid, csv, valid, clean };
 if (typeof module !== 'undefined') module.exports = root.K;
 })(typeof window !== 'undefined' ? window : globalThis);
