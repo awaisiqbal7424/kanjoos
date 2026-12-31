@@ -309,6 +309,20 @@ function answer(r, st, today, seed) {
 const PLAN = /\b(ka?rn[iaey]|len[iae]|den[iae]|kh?aree?dn[iae]|jan[ae]|\w+wan[iae]) (hai|hain|hy|hay|he|h)\b|\b(want to|wanna|going to|gonna|planning|plan to|soch rah[aie]|(ka?rn[iae]|len[iae]|jana) chaht[aie])\b/;
 const MONTHLY = /\b(har mahin\w*|every month|monthly|per month|mahana|each month)\b/;
 const dayIn = (t) => { const m = /\b(\d{1,2}) ?(?:st|nd|rd|th|tareekh|tarikh|tareek|tarik|date)\b|\b(?:day|on the|date) (\d{1,2})\b/.exec(t), n = m ? Number(m[1] || m[2]) : 0; return n >= 1 && n <= 31 ? n : 0; };
+/* spending per day in one month, without monthly bills, and the highest day */
+function byDay(st, today, offset) {
+  const s = summary(st, today, offset), days = {}; let top = '';
+  s.tx.forEach((x) => { if (x.t === 'out' && !x.bill && x.cat !== 'Bills' && x.src !== 'setup') days[x.d] = (days[x.d] || 0) + x.amt; });
+  for (const d in days) if (!top || days[d] > days[top] || (days[d] === days[top] && d > top)) top = d;
+  return { days, top, amt: top ? days[top] : 0, c: s.c };
+}
+const MON = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ');
+/* "5 tareekh", "31 december": the last time that date came */
+function dateIn(t, today) {
+  const m = new RegExp('\\b(\\d{1,2})(?:st|nd|rd|th)? ?(' + MON.join('|') + ')[a-z]*\\b').exec(t) || null, n = m ? Number(m[1]) : dayIn(t); if (!(n >= 1 && n <= 31)) return '';
+  const now = toDate(today); let y = now.getFullYear(), k = m ? MON.indexOf(m[2]) : now.getMonth(); const at = () => { const last = new Date(y, k + 1, 0).getDate(); return n > last ? '' : day(new Date(y, k, n)); };
+  if (at() > today) { if (m) y--; else k--; } return at();
+}
 /* monthly bills and the daily limit */
 const ALL = /\b(sab|sabhi|saara|saare|sare|sari|saari|all|everything|every thing|poora|pura|poori|puri)\b/, WIPE = /\b(zero|delete|mita\w*|hata\w*|saaf|clear|reset|remove|erase|wipe|naye sire|(dobara|dubara|phir) se|(dobara|dubara) set)\b/;
 function plans(text, t, st, today) {
@@ -316,6 +330,9 @@ function plans(text, t, st, today) {
   if (/\b(wapas la\w*|restore|undo reset|bring (it )?back)\b/.test(t) && st.trash) return { do: 'restore' };
   if (!/\b(limit|bills? (de|diy))\b/.test(t) && (/^(please )?reset\b|\b(start over|start fresh|start again|naye sire se|zero se shuru|reset (kar\w*|do|everything|all|app))\b/.test(t) || (ALL.test(t) && WIPE.test(t)))) return { do: 'reset', only: /\b(kharch\w*|expenses?|spending|records?|entries)\b/.test(t) && !/\b(salary|income|goal|sab kuch\w*|everything)\b/.test(t) };
   if (c.ask === 'billday') { const m = /^\D*(\d{1,2})\D*$/.exec(t); if (m && m[1] >= 1 && m[1] <= 31) return { do: 'billday', id: c.id, day: Number(m[1]) }; }
+  const DAY = '(din|date|tareekh|tarikh|day|days)', MOST = '(sab ?se (zyada|ziada|zada|ziyada|mehnga|bara)|most|highest|biggest|expensive|max|maximum|zyada|mehnga|mehngi)';
+  if (new RegExp('\\b' + MOST + '\\b.*\\b' + DAY + '\\b|\\b' + DAY + '\\b.*\\b' + MOST + '\\b').test(t) && !/\b(limit|bill|daily|kar do|kardo)\b/.test(t) && !amounts(t).some((x) => x > 31)) return { do: 'topday' };
+  if (/\b(kitn\w*|kharch\w*|spent|spend|spending|how much|kya kya|what did)\b/.test(t) && !MONTHLY.test(t) && !amounts(t).some((x) => x > 31)) { const on = dateIn(t, today); if (on) return { do: 'onday', d: on }; }
   const d = dayIn(t), it = items(d ? t.replace(/\b\d{1,2} ?(st|nd|rd|th|tareekh|tarikh|tareek|tarik|date)\b( ko)?|\b(day|on the|date) \d{1,2}\b/, ' ') : text, st, today), n = it.length ? it[0].amt : 0;
   if (c.ask === 'bill' && n && it.length === 1 && it[0].name === 'Expense') return { do: 'billpay', id: c.id, amt: n };
   if (c.ask === 'salary' && n && it.length === 1 && it[0].name === 'Expense') return { do: 'incomeplan', mode: 'set', amt: n };
@@ -421,6 +438,6 @@ function valid(o) {
   s.chat = Array.isArray(o.chat) ? o.chat.slice(-200) : []; for (const k of ['plans', 'learn', 'apps']) if (!s[k] || typeof s[k] !== 'object') s[k] = {};
   s.remind = Object.assign(fresh().remind, o.remind); s.calc = Object.assign(fresh().calc, o.calc); return s;
 }
-root.K = { CATS, billFor, startsWhen, snap, changes, note, fresh, cycle, summary, keepPlan, parse, items, category, looksLikeAlert, parseAlert, parseReceipt, answer, lang, pick, amounts, plainFood, onlyMeal, mealIn, extra, roman, spell, future, big, fmt, cap, day, toDate, addDays, diff, uid, csv, valid, clean };
+root.K = { CATS, byDay, billFor, startsWhen, snap, changes, note, fresh, cycle, summary, keepPlan, parse, items, category, looksLikeAlert, parseAlert, parseReceipt, answer, lang, pick, amounts, plainFood, onlyMeal, mealIn, extra, roman, spell, future, big, fmt, cap, day, toDate, addDays, diff, uid, csv, valid, clean };
 if (typeof module !== 'undefined') module.exports = root.K;
 })(typeof window !== 'undefined' ? window : globalThis);

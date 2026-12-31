@@ -113,3 +113,6 @@ div.drawer{position:absolute;left:0;top:0;bottom:0;width:min(86vw,400px);backgro
 .db input{flex:1 1 0;min-width:0;height:50px;border:0;border-radius:25px;background:var(--soft);color:var(--fg);padding:0 18px;font-size:17px;outline:none;-webkit-appearance:none;appearance:none}
 .db .rb{flex:none;width:50px;height:50px;border-radius:25px;background:var(--soft);display:flex;align-items:center;justify-content:center}.db .pen{background:var(--btn);color:var(--btnfg)}
 @media (prefers-reduced-motion:reduce){#app,div.drawer{transition:none}}
+
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;padding-bottom:6px}.cw{text-align:center;font-size:12px;line-height:18px;color:var(--mut)}
+.cd{height:46px;border-radius:13px;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:15px;line-height:18px}.cd small{font-size:11px;line-height:13px;min-height:13px}.cd:disabled{opacity:.4}.cd.now{box-shadow:inset 0 0 0 2px var(--mut)}.cd.best{background:var(--y);color:var(--ink);font-weight:600;box-shadow:inset 0 0 0 2px var(--ink)}

@@ -160,3 +160,11 @@ test('a bill whose date has passed starts next month', () => {
   f.bills = [{ id: 'r', name: 'Rent', amt: 30000, day: 5, from: '2027-01-01' }]; let s = K.summary(f, D, 0); eq([s.reserved, s.bills[0].later, s.bills[0].due, s.bills[0].late], [0, true, '2027-01-05', -99]);
   s = K.summary(f, '2027-01-01', 0); eq([s.reserved, s.bills[0].later, s.bills[0].due, s.bills[0].late], [30000, false, '2027-01-05', -4]);
 });
+
+test('which day cost the most, and one date', () => {
+  const f = K.fresh(); f.tx = [['2027-01-03', 900, 'Food'], ['2027-01-08', 500, 'Food'], ['2027-01-08', 700, 'Transport'], ['2027-01-05', 30000, 'Bills']].map((x, i) => ({ id: '' + i, t: 'out', d: x[0], amt: x[1], cat: x[2], name: 'A' }));
+  const b = K.byDay(f, T, 0); eq([b.top, b.amt], ['2027-01-08', 1200]); const p = (t) => { const r = K.parse(t, f, T); return [r.do, r.d].filter(Boolean); };
+  for (const x of ['kis din sab se zyada kharcha hua', 'which date was most expensive', 'mera sabse mehnga din kaunsa tha', 'kis date ko zyada paise gaye']) eq(p(x), ['topday'], x);
+  eq(p('5 tareekh ko kitna kharch kiya'), ['onday', '2027-01-05']); eq(p('28 december ko kitna kharch hua'), ['onday', '2026-12-28']); eq(p('25 tareekh ko kitna kharch hua'), ['onday', '2026-12-25']);
+  eq(p('sab se zyada kharcha kahan hua')[0] !== 'topday', true); eq(p('200 chai')[0], 'spend'); eq(p('5 tareekh ko 900 burger')[0], 'spend');
+});

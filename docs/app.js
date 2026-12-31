@@ -87,6 +87,24 @@ function billsSay() {
   const no = s.bills.filter((b) => !b.paid && !b.later);
   return no.length ? L('Still to pay: ', 'Yeh baqi hain: ') + no.map((b) => b.name + ' ' + K.fmt(b.amt) + (b.day ? ' (' + (st.lang === 'en' ? nth(b.day) : b.day + ' tareekh') + ')' : '')).join(', ') + '. ' + (s.reserved ? L('I have set aside ' + K.fmt(s.reserved) + ' for them, hands off.', 'In ke liye ' + K.fmt(s.reserved) + ' alag rakhe hain, haath mat lagana.') : '') : L('All bills are paid. Who are you?', 'Saare bills de diye. Yeh tum hi ho na?');
 }
+const longDay = (d) => K.toDate(d).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+function topDaySay() {
+  let o = 0, b = K.byDay(st, today(), 0); if (!b.top) { o = -1; b = K.byDay(st, today(), -1); } if (!b.top) return say(L('Nothing written yet, so no day to blame.', 'Abhi kuch likha hi nahi, kis din ko ilzaam doon?'));
+  const l = st.tx.filter((x) => x.t === 'out' && x.d === b.top && !x.bill && x.cat !== 'Bills').sort((x, y) => y.amt - x.amt), n = Object.keys(b.days).length;
+  say(L((o ? 'Last month: ' : '') + longDay(b.top) + '. You burned ' + K.fmt(b.amt) + ', mostly on ' + l[0].name + (n === 1 ? '. It is the only day you wrote anything.' : '.'), (o ? 'Pichle mahine: ' : '') + longDay(b.top) + '. Us din ' + K.fmt(b.amt) + ' uraye, sab se zyada ' + l[0].name + ' par' + (n === 1 ? '. Waise abhi yehi aik din likha hua hai.' : '.')), { rows: l.slice(0, 3).map((x) => x.id) });
+}
+function onDaySay(d) {
+  const l = st.tx.filter((x) => x.t === 'out' && x.d === d), sum = l.reduce((a, x) => a + x.amt, 0);
+  say(l.length ? L('On ' + longDay(d) + ' you spent ' + K.fmt(sum) + (l.length > 1 ? ', in ' + l.length + ' goes.' : '.'), longDay(d) + ' ko ' + K.fmt(sum) + ' kharch kiye' + (l.length > 1 ? ', ' + l.length + ' dafa mein.' : '.')) : L('Nothing written for ' + longDay(d) + '.', longDay(d) + ' ko kuch nahi likha.'), { rows: l.slice(-6).map((x) => x.id) });
+}
+/* the month as a calendar: darker means more spent */
+function dayCard() {
+  const b = K.byDay(st, today(), back), t = today(), first = (K.toDate(b.c.start).getDay() + 6) % 7, n = b.c.days, short = (v) => v >= 100000 ? Math.round(v / 1000) + 'k' : v >= 1000 ? (v / 1000).toFixed(v < 10000 ? 1 : 0).replace('.0', '') + 'k' : String(Math.round(v)); if (!b.top) return null;
+  const open = (d) => sheet(longDay(d), () => { const l = st.tx.filter((x) => x.d === d); return [l.length ? h('div', {}, txList(l)) : h('div', {}, 'Nothing written on this day.')]; }, 'Close');
+  return h('div', { class: 'due', style: 'padding:14px 12px' }, h('div', { style: 'display:flex;justify-content:space-between;padding:0 6px 8px' }, h('span', { class: 'b' }, 'Day by day'), h('span', { class: 'mut sm' }, 'without monthly bills')),
+    h('div', { class: 'cal' }, ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((x) => h('span', { class: 'cw' }, x)), Array.from({ length: first }, () => h('span')), Array.from({ length: n }, (_, i) => { const d = K.addDays(b.c.start, i), v = b.days[d] || 0; return h('button', { class: 'cd' + (d === b.top ? ' best' : v ? ' has' : '') + (d === t ? ' now' : ''), disabled: d > t, style: v && d !== b.top ? 'background:color-mix(in srgb,var(--y) ' + Math.round(18 + 62 * v / b.amt) + '%,var(--bg))' + (v / b.amt > 0.45 ? ';color:#15171C' : '') : '', 'aria-label': longDay(d) + (v ? ', ' + K.fmt(v) : ', nothing'), onclick: () => open(d) }, h('span', {}, K.toDate(d).getDate()), h('small', {}, v ? short(v) : '')); })),
+    h('button', { class: 'line', style: 'padding:0 6px', onclick: () => open(b.top) }, h('span', {}, h('span', { class: 'mut sm' }, 'Most expensive day'), h('br'), longDay(b.top)), h('span', { class: 'b' }, K.fmt(b.amt))));
+}
 function limitSay() {
   const s = K.summary(st, today(), 0); if (!s.mine) return L('Your daily limit is on Auto, about ' + K.fmt(Math.floor(s.auto / 10) * 10) + ' a day.', 'Daily limit Auto par hai, roz ke taqreeban ' + K.fmt(Math.floor(s.auto / 10) * 10) + '.');
   return L('Your daily limit is ' + K.fmt(st.limit) + '. ', 'Daily limit ' + K.fmt(st.limit) + ' hai. ') + (s.short ? L('But at that speed your money ends ' + s.short + (s.short === 1 ? ' day' : ' days') + ' before payday.', 'Lekin is speed se paise payday se ' + s.short + ' din pehle khatam ho jayenge.') : L('Now stay under it.', 'Ab is ke andar rehna.'));
@@ -217,6 +235,8 @@ async function replyLocal(text) {
   else if (r.do === 'alert') { const u = st.chat[st.chat.length - 1]; if (!u.k) u.secret = 1; onAlert(r.a, ''); return ''; }
   else if (r.do === 'goal') { st.goal = Math.min(r.amt, st.income + K.extra(st)); say(L('Savings goal is now ' + K.fmt(st.goal) + ' a month. ', 'Bachat ka goal ab ' + K.fmt(st.goal) + ' mahina hai. ') + leftLine()); }
   else if (r.do === 'payday') { st.payday = r.day; say(L('OK, your month now starts on the ' + nth(r.day) + '. ', 'Theek hai, mahina ab ' + r.day + ' tareekh se shuru hoga. ') + leftLine()); }
+  else if (r.do === 'topday') topDaySay();
+  else if (r.do === 'onday') onDaySay(r.d);
   else if (r.do === 'limit') { st.limit = r.amt; say(limitSay()); }
   else if (r.do === 'limit?') say(limitSay());
   else if (r.do === 'bills') { const no = s.bills.filter((b) => !b.paid && !b.later); say(billsSay(), no.length === 1 ? { acts: billActs(no[0]) } : null); }
@@ -293,7 +313,7 @@ async function askAI(text, local, guess) {
   const g = guess ? K.summary(Object.assign({}, st, { tx: st.tx.concat(guess.map((y) => { const b = K.billFor(st, today(), y.name, y.amt); return { t: b && b.dup ? 'pay' : 'out', amt: y.amt, cat: y.cat, name: y.name, d: y.d || today(), bill: b ? b.id : undefined }; })) }), today(), 0) : null, later = (left) => s.daysLeft > 1 ? Math.max(0, Math.floor(left / (s.daysLeft - 1) / 10) * 10) : 0, often = {};
   st.tx.forEach((x) => { if (x.t === 'out' && x.d >= K.addDays(today(), -30)) { const k = x.name, o = often[k] = often[k] || [0, 0]; o[0]++; o[1] += x.amt; } });
   const habits = Object.keys(often).filter((k) => often[k][0] > 1).sort((x, y) => often[y][0] - often[x][0]).slice(0, 5).map((k) => k + ': ' + often[k][0] + ' times, ' + often[k][1]);
-  const facts = { today: today(), newMonthStarts: s.c.end, perDayFromTomorrow: later(s.left), habits, afterGuess: g ? { leftToday: g.leftToday, leftThisMonth: g.left, perDayFromTomorrow: later(g.left) } : undefined, billsSetAside: s.reserved, bills: s.bills.map((b) => ({ name: b.name, amount: b.amt, due: b.due, paid: !!b.paid, startsNextMonth: b.later })), dailyLimitIsMine: s.mine, income: s.income, savingsGoal: st.goal, spent: s.spent, saved: s.saved, leftThisMonth: s.left, leftToday: s.leftToday, dailyLimit: Math.round(s.perDay), daysLeft: s.daysLeft, byCategory: s.cats, recent: s.tx.slice(-10).map((x) => [x.d, x.t === 'out' ? x.cat : x.t === 'in' ? 'Income' : x.t === 'pay' ? 'Card payment' : 'Saved', x.name, x.amt]) };
+  const facts = { today: today(), newMonthStarts: s.c.end, perDayFromTomorrow: later(s.left), habits, afterGuess: g ? { leftToday: g.leftToday, leftThisMonth: g.left, perDayFromTomorrow: later(g.left) } : undefined, billsSetAside: s.reserved, mostExpensiveDay: (() => { const b = K.byDay(st, today(), 0); return b.top ? { date: longDay(b.top), amount: b.amt } : null; })(), bills: s.bills.map((b) => ({ name: b.name, amount: b.amt, due: b.due, paid: !!b.paid, startsNextMonth: b.later })), dailyLimitIsMine: s.mine, income: s.income, savingsGoal: st.goal, spent: s.spent, saved: s.saved, leftThisMonth: s.left, leftToday: s.leftToday, dailyLimit: Math.round(s.perDay), daysLeft: s.daysLeft, byCategory: s.cats, recent: s.tx.slice(-10).map((x) => [x.d, x.t === 'out' ? x.cat : x.t === 'in' ? 'Income' : x.t === 'pay' ? 'Card payment' : 'Saved', x.name, x.amt]) };
   const chat = st.chat.filter((m) => m.text && !m.secret).slice(-14).filter((m) => m.text !== text && m.text !== local).slice(-12).map((m) => [m.k ? 1 : 0, m.text.slice(0, 240)]);
   try {
     const a = await fetch(AI, { method: 'POST', headers: { 'content-type': 'application/json' }, signal: stop.signal, body: JSON.stringify({ text: text.slice(0, 400), lang: st.lang, local, facts, chat, guess: guess ? guess.map((y) => [y.amt, y.name, y.cat]) : undefined }) });
@@ -509,13 +529,14 @@ function monthTab() {
   const six = [5, 4, 3, 2, 1, 0].map((n) => K.summary(st, t, -n)), top = Math.max(1, ...six.map((x) => Math.max(x.any ? x.income : 0, x.spent)));
   box.append(h('div', { class: 'hist' }, h('div', { style: 'display:flex;justify-content:space-between;padding:0 4px;font-size:15px;line-height:20px' }, h('span', { class: 'b' }, 'Last 6 months'), h('span', { class: 'mut' }, 'green in, yellow out')),
     h('div', { class: 'bars' }, six.map((x, i) => h('button', { class: i - 5 === back ? 'on' : '', 'aria-label': x.c.name + ', income ' + q(x.any ? x.income : 0) + ', spent ' + q(x.spent), onclick: () => { back = i - 5; render(); } }, h('span', { class: 'p' }, h('i', { style: 'height:' + (x.any ? x.income / top * 70 : 0) + 'px;background:' + (x.any ? 'var(--g)' : 'var(--line)') }), h('i', { style: 'height:' + x.spent / top * 70 + 'px;background:' + (x.any ? 'var(--y)' : 'var(--line)') })), h('span', {}, x.c.name.slice(0, 3)))))));
+  const dc = dayCard(); if (dc) box.append(dc);
   if (s.tx.length) box.append(h('div', {}, txList(s.tx)));
   return box;
 }
 function txList(tx) {
   let d = ''; const out = [];
   tx.map((x, i) => [x, i]).sort((a, b) => a[0].d === b[0].d ? b[1] - a[1] : a[0].d < b[0].d ? 1 : -1).forEach(([x]) => {
-    if (x.d !== d) { d = x.d; const sum = tx.filter((y) => y.d === d && y.t === 'out').reduce((a, y) => a + y.amt, 0); out.push(h('div', { class: 'dayh' }, h('span', {}, K.cap(niceDay(d))), h('span', {}, sum ? Math.round(sum).toLocaleString('en-US') : ''))); }
+    if (x.d !== d) { d = x.d; const sum = tx.filter((y) => y.d === d && y.t === 'out').reduce((a, y) => a + y.amt, 0); out.push(h('div', { class: 'dayh' }, h('span', {}, (K.diff(d, today()) < 2 ? K.cap(niceDay(d)) + ', ' : '') + longDay(d)), h('span', {}, sum ? Math.round(sum).toLocaleString('en-US') : ''))); }
     out.push(h('button', { class: 'tx', 'aria-label': 'Edit ' + x.name, onclick: () => edit(x) }, h('span', {}, x.name, h('br'), h('span', { class: 'mut sm' }, x.t === 'out' ? x.cat : x.t === 'save' ? 'Moved to savings' : x.t === 'pay' ? 'Card payment, not counted again' : x.use === 'save' ? 'Income, saved' : 'Income')), h('span', { class: 'b', style: x.t === 'out' ? '' : x.t === 'pay' ? 'color:var(--mut)' : 'color:var(--g)' }, (x.t === 'in' ? '+' : '') + x.amt.toLocaleString('en-US'))));
   });
   return out;
