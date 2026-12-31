@@ -136,12 +136,13 @@ function flow(x) {
 /* ---------- receipts: photo in, shop, total and items out. The photo is not kept ---------- */
 const EYE = `Read this receipt or bill, most likely from Pakistan. The first picture is the whole photo. Any pictures after it are close-ups of the same paper from top to bottom, and they overlap a little: read the text from the close-ups, and write a line that shows in two close-ups only once.
 Answer with ONE JSON object and nothing else:
-{"receipt":true,"shop":"","date":"DD-MM-YYYY","items":[{"name":"","qty":1,"amount":0,"category":""}],"extras":[{"name":"","amount":0}],"taxes":[0],"discount":0,"total":0,"points":0}
+{"receipt":true,"shop":"","date":"DD-MM-YYYY","items":[{"name":"","qty":1,"tax":0,"amount":0,"category":""}],"extras":[{"name":"","amount":0}],"taxes":[0],"tax_total":0,"discount":0,"total":0,"points":0}
 - items: every bought line, in order, none left out, even when two lines have the same name. At most 60.
 - amount: the final price of that line, usually the last number on the right, with the tax if the line shows it. A plain number, with paisa. Never the price of one piece when more were bought.
 - name: what is printed, made readable, without the article number. Keep the size, like "Fine Life White Sugar 1kg". qty is the number of pieces or the weight.
+- tax of an item: only when its line prints its own GST in rupees, like in a GST column. Otherwise 0.
 - extras: money added after the items, like POS service fee, delivery, service charges or tip. Not tax.
-- taxes: the GST amounts from the tax part at the end of the bill, one number for each row, every row, [] when there are none. A table can have several rows, like 5% and 18%: write each one. Do not take GST from the item lines. discount: money taken off the whole bill.
+- taxes: the GST amounts from the table by tax rate near the end of the bill, one number for each row, [] when there is no such table. tax_total: the GST of the whole bill when it is printed as one number, also when it stands in the totals row under a GST column. Otherwise 0. discount: money taken off the whole bill.
 - total: the final amount due, after tax, fees and discount. Not the subtotal, cash given, change or number of items.
 - points: look at the lines after the total that say how it was paid. A line like "Loyalty Points 241.00", bonus or voucher is the points amount. 0 when there is none.
 - date: the day of buying, day first. Not an expiry date. Today is TODAY.
@@ -155,14 +156,19 @@ export function addsUp(o) {
   const sum = (a) => a.reduce((n, x) => n + x.amount, 0), base = sum(o.items) + sum(o.extras) - o.discount, near = (v) => Math.abs(v - o.total) <= Math.max(1.5, o.total * 0.002);
   return !!o.total && o.items.length > 0 && (near(base) || near(base + o.tax));
 }
-/* the rows are added here, not by the AI. If the last number is already the sum of the others, it is the total row */
-const taxOf = (l) => { const s = l.reduce((a, x) => a + x, 0), top = Math.max(0, ...l); return Math.round((l.length > 1 && Math.abs(s - 2 * top) < 0.05 && (l.length > 2 || l[0] === l[1]) ? top : s) * 100) / 100; };
+/* a bill can show its tax on every line, by rate, and as one total. All are read and added here; two that agree are right.
+   When none agree, the one that makes the total fit is taken, and otherwise no tax is shown: none is better than a wrong one */
+export function taxOf(o, n) {
+  const add = (l) => Math.round(l.map(n).reduce((a, x) => a + x, 0) * 100) / 100, L = (v) => (Array.isArray(v) ? v : []), rows = L(o.taxes).map(n).filter(Boolean), top = Math.max(0, ...rows), sum = add(rows), all = [n(o.tax_total) || n(o.tax), add(L(o.items).map((x) => x && x.tax)), rows.length > 2 && Math.abs(sum - 2 * top) < 0.06 ? top : sum].filter(Boolean), same = (a, b) => Math.abs(a - b) < 0.06;
+  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) if (same(all[i], all[j])) return all[i];
+  const base = add(L(o.items).map((x) => x && x.amount)) + add(L(o.extras).map((x) => x && x.amount)) - n(o.discount), fit = all.find((t) => Math.abs(base + t - n(o.total)) <= 1.5); if (fit) return fit; return all.length === 1 ? all[0] : 0;
+}
 function seenOnReceipt(t) {
   const a = t.indexOf('{'); if (a < 0) return null; let o; const s = t.slice(a);
   try { o = JSON.parse(s.slice(0, s.lastIndexOf('}') + 1)); } catch (e) { try { o = JSON.parse(s.slice(0, s.lastIndexOf('},') + 1) + ']}'); } catch (e2) { return null; } }
   const n = (v) => { v = typeof v === 'string' ? Number(v.replace(/[^\d.]/g, '')) : Math.abs(Number(v)); return isFinite(v) && v > 0 && v < 1e8 ? Math.round(v * 100) / 100 : 0; }, w = (v, k) => String(v || '').replace(/[<>{}*`]/g, '').trim().slice(0, k), list = (v) => (Array.isArray(v) ? v : []);
   const d = String(o.date || '').match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})$/), iso = d && +d[2] >= 1 && +d[2] <= 12 && +d[1] >= 1 && +d[1] <= 31 ? (d[3].length < 4 ? '20' : '') + d[3] + '-' + d[2].padStart(2, '0') + '-' + d[1].padStart(2, '0') : /^\d{4}-\d{2}-\d{2}$/.test(o.date) ? o.date : '';
-  return { receipt: o.receipt !== false, shop: w(o.shop, 40), date: iso, total: n(o.total), tax: taxOf(list(o.taxes).map(n).filter(Boolean)) || n(o.tax), discount: n(o.discount), points: n(o.points),
+  return { receipt: o.receipt !== false, shop: w(o.shop, 40), date: iso, total: n(o.total), tax: taxOf(o, n), discount: n(o.discount), points: n(o.points),
     items: list(o.items).slice(0, 60).map((x) => ({ name: w(x && x.name, 48), qty: Math.round((Number(x && x.qty) || 1) * 1000) / 1000, amount: n(x && x.amount), category: w(x && x.category, 20) })).filter((x) => x.name && x.amount),
     extras: list(o.extras).slice(0, 6).map((x) => ({ name: w(x && x.name, 32), amount: n(x && x.amount) })).filter((x) => x.name && x.amount) };
 }

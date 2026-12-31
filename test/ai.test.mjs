@@ -37,7 +37,7 @@ test('receipts are read', async () => {
 
 test('a receipt is sent as close-ups, checked against its total, and read again when it does not add up', async () => {
   const jpg = new Uint8Array(5000); jpg[0] = 0xff; jpg[1] = 0xd8; const f = new FormData(); for (let i = 0; i < 4; i++) f.append('p', new Blob([jpg], { type: 'image/jpeg' })); const seen = [];
-  const R = (items) => JSON.stringify({ receipt: true, shop: 'METRO', date: '26-12-2026', items: items.map((a) => ({ name: 'Garlic', qty: 1, amount: a, category: 'Food' })), extras: [{ name: 'POS fee', amount: 1 }], taxes: [0, 25.17, '282.22'], total: 302, points: 41 }), env = { AI: { run: async (m, i) => { seen.push(i.messages); return { response: seen.length === 1 ? R([200]) : R([200, 101.4]) }; } } };
+  const R = (items) => JSON.stringify({ receipt: true, shop: 'METRO', date: '26-12-2026', items: items.map((a) => ({ name: 'Garlic', qty: 1, amount: a, category: 'Food' })), extras: [{ name: 'POS fee', amount: 1 }], taxes: [0, 25.17, '282.22'], tax_total: 307.39, total: 302, points: 41 }), env = { AI: { run: async (m, i) => { seen.push(i.messages); return { response: seen.length === 1 ? R([200]) : R([200, 101.4]) }; } } };
   const j = await (await w.fetch(new Request('https://x.dev/see', { method: 'POST', headers: { origin: O, 'cf-connecting-ip': 'q' }, body: f }), env)).json();
   eq([j.adds, j.items.length, j.date, j.points, j.tax, j.extras[0].amount], [true, 2, '2026-12-26', 41, 307.39, 1]); eq([seen.length, seen[0][0].content.length], [2, 5]); ok(/200\.00 but your total is 302/.test(seen[1][2].content));
 });
@@ -49,4 +49,10 @@ test('a late second pass is used while the AI is still busy; a lost number is ne
   const lost = { AI: { run: async (m, i) => m.includes('whisper') ? { text: i.language === 'ur' ? 'آج پاس سو کا پیٹرول' : 'आज पास सुकर पिटे' } : { response: 'aaj 500 ka petrol' } } }; const j = await (await w.fetch(snd(), lost)).json(); eq(j.text, 'aaj 500 ka petrol');
   const lakh = { AI: { run: async (m, i) => m.includes('whisper') ? { text: i.language === 'ur' ? 'ایک لاکھ نوے ہزار سیلری آ گئی' : 'एक लाक 9000 से ली आ गई' } : { response: '190000 salary aa gayi' } } }; eq((await (await w.fetch(snd(), lakh)).json()).text, '190000 salary aa gayi');
   const one = { AI: { run: async (m, i) => { if (m.includes('whisper')) { if (i.language === 'ur') throw 1; return { text: 'एक लाक 9000 से ली' }; } return { response: '109000 se li' }; } } }; eq((await (await w.fetch(snd(), one)).json()).unsure, true);
+});
+
+test('tax is only believed when two readings agree or the total fits', async () => {
+  const { taxOf } = await import('../ai/src/index.js'), n = (v) => Number(v) || 0;
+  eq(taxOf({ taxes: [25.17, 282.22], tax_total: 307.39 }, n), 307.39); eq(taxOf({ taxes: [120.51], tax_total: 307.39, items: [{ tax: 21.36 }, { tax: 286.03 }] }, n), 307.39); eq(taxOf({ taxes: [282.22], tax_total: 120.51 }, n), 0);
+  eq(taxOf({ taxes: [], tax_total: 875.2 }, n), 875.2); eq(taxOf({ taxes: [100], tax_total: 80, items: [{ amount: 500 }], total: 580 }, n), 80); eq(taxOf({}, n), 0); eq(taxOf({ taxes: [10, 20, 30] , tax_total: 0 }, n), 30);
 });
