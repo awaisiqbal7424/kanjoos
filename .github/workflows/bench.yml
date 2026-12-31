@@ -1,5 +1,5 @@
 name: bench
-on: { push: { branches: [voice-test] } }
+on: { push: { branches: [receipt-test] } }
 permissions: { contents: read }
 jobs:
   go:
