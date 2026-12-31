@@ -1,6 +1,7 @@
 import { digits, amounts } from './numbers.js';
 import { Account, account } from './account.js';
-export { Account };
+import { Stats } from './stats.js';
+export { Account, Stats };
 /* Kanjoos AI helper. Gets one chat message and a few totals, returns one short reply. The AI part stores and logs nothing. Logging in is in account.js. */
 const SITES = ['https://kanjoosai.pages.dev', 'https://awaisiqbal7424.github.io', 'https://appassets.androidplatform.net'];
 const MODELS = ['@cf/google/gemma-4-26b-a4b-it', '@cf/qwen/qwen3-30b-a3b-fp8', '@cf/meta/llama-3.1-8b-instruct-fp8-fast'];

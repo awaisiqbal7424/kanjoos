@@ -49,6 +49,7 @@ const mine = (text, o) => { st.chat.push(Object.assign({ text, d: today() }, o))
 function addTx(x) {
   const t = Object.assign({ id: K.uid(), d: today(), src: 'chat' }, x), b = t.t === 'out' && !t.bill && t.src !== 'setup' ? K.billFor(st, today(), t.name, t.amt, t.d) : null;
   if (b) { t.bill = b.id; if (b.dup) { t.t = 'pay'; delete t.cat; } }
+  if (t.src !== 'setup' && t.t === 'out') kept('-n', (kept('-n') || 0) + 1);
   st.tx.push(t); return t;
 }
 const L = (e, u) => K.pick([].concat(st.lang === 'en' ? e : u), st.chat.length + st.tx.length);
@@ -692,9 +693,10 @@ function setTab() {
   box.append(
     h('div', {}, h('div', { class: 'b' }, 'My data'), h('div', { class: 'mut sm' }, me ? 'Your records are saved on this phone and in your account.' : 'Your records are saved on this phone. Save a backup every week.'), lineB('History of changes', history), lineB('Save a backup file', backup), lineB('Restore from a backup', () => restore.click()), lineB('Export for Excel', () => share('kanjoos-' + today() + '.csv', 'text/csv', '\ufeff' + K.csv(st))),
       lineB('Delete everything', () => sheet('Delete everything?', (close) => [h('div', {}, me ? 'This deletes your Kanjoos account and all your records, from our database and from this phone. You cannot undo this unless you have a backup.' : 'All expenses, income and chat will be gone from this phone. You cannot undo this unless you have a backup.'), h('button', { class: 'bigb red', onclick: async (e) => {
-        if (me) { const b = e.target; b.disabled = true; b.textContent = 'Deleting...'; const r = await api('gone', { token: me.token }); if (r.s !== 200 && r.s !== 401) { close(); return toast('Nothing was deleted. Check your internet and try again.'); } } close(); wipe(); } }, me ? 'Delete my account and records' : 'Delete everything')]), true)),
+        if (me) { const b = e.target; b.disabled = true; b.textContent = 'Deleting...'; const r = await api('gone', { token: me.token }); if (r.s !== 200 && r.s !== 401) { close(); return toast('Nothing was deleted. Check your internet and try again.'); } } forget(); close(); wipe(); } }, me ? 'Delete my account and records' : 'Delete everything')]), true)),
     AI ? h('div', {}, h('div', { class: 'b' }, 'Kanjoos AI'), sw('Use Kanjoos AI', 'Sends your first name, messages, totals and recent expenses to a free online AI, never pasted bank messages. Off means nothing goes to the AI.', st.ai, (v) => { st.ai = v; }), N ? null : sw('Clearer voice', 'Sends your voice recording to a free online speech AI to be written down. It is not saved. Needs Kanjoos AI.', st.hear, (v) => { st.hear = v; })) : null,
     h('div', {}, h('div', { class: 'b' }, 'Voice language'), h('div', { class: 'wrap', style: 'padding-top:8px' }, [['ur-PK', 'Urdu'], ['en-PK', 'English']].map((v) => h('button', { class: 'pill' + (st.voice === v[0] ? ' sel' : ''), 'aria-pressed': String(st.voice === v[0]), onclick: () => { st.voice = v[0]; save(); render(); } }, v[1])))));
+  if (canCount) box.append(h('div', {}, h('div', { class: 'b' }, 'About you'), lineB('Call me: ' + (first() || 'no name yet'), () => sheet('What should I call you?', (close) => { const [i, b, t] = askName(() => { close(); render(); }); b.textContent = 'Save'; return [h('label', { class: 'fld' }, i), b, t]; })), sw('Count me as a user', 'Sends your name and a random ID when you use the app, so the maker knows how many people use Kanjoos. Never what you spend.', !st.uncount, (v) => { st.uncount = !v; if (v) ping(); else forget(); })));
   box.append(h('div', { class: 'mut sm', style: 'text-align:center;padding:8px 0' }, 'Kanjoos is for everyone.'));
   const restore = restoreFile();
   box.append(restore); return box;
@@ -711,7 +713,7 @@ function calendar() { const t = st.remind.time.replace(':', '') + '00', d = toda
 const HOME = 'kanjoosai.pages.dev', GOOG = window.KANJOOS_GOOGLE || '', canLogin = !N && !!AI && !!GOOG && (location.host === HOME || location.hostname === 'localhost');
 const kept = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem(KEY + k)); if (v === null) localStorage.removeItem(KEY + k); else localStorage.setItem(KEY + k, JSON.stringify(v)); } catch (e) { } return null; };
 let me = canLogin ? kept('-me') : null, logging = false, syncing = false, soon = 0, sent = 0;
-const first = () => me ? ((String(me.name || '').match(/[\p{L}\p{M}'-]+/u) || [''])[0]).slice(0, 20) : '';
+const first = () => st.name || me ? ((String(st.name || me.name || '').match(/[\p{L}\p{M}'-]+/u) || [''])[0]).slice(0, 20) : '';
 async function api(op, b, ms) {
   const c = new AbortController(), t = setTimeout(() => c.abort(), ms || 20000), body = JSON.stringify(b);
   try { const r = await fetch(AI + 'me/' + op, { method: 'POST', headers: { 'content-type': 'application/json' }, body, signal: c.signal, keepalive: body.length < 60000 }); return { s: r.status, j: await r.json() }; } catch (e) { return { s: 0, j: {} }; } finally { clearTimeout(t); }
@@ -730,8 +732,8 @@ async function landed() {
   if (!go || go.state !== q.get('state') || Date.now() - go.at > 900000) return toast('That login did not finish. Please try again.');
   logging = true; render(); const r = await api('in', { google: q.get('id_token'), nonce: go.nonce }); logging = false;
   if (r.s !== 200) { render(); return toast(r.s ? 'Google login did not work. Please try again.' : 'Could not reach Kanjoos. Check your internet and try again.'); }
-  const who = { token: r.j.token, name: r.j.name, email: r.j.email }, there = r.j.data ? K.valid(JSON.parse(r.j.data)) : null, old = kept('-base');
-  const enter = (base) => { me = who; kept('-me', me); kept('-base', base); if (!st.setup) tab = 'setup'; else if (tab === 'setup') tab = 'chat'; save(); render(true); sync(); toast(first() ? 'Logged in. Welcome, ' + first() + '!' : 'You are logged in.'); };
+  const who = { token: r.j.token, name: r.j.name, email: r.j.email, owner: r.j.owner }, there = r.j.data ? K.valid(JSON.parse(r.j.data)) : null, old = kept('-base');
+  const enter = (base) => { me = who; kept('-me', me); kept('-base', base); if (!st.setup) tab = 'setup'; else if (tab === 'setup') tab = 'chat'; save(); render(true); sync(); ping(); toast(first() ? 'Logged in. Welcome, ' + first() + '!' : 'You are logged in.'); };
   const both = () => { const t = K.strip(there), m = K.strip(st), known = old && old.email === who.email && old.doc; adopt(K.merge(known || null, m, t), m); enter({ email: who.email, v: r.j.v, doc: t }); };
   if (!there) return enter({ email: who.email, v: r.j.v, doc: null });
   if (!st.setup) { adopt(there, K.strip(st)); return enter({ email: who.email, v: r.j.v, doc: K.strip(there) }); }
@@ -772,13 +774,45 @@ async function sync() {
   return ok;
 }
 const syncText = (ok) => ok || sent ? 'Your records are safe in your account.' : navigator.onLine ? 'Saving to your account...' : 'No internet. I will save to your account later.';
-function wipe() { const th = st.theme; me = null; sent = 0; clearTimeout(soon); st = K.fresh(); shot = null; st.theme = th; for (const k of ['', '-me', '-base', '-go']) kept(k, null); if (N) N.clearAll(); tab = 'chat'; back = 0; render(); }
+function wipe() { const th = st.theme; me = null; sent = 0; clearTimeout(soon); st = K.fresh(); shot = null; st.theme = th; for (const k of ['', '-me', '-base', '-go', '-id', '-ping', '-n']) kept(k, null); if (N) N.clearAll(); tab = 'chat'; back = 0; render(); }
 function accountBox() {
   if (!canLogin) return null;
   if (!me) return h('div', {}, h('div', { class: 'b' }, 'Your account'), h('div', { class: 'mut sm', style: 'padding-bottom:10px' }, 'Log in to keep your records safe if you lose this phone, and to use them on another one.'), googB());
-  return h('div', {}, h('div', { class: 'b' }, first() || 'Your account'), h('div', { class: 'mut sm' }, me.email), h('div', { class: 'mut sm synced' }, syncText()), lineB('Log out', () => sheet('Log out?', (close) => [h('div', {}, 'Your records stay in your account and are removed from this phone. Log in again to get them back.'), h('button', { class: 'bigb', onclick: async (e) => {
+  return h('div', {}, h('div', { class: 'b' }, first() || 'Your account'), h('div', { class: 'mut sm' }, me.email), h('div', { class: 'mut sm synced' }, syncText()), me.owner ? lineB('Kanjoos stats', stats) : null, lineB('Log out', () => sheet('Log out?', (close) => [h('div', {}, 'Your records stay in your account and are removed from this phone. Log in again to get them back.'), h('button', { class: 'bigb', onclick: async (e) => {
     const b = e.target; b.disabled = true; b.textContent = 'Saving first...'; for (let i = 0; i < 20 && syncing; i++) await new Promise((r) => setTimeout(r, 500));
     if (!(await sync())) { close(); return toast('I could not save your last changes, so I did not log you out. Check your internet.'); } const t = me.token; close(); wipe(); api('out', { token: t }); } }, 'Log out')])));
+}
+/* ---------- counting people: a random ID, the name they chose and the day. Never what they spend ---------- */
+const canCount = !!AI && (!!N || location.host === HOME || location.hostname === 'localhost');
+const myId = () => { let i = kept('-id'); if (!i) { i = Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) => x.toString(16).padStart(2, '0')).join(''); kept('-id', i); } return i; };
+let pinging = false;
+/* once a day, and again when closing the app if something new was written */
+async function ping(closing) {
+  if (!canCount || pinging || !navigator.onLine) return; const gone = kept('-gone'); if (gone) { const g = await api('forget', { id: gone }); if (g.s === 200) kept('-gone', null); }
+  if (!st.setup || st.uncount || pinging) return; const name = first(), key = today() + '|' + name + '|' + (me ? 1 : 0), wrote = kept('-n') || 0; if (kept('-ping') === key && !(closing === true && wrote)) return;
+  pinging = true; const r = await api('ping', { id: myId(), token: me ? me.token : undefined, name, wrote }); pinging = false;
+  if (r.s === 200) { kept('-ping', key); kept('-n', Math.max(0, (kept('-n') || 0) - wrote)); }
+}
+async function forget() { const id = kept('-id'), token = me ? me.token : undefined; for (const k of ['-id', '-ping', '-n']) kept(k, null); if (!canCount || !id) return; kept('-gone', id); const r = await api('forget', { id, token }); if (r.s === 200) kept('-gone', null); }
+function askName(done) {
+  const i = h('input', { value: first(), placeholder: 'Your name', maxlength: '20', autocomplete: 'given-name', enterkeyhint: 'done', 'aria-label': 'Your name' }), go = () => { st.name = i.value.trim(); save(); done(); ping(); };
+  i.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+  return [i, h('button', { class: 'bigb', onclick: go }, 'Continue'), h('div', { class: 'mut', style: 'font-size:13px;line-height:19px;text-align:center' }, 'Your name and a random ID go to the maker of Kanjoos, to count the people using it. Never what you spend. You can turn this off in Settings. ', h('a', { href: 'privacy.html', target: '_blank', rel: 'noopener', style: 'color:inherit' }, 'Privacy'))];
+}
+function nameTab() {
+  const go = () => { tab = 'setup'; render(); }, [i, b, t] = askName(go);
+  return h('div', { class: 'body', style: 'padding-left:20px;padding-right:20px;padding-bottom:calc(16px + env(safe-area-inset-bottom))' }, h('div', { class: 'hero', style: 'width:100%' }, face(120), h('h1', {}, 'What should I call you?'), h('label', { class: 'fld', style: 'width:100%' }, i)), b, h('button', { class: 'pill', style: 'background:none;color:var(--mut)', onclick: () => { st.name = ''; save(); go(); } }, 'Skip'), t);
+}
+/* people who were here before this was added are asked once */
+function nameOnce() { if (canCount && st.setup && !me && !logging && st.name === undefined && calm()) { st.name = ''; save(); sheet('What should I call you?', (close) => { const [i, b, t] = askName(() => { close(); render(); }); return [h('label', { class: 'fld' }, i), b, t]; }, 'Skip'); } }
+async function stats() {
+  const r = await api('stats', { token: me.token }); if (r.s !== 200) return toast(r.s === 403 ? 'Only the owner can see this.' : 'Could not load the numbers. Check your internet.');
+  const j = r.j, top = Math.max(1, ...j.days.map((x) => x[1])), box = (n, t) => h('div', {}, h('b', {}, String(n)), h('span', { class: 'mut sm' }, t));
+  sheet('Kanjoos stats', () => [h('div', { class: 'nums' }, box(j.total, 'people'), box(j.today, 'today'), box(j.week, 'last 7 days'), box(j.month, 'last 30 days'), box(j.fresh, 'new this week'), box(j.login, 'logged in')),
+    h('div', { class: 'mut sm' }, j.older ? j.stayed + ' of ' + j.older + ' came back after their first week.' : 'After a week you will see how many people come back.'),
+    h('div', {}, h('div', { class: 'b' }, 'People each day'), h('div', { class: 'bars', role: 'img', 'aria-label': j.days.map((x) => niceDay(x[0]) + ' ' + x[1]).join(', ') }, j.days.map((x) => h('i', { style: 'height:' + Math.round(x[1] / top * 88) + 'px' }))), h('div', { class: 'mut sm', style: 'display:flex;justify-content:space-between' }, h('span', {}, niceDay(j.days[0][0])), h('span', {}, 'most: ' + top), h('span', {}, 'today'))),
+    h('div', { class: 'mut sm' }, j.days.slice(-7).reduce((a, x) => a + x[2], 0) + ' expenses written in the last 7 days.'),
+    h('div', {}, h('div', { class: 'b' }, 'Who'), j.people.map((p) => h('div', { class: 'line', style: 'min-height:60px' }, h('span', {}, p.name || 'No name', h('br'), h('span', { class: 'mut sm' }, (p.login ? 'Logged in, since ' : 'Since ') + niceDay(p.first))), h('span', { class: 'mut sm', style: 'text-align:right' }, K.cap(niceDay(p.last)), h('br'), p.days + (p.days === 1 ? ' day' : ' days') + ' used'))))], 'Close');
 }
 /* the old address only points to the new one */
 function moved() {
@@ -788,7 +822,7 @@ function moved() {
 }
 function backup() { return share('kanjoos-backup-' + today() + '.json', 'application/json', JSON.stringify(st)); }
 function restoreFile() {
-  return h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async (e) => { try { const v = K.valid(JSON.parse(await e.target.files[0].text())); if (!v) throw 0; sheet('Use this backup?', (close) => [h('div', {}, 'It has ' + v.tx.length + ' records. It will replace what is on this phone' + (me ? ' and in your account' : '') + ' now.'), h('button', { class: 'bigb', onclick: () => { close(); st = v; st.setup = true; shot = null; K.note(st, [['Backup restored', '', v.tx.length + ' records']], Date.now()); save(); pushRemind(); tab = 'month'; render(); toast('Backup restored.'); } }, 'Use it')]); } catch (x) { toast('That file is not a Kanjoos backup.'); } e.target.value = ''; } });
+  return h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async (e) => { try { const v = K.valid(JSON.parse(await e.target.files[0].text())); if (!v) throw 0; sheet('Use this backup?', (close) => [h('div', {}, 'It has ' + v.tx.length + ' records. It will replace what is on this phone' + (me ? ' and in your account' : '') + ' now.'), h('button', { class: 'bigb', onclick: () => { close(); st = v; st.setup = true; shot = null; K.note(st, [['Backup restored', '', v.tx.length + ' records']], Date.now()); save(); pushRemind(); tab = 'month'; render(); toast('Backup restored.'); ping(); setTimeout(nameOnce, 400); } }, 'Use it')]); } catch (x) { toast('That file is not a Kanjoos backup.'); } e.target.value = ''; } });
 }
 
 /* ---------- Android only ---------- */
@@ -817,7 +851,7 @@ function installTab() {
   return h('div', { class: 'body' }, h('div', { class: 'hero' }, face(130), h('h1', {}, 'Put Kanjoos on your iPhone'), h('div', { style: 'text-align:left;display:flex;flex-direction:column;gap:10px;width:100%' }, [['1', 'Tap the Share button in Safari', 'share'], ['2', 'Tap "Add to Home Screen"'], ['3', 'Open Kanjoos from your Home Screen']].map((x) => h('div', { class: 'row', style: 'min-height:56px;border-radius:28px;justify-content:flex-start' }, h('b', { style: 'width:20px' }, x[0]), h('span', { style: 'font-weight:400;white-space:normal;display:flex;align-items:center;gap:8px' }, x[1], x[2] ? ic(x[2], 22) : null)))), h('div', { class: 'mut sm' }, 'Do this before you start. Safari and the Home Screen app keep separate records.')), h('button', { class: 'pill', style: 'background:none', onclick: () => { seen = true; render(); } }, 'Use it in Safari anyway'));
 }
 function welcomeTab() {
-  const file = restoreFile(), go = () => { tab = 'setup'; render(); }, link = h('button', { class: 'pill', style: 'background:none;color:var(--mut)', onclick: () => file.click() }, 'I have a backup');
+  const file = restoreFile(), go = () => { tab = canCount ? 'name' : 'setup'; render(); }, link = h('button', { class: 'pill', style: 'background:none;color:var(--mut)', onclick: () => file.click() }, 'I have a backup');
   return h('div', { class: 'body', style: 'padding-left:20px;padding-right:20px;padding-bottom:calc(16px + env(safe-area-inset-bottom))' }, h('div', { class: 'hero' }, face(canLogin ? 150 : 170), h('h1', {}, 'Paisa bachao,', h('br'), 'Kanjoos ban jao'), h('div', { class: 'mut', style: 'font-size:17px;line-height:25px' }, canLogin ? ['Log in and your hisaab stays safe,', h('br'), 'even if you lose your phone.'] : ['Just say what you spent.', h('br'), 'I keep the hisaab.'])),
     canLogin ? googB() : null, h('button', { class: canLogin ? 'bigb soft' : 'bigb', onclick: go }, canLogin ? 'Use without login' : 'Start'), link, canLogin ? h('div', { class: 'mut', style: 'font-size:13px;line-height:19px;text-align:center' }, 'If you log in, we save your name, email and records. You can delete them any time. ', h('a', { href: 'privacy.html', target: '_blank', rel: 'noopener', style: 'color:inherit' }, 'Privacy')) : null, file);
 }
@@ -830,7 +864,7 @@ function setupTab() {
   function own(l, k, a, b, s, f, hard) { const w = h('div'), mk = () => { const el = slider(l, v[k], a, b, s, f, set(k), hard); el.querySelector('button').onclick = null; return el; }; const put = () => { const el = mk(), old = el.querySelector('button'), nb = old.cloneNode(true); old.replaceWith(nb); el.querySelector('input').addEventListener('input', () => { nb.firstChild.textContent = f(v[k]); }); nb.addEventListener('click', () => typeNum(l, v[k], a, hard || b, (x) => { set(k)(x); put(); })); w.replaceChildren(el); }; put(); return w; }
   ask(); draw();
   return h('div', { class: 'body', style: 'gap:20px;padding-left:20px;padding-right:20px;padding-bottom:calc(24px + env(safe-area-inset-bottom))' }, h('h1', { style: 'font-size:32px;line-height:38px;letter-spacing:-.7px' }, 'Set up your month'), h('div', { class: 'mut sm', style: 'margin-top:-12px' }, 'Slide, or tap a number to type it.'), own('I earn every month', 'income', 10000, 500000, 5000, K.fmt, 1e8), own('I want to save', 'goal', 0, 200000, 5000, K.fmt, 1e8), own('My salary comes on day', 'payday', 1, 31, 1, String), more, out,
-    h('button', { class: 'bigb dk', style: 'margin-top:auto', onclick: () => { st.income = v.income; st.goal = Math.min(v.goal, v.income + K.extra(st)); st.payday = v.payday; if (first && v.spent) addTx({ t: 'out', amt: v.spent, name: 'Before Kanjoos', cat: 'Other', d: K.cycle(st, today(), 0).start, src: 'setup' }); st.setup = true; if (first) { st.lastRemind = today(); st.calc.save = Math.min(100000, Math.max(1000, st.goal || 1000)); } save(); pushRemind(); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { }); tab = N && first && !N.alertsAllowed() ? 'allow' : 'chat'; if (N && first) N.askNotifications(); render(); } }, first ? 'Start' : 'Save'));
+    h('button', { class: 'bigb dk', style: 'margin-top:auto', onclick: () => { st.income = v.income; st.goal = Math.min(v.goal, v.income + K.extra(st)); st.payday = v.payday; if (first && v.spent) addTx({ t: 'out', amt: v.spent, name: 'Before Kanjoos', cat: 'Other', d: K.cycle(st, today(), 0).start, src: 'setup' }); st.setup = true; if (first) { st.lastRemind = today(); st.calc.save = Math.min(100000, Math.max(1000, st.goal || 1000)); } save(); pushRemind(); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { }); ping(); tab = N && first && !N.alertsAllowed() ? 'allow' : 'chat'; if (N && first) N.askNotifications(); render(); } }, first ? 'Start' : 'Save'));
 }
 function isDark() { return st.theme ? st.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; }
 function render(end) {
@@ -842,7 +876,7 @@ function render(end) {
   const head = tab === 'month' && inApp ? h('div', { class: 'cap months' }, h('button', { class: 'ic', 'aria-label': 'Month before', onclick: () => { back--; render(); } }, ic('left', 20)), h('div', {}, m.name), h('button', { class: 'ic', 'aria-label': 'Month after', disabled: back >= 0, onclick: () => { back++; render(); } }, ic('right', 20))) : title ? h('div', { class: 'cap' }, title) : h('span');
   const mode = h('button', { class: 'mode', 'aria-label': dark ? 'Switch to light mode' : 'Switch to dark mode', onclick: () => { st.theme = dark ? 'light' : 'dark'; save(); render(); } }, h('span', {}, ic(dark ? 'sun' : 'moon', 19)));
   const top = h('div', { class: 'top' }, inApp && tab === 'chat' ? h('button', { class: 'mode', 'aria-label': 'Chats', onclick: drawer }, h('span', {}, ic('menu', 20))) : h('span'), head, inApp && tab === 'chat' && st.chat.length ? h('button', { class: 'mode', 'aria-label': 'New chat', onclick: newChat }, h('span', {}, ic('pen', 19))) : mode);
-  const body = !st.setup ? (iOS && !standalone && !seen && !N && !me && !logging ? installTab() : tab === 'setup' || me ? setupTab() : welcomeTab()) : { chat: chatTab, month: monthTab, calc: calcTab, set: setTab, setup: setupTab, allow: allowTab }[tab]();
+  const body = !st.setup ? (iOS && !standalone && !seen && !N && !me && !logging ? installTab() : tab === 'name' && !me ? nameTab() : tab === 'setup' || me ? setupTab() : welcomeTab()) : { chat: chatTab, month: monthTab, calc: calcTab, set: setTab, setup: setupTab, allow: allowTab }[tab]();
   body.dataset.tab = tab;
   /* the page runs under the chat box and tabs and fades out there */
   const dock = inApp ? h('div', { class: 'dock' }, tab === 'chat' ? composer() : null, h('div', { class: 'nav' }, h('nav', { 'aria-label': 'Main' }, [['chat', 'Chat'], ['month', 'Month'], ['calc', 'Plan'], ['set', 'Settings']].map((x) => h('button', { class: tab === x[0] ? 'on' : '', 'aria-label': x[1], 'aria-current': tab === x[0] ? 'page' : null, onclick: () => { tab = x[0]; back = 0; render(tab === 'chat'); } }, ic(x[0], 25)))))) : null;
@@ -853,13 +887,13 @@ function render(end) {
 }
 function size() { const v = window.visualViewport; if (!v) return; const kb = innerHeight - v.height > 120; document.documentElement.style.setProperty('--vh', v.height + 'px'); document.documentElement.style.setProperty('--vt', (kb ? Math.max(0, v.offsetTop) : 0) + 'px'); document.documentElement.classList.toggle('kb', kb); if (kb) { if (scrollY) scrollTo(0, 0); const l = $('#log'); if (l) l.scrollTop = l.scrollHeight; } }
 if (window.visualViewport && !N) { visualViewport.addEventListener('resize', size); visualViewport.addEventListener('scroll', size); document.addEventListener('focusout', () => setTimeout(() => { scrollTo(0, 0); size(); }, 80)); }
-addEventListener('online', () => later(500));
-document.addEventListener('visibilitychange', () => { sync(); if (!document.hidden) { pull(); const n = nudge(), r = reminder() || n; if (n) save(); if (!$('#layer').firstChild && document.activeElement.id !== 'say' && !['setup', 'allow'].includes(tab)) render(r); } });
+addEventListener('online', () => { later(500); ping(); });
+document.addEventListener('visibilitychange', () => { sync(); ping(document.hidden); if (!document.hidden) { pull(); const n = nudge(), r = reminder() || n; if (n) save(); if (!$('#layer').firstChild && document.activeElement.id !== 'say' && !['setup', 'allow'].includes(tab)) render(r); } });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (!st.theme) render(); });
 addEventListener('storage', (e) => { if (e.key === KEY) { st = load(); shot = K.snap(st); render(); } });
 setInterval(() => { if (!document.hidden && reminder() && tab === 'chat' && !$('#layer').firstChild && document.activeElement.id !== 'say') render(true); }, 30000);
 window.goBack = () => { if (shutDrawer) { shutDrawer(); return true; } if ($('#layer').firstChild) { $('#layer').replaceChildren(); return true; } if (st.setup && tab !== 'chat') { tab = 'chat'; back = 0; render(true); return true; } return false; };
-try { shot = st.setup ? K.snap(st) : null; reminder(); if (nudge()) save(); render(true); pull(); moved(); landed().catch(() => { logging = false; render(); toast('That login did not finish. Please try again.'); }); sync(); } catch (e) {
+try { shot = st.setup ? K.snap(st) : null; reminder(); if (nudge()) save(); render(true); pull(); moved(); landed().catch(() => { logging = false; render(); toast('That login did not finish. Please try again.'); }); sync(); ping(); nameOnce(); } catch (e) {
   /* never leave a blank screen */
   $('#app').replaceChildren(h('div', { class: 'body', style: 'justify-content:center;text-align:center;padding:24px' }, h('div', {}, 'Kanjoos could not open this screen. Your records are safe.'), h('button', { class: 'bigb', onclick: () => location.reload() }, 'Open again')));
 }
@@ -868,7 +902,7 @@ if (!N && 'serviceWorker' in navigator && /^https:|^http:\/\/(localhost|127)/.te
   /* a new version loads only as the app opens or comes back, before anything is touched, never with the keyboard open */
   const had = navigator.serviceWorker.controller; let fresh = false, used = false;
   const touch = () => { used = true; }; ['pointerdown', 'keydown', 'focusin'].forEach((n) => addEventListener(n, touch, true));
-  const swap = () => { const e = document.activeElement; if (!fresh || used || document.hidden || draft || thinking || rec || writing || (e && /^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName)) || $('#layer').firstChild || tab === 'setup') return; fresh = false; save(); location.reload(); };
+  const swap = () => { const e = document.activeElement; if (!fresh || used || document.hidden || draft || thinking || rec || writing || (e && /^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName)) || $('#layer').firstChild || tab === 'setup' || tab === 'name') return; fresh = false; save(); location.reload(); };
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) { fresh = true; swap(); } });
   document.addEventListener('visibilitychange', () => { if (document.hidden) { stopVoice('keep'); const e = document.activeElement; if (e && e.blur) e.blur(); } else { used = false; setTimeout(swap, 60); } });
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((g) => document.addEventListener('visibilitychange', () => { if (!document.hidden) g.update().catch(() => { }); })).catch(() => { });

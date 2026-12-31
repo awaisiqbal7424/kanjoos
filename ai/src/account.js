@@ -1,6 +1,9 @@
+import { nice } from './stats.js';
 /* Kanjoos accounts. Google says who the person is; each person gets one private storage box (a Durable Object) that holds
    their name, email and one copy of their Kanjoos records. No passwords and no secret keys are kept anywhere. */
 export const GOOGLE = '';   /* the Google client ID. It is public. The same one goes in docs/ai.js */
+/* who may open the Stats page: the SHA-256 of 'owner:' + their Google email in small letters */
+export const OWNER = '';
 const MAX = 1500000, DAY = 86400000, te = new TextEncoder(), td = new TextDecoder();
 const hex = (b) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, '0')).join('');
 const sha = async (t) => hex(await crypto.subtle.digest('SHA-256', te.encode(t)));
@@ -21,6 +24,7 @@ export class Account {
     if (now - k.at > 7 * DAY) { k.at = now; await s.put('keys', keys); }
     if (b.op === 'out') { await s.put('keys', keys.filter((x) => x !== k)); return out({ ok: true }); }
     if (b.op === 'gone') { await s.deleteAll(); return out({ ok: true }); }
+    if (b.op === 'who') return out({ email: ((await s.get('who')) || {}).email || '' });
     const d = await s.get('doc'), v = d ? d.v : 0;
     if (b.op === 'pull') return b.v === v ? out({ v, same: true }) : out(await doc());
     /* another phone saved first: send its copy back, so nothing is written over */
@@ -45,15 +49,26 @@ export async function person(jwt, nonce, id) {
   if (!(await crypto.subtle.verify('RSASSA-PKCS1-v1_5', k, sig, te.encode(x[0] + '.' + x[1])))) return null;
   const now = Date.now() / 1000;
   if (!['https://accounts.google.com', 'accounts.google.com'].includes(p.iss) || p.aud !== id || !p.sub || p.nonce !== nonce || !(p.exp > now - 60) || !(p.iat > now - 900)) return null;
-  return { sub: String(p.sub), name: String(p.given_name || p.name || '').slice(0, 40), email: String(p.email || '').slice(0, 120) };
+  return { sub: String(p.sub), name: String(p.given_name || p.name || '').slice(0, 40), email: p.email_verified === true ? String(p.email || '').slice(0, 120) : '' };
 }
 
-const OPS = ['in', 'pull', 'push', 'out', 'gone'];
+const OPS = ['in', 'pull', 'push', 'out', 'gone', 'ping', 'forget', 'stats'];
+const owner = async (email, env) => { const o = env.OWNER_ID || OWNER; return !!o && !!email && (await sha('owner:' + email.toLowerCase())) === o; };
 export async function account(req, env, send, op) {
   if (!OPS.includes(op) || !env.ACCOUNT) return send({ error: 'not found' }, 404);
   let b; try { const raw = await req.text(); if (raw.length > MAX * 1.6) return send({ error: 'too long' }, 413); b = JSON.parse(raw); } catch (e) { return send({ error: 'bad request' }, 400); }
   if (!b || typeof b !== 'object') return send({ error: 'bad request' }, 400);
   try {
+    const ask = async (ns, name, m) => { const r = await ns.get(ns.idFromName(name)).fetch('https://account/', { method: 'POST', body: JSON.stringify(m) }); return [r.status, await r.json()]; };
+    if (op === 'ping' || op === 'forget' || op === 'stats') {
+      if (!env.STATS) return send({ error: 'not found' }, 404);
+      const dev = /^[0-9a-f]{32}$/.test(b.id || '') ? 'd' + b.id : '', t = /^([0-9a-f]{64})\.([0-9a-f]{64})$/.exec(b.token || ''); let who = null;
+      if (b.token) { const r = t ? await ask(env.ACCOUNT, t[1], { op: 'who', key: t[2] }) : [401]; if (r[0] !== 200) return send({ error: 'login' }, 401); who = r[1]; }
+      if (op === 'stats') return who && (await owner(who.email, env)) ? send((await ask(env.STATS, 'all', { op }))[1]) : send({ error: 'not allowed' }, 403);
+      if (!dev && !who) return send({ error: 'bad request' }, 400); const acc = who ? 'a' + t[1] : '';
+      if (op === 'forget') return send((await ask(env.STATS, 'all', { op, ids: [dev, acc].filter(Boolean) }))[1]);
+      return send((await ask(env.STATS, 'all', { op, id: acc || dev, was: acc && dev ? dev : '', name: nice(b.name), login: !!who, wrote: Math.min(500, Math.max(0, Math.round(Number(b.wrote)) || 0)) }))[1]);
+    }
     let box, msg;
     if (op === 'in') {
       const who = await person(b.google, b.nonce, env.GOOGLE_ID || GOOGLE); if (!who) return send({ error: 'login' }, 401);
@@ -64,6 +79,7 @@ export async function account(req, env, send, op) {
       box = t[1]; msg = { op, key: t[2], v: Number(b.v) || 0, data: op === 'push' ? b.data : undefined };
     }
     const r = await env.ACCOUNT.get(env.ACCOUNT.idFromName(box)).fetch('https://account/', { method: 'POST', body: JSON.stringify(msg) }), j = await r.json();
-    return send(op === 'in' ? { token: box + '.' + j.key, name: msg.name, email: msg.email, v: j.v, data: j.data } : j, r.status);
+    if (op === 'gone' && r.status === 200 && env.STATS) await ask(env.STATS, 'all', { op: 'forget', ids: ['a' + box] });
+    return send(op === 'in' ? { owner: await owner(msg.email, env), token: box + '.' + j.key, name: msg.name, email: msg.email, v: j.v, data: j.data } : j, r.status);
   } catch (e) { return send({ error: 'busy' }, 503); }
 }

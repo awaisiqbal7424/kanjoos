@@ -5,6 +5,6 @@
   "workers_dev": true,
   "observability": { "enabled": false },
   "ai": { "binding": "AI" },
-  "durable_objects": { "bindings": [{ "name": "ACCOUNT", "class_name": "Account" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Account"] }]
+  "durable_objects": { "bindings": [{ "name": "ACCOUNT", "class_name": "Account" }, { "name": "STATS", "class_name": "Stats" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Account"] }, { "tag": "v2", "new_sqlite_classes": ["Stats"] }]
 }

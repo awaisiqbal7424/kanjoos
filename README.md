@@ -1,6 +1,6 @@
 # Kanjoos
 
-Say what you spent. Kanjoos keeps the record. Free for everyone, with no ads. Live at https://kanjoosai.pages.dev. Records stay on the phone, unless the person chooses to log in with Google; then a copy is kept in their account (`ai/src/account.js`). Kanjoos AI is optional and off until you turn it on; it uses the small helper in `ai/`.
+Say what you spent. Kanjoos keeps the record. Free for everyone, with no ads. Live at https://kanjoosai.pages.dev. Records stay on the phone, unless the person chooses to log in with Google; then a copy is kept in their account (`ai/src/account.js`). The app counts its users with a random ID and an optional name, never their spending (`ai/src/stats.js`). Kanjoos AI is optional and off until you turn it on; it uses the small helper in `ai/`.
 
 - `docs/` is the web app (iPhone, Android, computer). Cloudflare Pages (project `kanjoosai`) serves this folder; the old GitHub Pages address points people there.
 - `android/` is the Android app. It shows the same screens and adds payment alerts, voice, a daily reminder and offline receipt reading.
