@@ -249,3 +249,11 @@ test('the right way to the Home Screen for every phone and browser', () => {
   for (const [ua, app] of [[IP + 'Mobile/15E148 Instagram 400.0', 'Instagram'], [IP + 'Mobile/15E148 [FBAN/FBIOS;FBAV/500]', 'Facebook'], [IP + 'Mobile/15E148', 'another app'], [IP + 'GSA/400 Mobile/15E148 Safari/604.1', 'the Google app']]) { const o = w(ua); eq([o.app, o.copy, o.inside], [app, true, true], ua); }
   const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Safari/605.1.15'; eq([w(mac, 5, true).phone, s(w(mac, 5, true))], ['iPad', 'share']); eq(K.where(mac, 0, true).os, 'desk'); eq(w('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/143 Safari/537.36').os, 'desk');
 });
+
+test('salary, rent and bills in one message', () => {
+  const s = Object.assign(K.fresh(), { setup: true, income: 80000 }), p = (t, ctx, bills) => K.parse(t, Object.assign({}, s, { ctx, bills: bills || [] }), '2027-01-01'), f = (r) => [r.do, r.pay, (r.list || []).map((x) => x.name + ' ' + x.amt).join(', ')], ask = { ask: 'bills', want: ['Rent'] };
+  for (const c of [null, ask]) for (const [t, pay, l] of [['salary 100000, rent 30000, bijli 8000', 100000, 'Rent 30000, Bijli bill 8000'], ['meri salary 1 lakh hai, rent 30000 aur bijli 8000', 100000, 'Rent 30000, Bijli bill 8000'], ['rent 30000, bijli 8000, salary 150,000', 150000, 'Rent 30000, Bijli bill 8000'], ['my salary is 200000 and rent is 50000', 200000, 'Rent 50000']]) eq(f(p(t, c)), ['billset', pay, l], t);
+  for (const t of ['rent 30000, bijli 8000, gas 2000', 'rent 30000, bijli 8000, gas 2000 har mahine']) eq(f(p(t)), ['billset', undefined, 'Rent 30000, Bijli bill 8000, Gas bill 2000'], t);
+  /* paid today, one bill only, or already known: as before */
+  eq(p('rent 30000 aur bijli 8000 de diye').do, 'spend'); eq(p('rent 30000').do, 'spend'); eq(p('bijli 8000 gas 2000', null, [{ id: 'a', name: 'Bijli bill', amt: 8000, day: 5 }]).do, 'spend'); eq(p('salary 100000').do, 'income'); eq(p('salary aa gayi 100000').do, 'income'); eq(p('burger 900 aur petrol 500').do, 'spend');
+});

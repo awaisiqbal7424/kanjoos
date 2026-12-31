@@ -96,7 +96,7 @@ function askBills(want, any, plan, lead) {
 }
 function setBills(r, ctx) {
   const got = r.list.map((x) => { const old = st.bills.find((b) => K.clean(b.name) === K.clean(x.name)), b = old || { id: K.uid(), name: x.name, amt: x.amt, day: 0 }; if (old) old.amt = x.amt; else st.bills.push(b); billAdded(b); return b; }), all = st.bills.filter((b) => !b.dup).reduce((a, b) => a + b.amt, 0), names = got.map((b) => b.name), want = [...new Set((ctx.want || []).concat(r.more || []))].filter((k) => !names.includes(k)), free = ['Bijli bill', 'Gas bill', 'Internet bill', 'Phone bill', 'School fees'].filter((k) => !st.bills.some((b) => K.kindsIn(K.clean(b.name)).includes(k))).slice(0, 3);
-  const rich = st.income + K.extra(st), head = L('Written: ', 'Likh liya: ') + got.map((b) => b.name + ' ' + K.fmt(b.amt)).join(', ') + '. ' + (rich && all > rich ? L('That is more than you earn, ' + K.fmt(all) + ' a month. Check the numbers.', 'Yeh to income se bhi zyada hai, ' + K.fmt(all) + ' mahina. Zara numbers dekh lo.') : L('I hide ' + K.fmt(all) + ' every month for bills, do not even look at it.', 'Har mahine ' + K.fmt(all) + ' bills ke liye chupa ke rakhunga, udhar dekhna bhi mat.')) + ' ';
+  const rich = st.income + K.extra(st), head = L('Written: ', 'Likh liya: ') + (r.pay ? 'Salary ' + K.fmt(r.pay) + ', ' : '') + got.map((b) => b.name + ' ' + K.fmt(b.amt)).join(', ') + '. ' + (rich && all > rich ? L('That is more than you earn, ' + K.fmt(all) + ' a month. Check the numbers.', 'Yeh to income se bhi zyada hai, ' + K.fmt(all) + ' mahina. Zara numbers dekh lo.') : L('I hide ' + K.fmt(all) + ' every month for bills, do not even look at it.', 'Har mahine ' + K.fmt(all) + ' bills ke liye chupa ke rakhunga, udhar dekhna bhi mat.')) + ' ';
   if (want.length) say(head + L('And the ' + low(want) + ', how much?', 'Aur ' + low(want) + ' kitna?')); else say(head + (free.length ? L('Any other bill: ' + low(free) + '?', 'Aur koi bill hai: ' + low(free) + '?') : L('Any other bill?', 'Aur koi bill hai?')), { acts: [[L('That is all', 'Bas itne hi'), 'ask', L('that is all', 'bas itne hi')]] });
   st.ctx = { ask: 'bills', want, plan: ctx.plan };
 }
@@ -245,7 +245,7 @@ async function replyLocal(text) {
   if (r.do === 'reset') { askReset(r.only); return 'talk'; }
   if (r.do === 'restore') { restore(); return 'talk'; }
   if (r.do === 'billask') { askBills(r.want, r.any, ctx && ctx.plan, L('Right, fixed costs first. ', 'Acha, pehle pakke kharche. ')); return 'talk'; }
-  if (r.do === 'billset') { setBills(r, ctx); return 'talk'; }
+  if (r.do === 'billset') { if (r.pay) { st.income = r.pay; st.goal = Math.min(st.goal, st.income + K.extra(st)); } setBills(r, ctx || {}); return 'talk'; }
   if (r.do === 'billguess' && !ctx.guess) { say(L('Then use last month\'s amount, or your best guess. You can change it later.', 'To pichle mahine jitna aaya tha woh likh do, ya andaza. Baad mein badal lena.')); st.ctx = Object.assign({}, ctx, { guess: 1 }); return 'talk'; }
   if (r.do === 'billguess' || r.do === 'billdone') { st.asked = 1; if (ctx.plan) return replyLocal(ctx.plan); say(L('OK. ', 'Theek hai. ') + leftLine()); return 'talk'; }
   /* far more than a month's income: ask before writing it down */

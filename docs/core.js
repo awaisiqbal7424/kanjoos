@@ -408,7 +408,16 @@ function billPairs(t, st, today) {
   });
   if (!nameFirst) other(t.slice(spots[spots.length - 1][1])); return out;
 }
+/* "salary 100000, rent 30000, bijli 8000": all of the month in one message */
+const PAY1 = /\b(?:meri |my )?(?:monthly )?(?:salary|sallary|tankhwa|tankhuwa|tankha|income)\b(?: (?:is|hai|hy|h|=|:))? ?((?:rs\.? ?)?[\d,.]+ ?(?:k|hazar|hazaar|thousand|lakh|lac)?(?: \d+ ?(?:hazar|hazaar|thousand))?)\b,?/;
+function wholeMonth(t, st, today) {
+  if (PAID.test(t) || /\?/.test(t)) return null; const m = PAY1.exec(t), pay = m ? amounts(m[1]).filter((v) => v >= 1000)[0] || 0 : 0, rest = pay ? t.replace(m[0], ' ').replace(/^[\s,]*(aur|and)?\s*/, '') : t, list = billPairs(rest.replace(MONTHLY, ' '), st, today), kinds = kindsIn(rest);
+  if (!list.length || kinds.some((k) => (st.bills || []).some((b) => kindsIn(clean(b.name)).includes(k)))) return null;
+  if (!pay && (kinds.filter((k) => list.some((x) => x.name === k)).length < 2)) return null;
+  return { do: 'billset', list, more: kinds.filter((k) => !list.some((x) => x.name === k)), pay: pay || undefined };
+}
 function billTalk(text, t, st, today) {
+  const month = wholeMonth(t, st, today); if (month && (month.pay || !(st.ctx && st.ctx.ask === 'bills'))) return month;
   const on = st.ctx && st.ctx.ask === 'bills' ? st.ctx : null, kinds = kindsIn(t), had = (k) => (st.bills || []).some((b) => (KINDS.find((x) => x[0] === k) || [0, /^$/])[1].test(clean(b.name))), asks = /\?|\b(kitn\w*|kab|kya|kaun|kon|kn|baqi|list|show|reh|bache|left|how|which|what|delete|hata\w*|remove|kaise|kyun)\b/.test(t);
   if (!on) {
     if (asks || PAID.test(t) || amounts(t).length || !OWE.test(t) || !(kinds.length || /\bbills?\b/.test(t))) return null;
