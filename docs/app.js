@@ -328,10 +328,10 @@ async function readSpend(text, items) {
 const planNums = (p) => { const o = []; for (const k in p) if (typeof p[k] === 'number') o.push(p[k], p[k] * 12, p[k] * 6, p[k] * 3, p[k] * 2, Math.round(p[k] / 2)); return o; };
 /* keep every sentence whose amounts are known, and drop only the others */
 function honest(t, ok) {
-  let n = 0; return t.split('\n').map((l) => { const list = /^\s*(\d+[.)]|[-•])\s+/.exec(l), body = list ? l.slice(list[0].length) : l, keep = body.split(/(?<=[.!?])\s+/).filter(ok).join(' ').trim(); return !keep ? '' : list && /\d/.test(list[1]) ? ++n + '. ' + keep : list ? '- ' + keep : keep; }).filter(Boolean).join('\n');
+  let n = 0; return t.split('\n').map((l) => { const list = /^\s*(\d+[.)]|[-•])\s+/.exec(l), body = list ? l.slice(list[0].length) : l, keep = body.replace(/([.!?])\s+/g, '$1\u0001').split('\u0001').filter(ok).join(' ').trim(); return !keep ? '' : list && /\d/.test(list[1]) ? ++n + '. ' + keep : list ? '- ' + keep : keep; }).filter(Boolean).join('\n');
 }
 /* real line breaks, one step on each line */
-const lines = (t) => t.replace(/\\+n/g, '\n').replace(/([.!?:])\s+(?=\d[.)]\s+\S)/g, '$1\n').replace(/\n{2,}/g, '\n');
+const lines = (t) => t.replace(/(Rs\.?\s?-?|PKR\s?)?\b(\d{1,3}(?:,\d{3})+)\b/gi, (m, a, b) => a ? m : 'Rs ' + b).replace(/\\+n/g, '\n').replace(/([.!?:])\s+(?=\d[.)]\s+\S)/g, '$1\n').replace(/\n{2,}/g, '\n');
 async function askAI(text, local, guess, plan) {
   if (!AI || !st.ai || asked || !navigator.onLine) return null; asked = true;
   const s = K.summary(st, today(), 0), stop = new AbortController(); let t = setTimeout(() => stop.abort(), plan ? 7000 : 5000); live = ''; halt = () => stop.abort();
@@ -347,10 +347,12 @@ async function askAI(text, local, guess, plan) {
     const known = new Set(nums(JSON.stringify(facts) + ' ' + local + ' ' + text + ' ' + chat.map((m) => m[1]).join(' '))); K.items(text, st, today()).forEach((x) => known.add(x.amt));
     if (plan) planNums(plan).forEach((n) => known.add(n)); for (let y = 2024; y < 2040; y++) known.add(y); known.delete(NaN); const fine = (x) => !nums(x).some((n) => n >= 100 && !known.has(n));
     /* show the words as they come, but only while every amount in them is known and nothing false is claimed */
-    let all = ''; const part = () => { const m = /"reply"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(all); return m ? lines(m[1]).replace(/\\(.)/g, '$1') : ''; };
+    let all = ''; const plain = () => !/^\s*(```\w*\s*)?\{/.test(all);
+    /* the AI is asked for a fixed form, but in a long chat it may simply talk. That is an answer too */
+    const part = () => { if (plain()) return lines(all.replace(/^\s*["`]+/, '')); const m = /"reply"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(all); return m ? lines(m[1]).replace(/\\(.)/g, '$1') : ''; };
     const read = a.body.getReader(), dec = new TextDecoder(); clearTimeout(t); t = setTimeout(() => stop.abort(), 9000);
     for (;;) { const c = await read.read(); if (c.done) break; all += dec.decode(c.value, { stream: true }); const p = part().replace(/\s*\S*$/, ''); if (p && (local || plan || !CLAIM.test(p))) { const q = fine(p) ? p : honest(p, fine); if (q) paint(q); } }
-    const x0 = all.indexOf('{'), x1 = all.lastIndexOf('}'); let j; try { j = JSON.parse(all.slice(x0, x1 + 1)); } catch (e) { const p = part().trim(); if (!p || !/[.!?]$/.test(p)) return null; j = { reply: p }; }
+    const x0 = all.indexOf('{'), x1 = all.lastIndexOf('}'); let j; if (plain()) j = { reply: all.replace(/^[\s"`]+|[\s"`]+$/g, ''), intent: 'chat' }; else try { j = JSON.parse(all.slice(x0, x1 + 1)); } catch (e) { const p = part().trim(); if (!p || !/[.!?]$/.test(p)) return null; j = { reply: p }; }
     if (typeof j.reply !== 'string' || !j.reply.trim()) return null; const reply = lines(j.reply).replace(/[*#`]/g, '').trim().slice(0, plan ? 1500 : 700); const bad = !fine(reply);
     if (bad && !guess) { const kept = honest(reply, fine); return kept.length > (plan ? 140 : 35) ? { reply: kept, intent: j.intent, actions: [] } : null; }
     return { reply: bad ? '' : reply, intent: j.intent, actions: Array.isArray(j.actions) ? j.actions.filter((x) => x && typeof x.type === 'string').slice(0, 4) : [] };
