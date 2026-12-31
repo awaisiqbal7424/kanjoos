@@ -53,27 +53,29 @@ const words = (r) => { const t = (r && (r.response || (r.choices && r.choices[0]
 /* ---------- voice: sound in, clean Roman Urdu or English out ---------- */
 const SCRIPT = /[\u0600-\u06ff\u0900-\u097f]/;
 const HEAR = '@cf/openai/whisper-large-v3-turbo';
-const HINT = { ur: 'آج میں نے پانچ سو کا پیٹرول، دو سو کی چائے اور فوڈ پانڈا سے آٹھ سو کی بریانی لی۔ بجلی کا بل، کرایہ، سیلری، کیش بیک، ایزی پیسہ۔', hi: 'आज मैंने पाँच सौ का पेट्रोल, दो सौ की चाय और फूडपांडा से आठ सौ की बिरयानी ली। बिजली का बिल, किराया, सैलरी, ईज़ीपैसा।', en: 'I spent 500 rupees on petrol, 200 on chai and 800 on biryani from Foodpanda. Rent, bijli bill, salary, Easypaisa.' };
+const HINT = { ur: 'آج میں نے پانچ سو کا پیٹرول، دو سو کی چائے اور فوڈ پانڈا سے آٹھ سو کی بریانی لی۔ بجلی کا بل، گیس کا بل ہر مہینے بیس تاریخ کو، گھر کا کرایہ، بچوں کی فیس، سیلری آ گئی۔ رکشے والے کو ڈیڑھ سو دیے، برگر منگوایا، سگریٹ۔ کتنے پیسے بچے ہیں؟ چائے ڈیلیٹ کر دو۔', hi: 'आज मैंने पाँच सौ का पेट्रोल, दो सौ की चाय और फूडपांडा से आठ सौ की बिरयानी ली। बिजली का बिल, गैस का बिल हर महीने बीस तारीख को, घर का किराया, बच्चों की फ़ीस, सैलरी आ गई। रिक्शे वाले को डेढ़ सौ दिए, बर्गर मंगवाया, सिगरेट। कितने पैसे बचे हैं? चाय डिलीट कर दो।', en: 'I spent 500 rupees on petrol, 200 on chai and 800 on biryani from Foodpanda. Rent, bijli bill, salary, Easypaisa.' };
 const ROMAN = `Two speech-to-text passes, A and B, heard the same short sentence of a Pakistani person talking to an expense app. Work out what was really said and write it in Roman Urdu.
 - Latin letters only, the way Pakistanis text: "aaj 500 ka petrol dalwaya aur 200 ki chai pi". English words in English spelling: petrol, bill, salary, party, cigarette, delete, zero.
 - Where A and B differ, choose the one that makes sense when talking about money, food, travel, bills, shops or family. "Kitne paise bache hain", "sab kuch zero kar do" and "kis din sab se zyada kharcha hua" are common.
 - Copy every digit number exactly as it is in A or B. Never calculate or change a number.
 - If an amount word is unclear, like "aar sau", use the closest number word: aath sau = 800.
-- Never add, answer, explain or leave out anything. Output only the sentence.`;
+- The sentence can be about anything. Always write it, never comment on it, answer it, explain or leave anything out. Output only the sentence.`;
 const b64 = (u) => { let o = ''; for (let i = 0; i < u.length; i += 32768) o += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(o); };
 async function hear(req, env, send, url) {
   const buf = new Uint8Array(await req.arrayBuffer()); if (buf.length < 2000) return send({ error: 'empty' }, 400); if (buf.length > 2000000) return send({ error: 'too long' }, 413);
   const lang = url.searchParams.get('l') === 'en' ? 'en' : 'ur', audio = b64(buf), t0 = Date.now();
   const pass = async (l) => { const r = await env.AI.run(HEAR, { audio, task: 'transcribe', language: l, vad_filter: true, condition_on_previous_text: false, initial_prompt: HINT[l] }); return digits(String((r && r.text) || '').trim().slice(0, 600)); };
-  const got = await Promise.allSettled(lang === 'en' ? [pass('en')] : [pass('ur'), pass('hi')]), l = got.map((x) => x.status === 'fulfilled' ? x.value : '').filter(Boolean), t1 = Date.now();
+  /* both passes run together; the slower one gets 1.8 seconds more, then we go on without it */
+  const two = (lang === 'en' ? ['en'] : ['ur', 'hi']).map(pass), good = (x) => x.then((v) => v || Promise.reject(new Error('empty'))), limit = Promise.any(two.map(good)).then(() => new Promise((ok) => setTimeout(ok, 1800)), () => {});
+  const got = await Promise.allSettled(two.map((x) => Promise.race([x, limit.then(() => '')]))), l = got.map((x) => x.status === 'fulfilled' ? x.value : '').filter(Boolean), t1 = Date.now();
   if (!l.length) return got.some((x) => x.status === 'fulfilled') ? send({ text: '' }) : send({ error: 'busy' }, 503);
   if (l.every((x) => !SCRIPT.test(x))) return send({ text: l[0], raw: l, ms: [t1 - t0] });
   /* every amount must be one that was heard; a lone "sau" or "hazar" left in the text means the number word was unclear */
-  const known = new Set(l.flatMap(amounts)), vague = l.some((x) => /(سو|ہزار|सौ|सो|हजार|हज़ार)(\s|$|[،۔.])/.test(x)), fine = (t) => t && t.length < 700 && !SCRIPT.test(t) && (vague || amounts(t).every((n) => n < 100 || known.has(n)));
+  const known = new Set(l.flatMap(amounts)), vague = l.some((x) => /(سو|ہزار|सौ|सो|हजार|हज़ार)(\s|$|[،۔.])/.test(x)), long = Math.max(...l.map((x) => x.length)), fine = (t) => t && t.length < long * 1.9 + 30 && !/\b(provided text|the sentence|the text|expense app|cannot be|transcri\w*)\b/i.test(t) && !SCRIPT.test(t) && (vague || amounts(t).every((n) => n < 100 || known.has(n)));
   const ask = async (model) => { const t = words(await env.AI.run(model, { messages: [{ role: 'system', content: ROMAN }, { role: 'user', content: l.map((x, i) => 'AB'[i] + ': ' + x).join('\n') }], max_tokens: 220, temperature: 0, chat_template_kwargs: { enable_thinking: false } })).replace(/^["']|["']$/g, '').trim(); if (!fine(t)) throw new Error('bad'); return t; };
   /* the second model starts only if the first is slow or wrong */
   let late; const first = ask(MODELS[0]), wait = new Promise((ok) => { late = setTimeout(ok, 2500); first.catch(ok); }), second = wait.then(() => ask(MODELS[1]));
-  second.catch(() => {}); try { const text = await Promise.any([first, second]); clearTimeout(late); return send({ text, raw: l, ms: [t1 - t0, Date.now() - t1] }); } catch (e) { return send({ text: l[l.length - 1], raw: l, ms: [t1 - t0, Date.now() - t1] }); }
+  second.catch(() => {}); try { const text = await Promise.any([first, second]); clearTimeout(late); return send({ text, raw: l, unsure: amounts(text).some((n) => n >= 100 && !known.has(n)) || undefined, ms: [t1 - t0, Date.now() - t1] }); } catch (e) { return send({ text: l[l.length - 1], raw: l, ms: [t1 - t0, Date.now() - t1] }); }
 }
 
 const TYPES = ['plan', 'expense', 'income', 'change', 'delete', 'set', 'bill', 'reset'];

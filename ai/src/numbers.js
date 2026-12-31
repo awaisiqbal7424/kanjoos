@@ -8,9 +8,12 @@ const ONE = new Map(), MUL = new Map(), FRAC = new Map();
 [['سو', 100], ['سؤ', 100], ['सौ', 100], ['सो', 100], ['ہزار', 1000], ['हजार', 1000], ['لاکھ', 1e5], ['लाख', 1e5], ['کروڑ', 1e7], ['करोड', 1e7]].forEach((x) => MUL.set(flat(x[0]), x[1]));
 [['ڈھائی', 'dhai'], ['دھائی', 'dhai'], ['ढाई', 'dhai'], ['ڈیڑھ', 'derh'], ['دیڑھ', 'derh'], ['डेढ', 'derh'], ['ساڑھے', 'half'], ['साढे', 'half'], ['पौने', 'less'], ['پونے', 'less'], ['सवा', 'more'], ['سوا', 'more']].forEach((x) => FRAC.set(flat(x[0]), x[1]));
 
+/* what these words sound like when they are misheard, only trusted right before "sau" or "hazar" */
+const ALIKE = new Map([['آر', 'آٹھ'], ['آٹ', 'آٹھ'], ['دیر', 'ڈیڑھ'], ['دیڑ', 'ڈیڑھ'], ['ڈیر', 'ڈیڑھ'], ['پان', 'پانچ'], ['پانج', 'پانچ'], ['نوہ', 'نو'], ['ساڑے', 'ساڑھے'], ['آر'.normalize(), 'آٹھ'], ['आर', 'आठ'], ['आट', 'आठ'], ['दीर', 'डेढ'], ['देर', 'डेढ'], ['डेड', 'डेढ'], ['थाई', 'ढाई'], ['धाई', 'ढाई'], ['नौए', 'नौ'], ['साहे', 'साढे']].map((x) => [flat(x[0]), x[1]]));
 export function digits(text) {
   const t = String(text).replace(/[۰-۹]/g, (c) => c.charCodeAt(0) - 0x6f0).replace(/[٠-٩]/g, (c) => c.charCodeAt(0) - 0x660).replace(/[०-९]/g, (c) => c.charCodeAt(0) - 0x966).replace(/(\d),(?=\d{2,3}(\D|$))/g, '$1').replace(/(\d)(?=[\u0600-\u06ff\u0900-\u097f])/g, '$1 ');
   const p = t.split(/(\s+)/), W = (i) => flat((p[i] || '').replace(/[،۔,.!?؟।]+$/, '')), num = (i) => /^\d+(\.\d+)?$/.test(W(i)) ? Number(W(i)) : ONE.has(W(i)) ? ONE.get(W(i)) : null, stop = (i) => /[،۔,.!?؟।]$/.test(p[i] || '');
+  for (let i = 0; i < p.length; i += 2) if (ALIKE.has(W(i)) && (MUL.has(W(i + 2)) || MUL.has(W(i + 4)))) p[i] = ALIKE.get(W(i));
   const out = [];
   for (let i = 0; i < p.length; i++) {
     /* one part: "paanch sau", "dhai hazar", "saadhe teen sau" */

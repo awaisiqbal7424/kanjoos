@@ -176,7 +176,7 @@ const titleOf = (m) => K.cap(((m.find((x) => !x.k && x.text) || {}).text || 'New
 function shelve() {
   const m = st.chat.filter((x) => x.text).map((x) => ({ k: x.k, text: x.text, d: x.d, rows: x.rows }));
   if (m.some((x) => !x.k)) { st.old.push({ at: Date.now(), title: titleOf(m), m: m.slice(-60) }); st.old = st.old.slice(-40); }
-  stopVoice('drop'); st.chat = []; st.ctx = null; draft = '';
+  stopVoice('drop'); if (writing) writing.stop(); st.chat = []; st.ctx = null; draft = '';
 }
 function newChat() { if (thinking || busy) return toast('One moment, Kanjoos is still answering.'); shelve(); tab = 'chat'; save(); render(true); }
 function openChat(c) { if (thinking || busy) return toast('One moment, Kanjoos is still answering.'); shelve(); st.old = st.old.filter((x) => x !== c); st.chat = c.m; tab = 'chat'; save(); render(true); }
@@ -425,16 +425,65 @@ function voiceHelp() {
 function voice() {
   if (N) return N.startVoice(st.voice);
   if (rec) return stopVoice('keep');
+  if (AI && st.ai && navigator.onLine && navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder && st.hear !== false) {
+    if (st.hear) return record2();
+    return sheet('Clearer voice', (close) => [h('div', {}, 'Your phone\'s own voice reader is weak in Urdu. Kanjoos can use a free online speech AI that understands Urdu, English and a mix of both.'), h('div', { class: 'mut sm' }, 'Your recording goes to Cloudflare only to be written down. Kanjoos does not save it.'), h('button', { class: 'bigb', onclick: () => { st.hear = true; save(); close(); record2(); } }, 'Use clearer voice'), h('button', { class: 'bigb soft', onclick: () => { st.hear = false; save(); close(); voice(); } }, 'Use my phone\'s voice')]);
+  }
   const R = window.SpeechRecognition || window.webkitSpeechRecognition; if (!R) return voiceHelp();
   typed = draft.trim();
   /* iPhone has no Urdu voice, but its Hindi voice understands spoken Urdu */
   listen(R, st.voice === 'ur-PK' ? (iOS ? ['hi-IN', 'en-IN'] : ['ur-PK', 'hi-IN']) : ['en-IN', 'en-US'], 0);
 }
+/* ---------- clearer voice: record, make a small clean sound file, let the speech AI write it ---------- */
+let writing = null;
+async function record2() {
+  typed = draft.trim(); heard = ''; const r = rec = { mic: 1, how: '' }; redraw();
+  try {
+    const C = window.AudioContext || window.webkitAudioContext, ctx = r.ctx = new C(); if (ctx.state === 'suspended') ctx.resume().catch(() => { });
+    const stream = r.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+    if (rec !== r) return shutMic(r);
+    const type = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'].find((x) => MediaRecorder.isTypeSupported(x)), m = r.m = new MediaRecorder(stream, type ? { mimeType: type } : undefined), parts = [];
+    m.ondataavailable = (e) => { if (e.data && e.data.size) parts.push(e.data); }; m.onstop = () => { shutMic(r, true); written(r, new Blob(parts, { type: m.mimeType })); };
+    const an = ctx.createAnalyser(); an.fftSize = 1024; ctx.createMediaStreamSource(stream).connect(an); const buf = new Uint8Array(an.fftSize), t0 = Date.now(); let floor = 0.02, spoke = 0, quiet = t0;
+    m.start();
+    r.tick = setInterval(() => {
+      an.getByteTimeDomainData(buf); let q = 0; for (const v of buf) q += (v - 128) * (v - 128); const lv = Math.sqrt(q / buf.length) / 128, now = Date.now(), loud = lv > Math.max(0.018, floor * 2.4);
+      if (!loud) floor = Math.min(0.08, floor * 0.95 + lv * 0.05); else { quiet = now; spoke += 100; }
+      const w = $('.wave'), e = $('.heard'); if (w) Array.from(w.children).forEach((i, k) => { i.style.height = Math.min(24, 5 + lv * 130 * (0.6 + 0.4 * Math.sin(now / 90 + k * 1.7))) + 'px'; });
+      const sec = Math.floor((now - t0) / 1000); if (e) { e.textContent = (spoke ? 'Listening ' : 'Speak now ') + '0:' + String(sec).padStart(2, '0'); }
+      /* finished speaking, or half a minute is over */
+      if ((spoke > 300 && now - quiet > 2200) || sec >= 30) stopVoice('send'); else if (!spoke && sec >= 9) { stopVoice('drop'); toast('I heard nothing. Tap the mic and try again.'); }
+    }, 100);
+  } catch (e) { shutMic(r); if (rec === r) { rec = null; draft = typed; typed = ''; redraw(); } if (e && e.name === 'NotAllowedError') toast('Allow the microphone for Kanjoos in your phone settings, then try again.'); else { st.hear = false; toast('This phone cannot record here. Using its own voice reader.'); voice(); } }
+}
+function shutMic(r, keep) { clearInterval(r.tick); if (r.stream) r.stream.getTracks().forEach((t) => t.stop()); if (r.ctx && !keep) r.ctx.close().catch(() => { }); }
+/* any recording becomes a clear, even-volume 16 kHz file that the speech AI likes best */
+async function wav(ctx, blob) {
+  const a = await blob.arrayBuffer(), src = await new Promise((ok, no) => { const p = ctx.decodeAudioData(a, ok, no); if (p && p.then) p.then(ok, no); }), n = Math.max(1, Math.ceil(src.duration * 16000)), O = window.OfflineAudioContext || window.webkitOfflineAudioContext, off = new O(1, n, 16000), s = off.createBufferSource(), hp = off.createBiquadFilter();
+  hp.type = 'highpass'; hp.frequency.value = 80; s.buffer = src; s.connect(hp); hp.connect(off.destination); s.start(); const d = (await off.startRendering()).getChannelData(0); let top = 0; for (const v of d) top = Math.max(top, Math.abs(v)); if (top < 0.004) return null;
+  const g = Math.min(12, 0.9 / top), v = new DataView(new ArrayBuffer(44 + d.length * 2)), T = (o, x) => { for (let i = 0; i < x.length; i++) v.setUint8(o + i, x.charCodeAt(i)); };
+  T(0, 'RIFF'); v.setUint32(4, 36 + d.length * 2, true); T(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); T(36, 'data'); v.setUint32(40, d.length * 2, true);
+  for (let i = 0; i < d.length; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, d[i] * g)) * 32767, true); return v.buffer;
+}
+async function written(r, blob) {
+  const how = r.how, before = r.typed; if (how === 'drop') return r.ctx.close().catch(() => { });
+  const stop = new AbortController(), me = writing = { stop: () => { stop.abort(); if (writing === me) { writing = null; draft = before; redraw(); } } }; redraw(); const t = setTimeout(() => stop.abort(), 22000);
+  let text = '', unsure = false, bad = false;
+  try { /* if the phone cannot open its own recording, send it as it is */
+    let f, kind = 'audio/wav'; try { f = await wav(r.ctx, blob); } catch (e) { f = blob; kind = blob.type || 'audio/mp4'; }
+    if (f) { const a = await fetch(AI + 'hear?l=' + (st.voice === 'en-PK' ? 'en' : 'ur'), { method: 'POST', headers: { 'content-type': kind }, body: f, signal: stop.signal }); if (!a.ok) throw 0; const j = await a.json(); text = K.roman(String(j.text || '')).trim(); unsure = !!j.unsure; } } catch (e) { bad = true; }
+  clearTimeout(t); r.ctx.close().catch(() => { }); if (writing !== me) return; writing = null; const all = (before + ' ' + text).trim();
+  if (!text) { draft = before; redraw(); return toast(bad ? 'The speech AI did not answer. Try again, or type it.' : 'I heard nothing. Tap the mic and try again.'); }
+  if (how === 'send' && !unsure && tab === 'chat') { draft = ''; return send(all); }
+  draft = all; if (tab === 'chat') redraw(); if (unsure) toast('I am not sure about the amount. Check it, then send.');
+}
 const redraw = () => { const c = $('.comp'); if (c) c.replaceWith(composer()); };
 const spoken = () => (typed + ' ' + K.roman(heard)).trim();
 /* send: send what was heard now. keep: put it in the box to edit. drop: forget it. */
 function stopVoice(how) {
-  const r = rec, t = spoken(); if (!r) return; rec = null; clearTimeout(hush); clearTimeout(r.late); try { if (how === 'drop') r.abort(); else r.stop(); } catch (e) { }
+  const r = rec, t = spoken(); if (!r) return; rec = null;
+  if (r.mic) { r.how = how; r.typed = typed; typed = ''; draft = how === 'drop' ? r.typed : ''; if (r.m && r.m.state !== 'inactive') r.m.stop(); else { shutMic(r); draft = r.typed; } return redraw(); }
+  clearTimeout(hush); clearTimeout(r.late); try { if (how === 'drop') r.abort(); else r.stop(); } catch (e) { }
   heard = ''; draft = how === 'keep' ? t : how === 'drop' ? typed : ''; typed = '';
   if (how === 'send' && t) return send(t); redraw(); if (how === 'send') toast('I heard nothing. Tap the mic and try again.');
 }
@@ -500,8 +549,9 @@ function chatTab() {
   return h('div', { class: 'body', id: 'log' }, log);
 }
 function composer() {
+  if (writing) return h('div', { class: 'comp' }, h('form', { class: 'rec', onsubmit: (e) => e.preventDefault() }, h('button', { class: 'rb', type: 'button', 'aria-label': 'Cancel', onclick: () => writing && writing.stop() }, ic('x', 22)), h('div', { class: 'dots', style: 'padding-left:6px' }, h('i'), h('i'), h('i')), h('div', { class: 'heard mut', role: 'status' }, 'Writing what you said')));
   if (rec) return h('div', { class: 'comp' }, h('form', { class: 'rec', onsubmit: (e) => { e.preventDefault(); stopVoice('send'); } }, h('button', { class: 'rb', type: 'button', 'aria-label': 'Cancel recording', onclick: () => stopVoice('drop') }, ic('x', 22)),
-    h('div', { class: 'wave', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i')), h('div', { class: 'heard' + (heard ? '' : ' mut'), role: 'status' }, heard ? spoken() : 'Starting the mic'),
+    h('div', { class: 'wave' + (rec.mic ? ' live' : ''), 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i')), h('div', { class: 'heard' + (heard ? '' : ' mut'), role: 'status' }, heard ? spoken() : 'Starting the mic'),
     h('button', { class: 'rb', type: 'button', 'aria-label': 'Pause and edit', onclick: () => stopVoice('keep') }, ic('pause', 22)), h('button', { class: 'go on', type: 'submit', 'aria-label': 'Send what I said' }, ic('up', 22))));
   const file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: (e) => { const f = e.target.files[0]; e.target.value = ''; receipt(f); } });
   const go = h('button', { class: 'go', type: 'submit' }), inp = h('input', { id: 'say', autocomplete: 'off', autocapitalize: 'none', enterkeyhint: 'send', placeholder: 'Ask Kanjoos', 'aria-label': 'Say or type what you spent' });
@@ -640,7 +690,7 @@ function setTab() {
   box.append(
     h('div', {}, h('div', { class: 'b' }, 'My data'), h('div', { class: 'mut sm' }, 'Your records are saved on this phone. Save a backup every week.'), lineB('History of changes', history), lineB('Save a backup file', () => { share('kanjoos-backup-' + today() + '.json', 'application/json', JSON.stringify(st)); }), lineB('Restore from a backup', () => restore.click()), lineB('Export for Excel', () => share('kanjoos-' + today() + '.csv', 'text/csv', '\ufeff' + K.csv(st))),
       lineB('Delete everything', () => sheet('Delete everything?', (close) => [h('div', {}, 'All expenses, income and chat will be gone from this phone. You cannot undo this unless you have a backup.'), h('button', { class: 'bigb red', onclick: () => { close(); const th = st.theme; st = K.fresh(); shot = null; st.theme = th; try { localStorage.removeItem(KEY); } catch (e) { } if (N) N.clearAll(); tab = 'chat'; back = 0; render(); } }, 'Delete everything')]), true)),
-    AI ? h('div', {}, h('div', { class: 'b' }, 'Kanjoos AI'), sw('Use Kanjoos AI', 'Sends your messages, totals and recent expenses to a free online AI, never pasted bank messages. Off keeps everything on this phone.', st.ai, (v) => { st.ai = v; })) : null,
+    AI ? h('div', {}, h('div', { class: 'b' }, 'Kanjoos AI'), sw('Use Kanjoos AI', 'Sends your messages, totals and recent expenses to a free online AI, never pasted bank messages. Off keeps everything on this phone.', st.ai, (v) => { st.ai = v; }), N ? null : sw('Clearer voice', 'Sends your voice recording to a free online speech AI to be written down. It is not saved. Needs Kanjoos AI.', st.hear, (v) => { st.hear = v; })) : null,
     h('div', {}, h('div', { class: 'b' }, 'Voice language'), h('div', { class: 'wrap', style: 'padding-top:8px' }, [['ur-PK', 'Urdu'], ['en-PK', 'English']].map((v) => h('button', { class: 'pill' + (st.voice === v[0] ? ' sel' : ''), 'aria-pressed': String(st.voice === v[0]), onclick: () => { st.voice = v[0]; save(); render(); } }, v[1])))));
   box.append(h('div', { class: 'mut sm', style: 'text-align:center;padding:8px 0' }, 'Kanjoos is for everyone.'));
   const restore = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async (e) => { try { const v = K.valid(JSON.parse(await e.target.files[0].text())); if (!v) throw 0; sheet('Use this backup?', (close) => [h('div', {}, 'It has ' + v.tx.length + ' records. It will replace what is on this phone now.'), h('button', { class: 'bigb', onclick: () => { close(); st = v; st.setup = true; shot = null; K.note(st, [['Backup restored', '', v.tx.length + ' records']], Date.now()); save(); pushRemind(); tab = 'month'; render(); toast('Backup restored.'); } }, 'Use it')]); } catch (x) { toast('That file is not a Kanjoos backup.'); } e.target.value = ''; } });
@@ -726,7 +776,7 @@ if (!N && 'serviceWorker' in navigator && /^https:|^http:\/\/(localhost|127)/.te
   /* a new version loads only as the app opens or comes back, before anything is touched, never with the keyboard open */
   const had = navigator.serviceWorker.controller; let fresh = false, used = false;
   const touch = () => { used = true; }; ['pointerdown', 'keydown', 'focusin'].forEach((n) => addEventListener(n, touch, true));
-  const swap = () => { const e = document.activeElement; if (!fresh || used || document.hidden || draft || thinking || rec || (e && /^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName)) || $('#layer').firstChild || tab === 'setup') return; fresh = false; save(); location.reload(); };
+  const swap = () => { const e = document.activeElement; if (!fresh || used || document.hidden || draft || thinking || rec || writing || (e && /^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName)) || $('#layer').firstChild || tab === 'setup') return; fresh = false; save(); location.reload(); };
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) { fresh = true; swap(); } });
   document.addEventListener('visibilitychange', () => { if (document.hidden) { stopVoice('keep'); const e = document.activeElement; if (e && e.blur) e.blur(); } else { used = false; setTimeout(swap, 60); } });
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((g) => document.addEventListener('visibilitychange', () => { if (!document.hidden) g.update().catch(() => { }); })).catch(() => { });
