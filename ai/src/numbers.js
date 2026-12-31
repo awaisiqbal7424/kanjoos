@@ -9,7 +9,7 @@ const ONE = new Map(), MUL = new Map(), FRAC = new Map();
 [['ڈھائی', 'dhai'], ['دھائی', 'dhai'], ['ढाई', 'dhai'], ['ڈیڑھ', 'derh'], ['دیڑھ', 'derh'], ['डेढ', 'derh'], ['ساڑھے', 'half'], ['साढे', 'half'], ['पौने', 'less'], ['پونے', 'less'], ['सवा', 'more'], ['سوا', 'more']].forEach((x) => FRAC.set(flat(x[0]), x[1]));
 
 /* what these words sound like when they are misheard, only trusted right before "sau" or "hazar" */
-const ALIKE = new Map([['آر', 'آٹھ'], ['آٹ', 'آٹھ'], ['دیر', 'ڈیڑھ'], ['دیڑ', 'ڈیڑھ'], ['ڈیر', 'ڈیڑھ'], ['پان', 'پانچ'], ['پانج', 'پانچ'], ['نوہ', 'نو'], ['ساڑے', 'ساڑھے'], ['آر'.normalize(), 'آٹھ'], ['आर', 'आठ'], ['आट', 'आठ'], ['दीर', 'डेढ'], ['देर', 'डेढ'], ['डेड', 'डेढ'], ['थाई', 'ढाई'], ['धाई', 'ढाई'], ['नौए', 'नौ'], ['साहे', 'साढे']].map((x) => [flat(x[0]), x[1]]));
+const ALIKE = new Map([['آر', 'آٹھ'], ['آٹ', 'آٹھ'], ['دیر', 'ڈیڑھ'], ['دیڑ', 'ڈیڑھ'], ['ڈیر', 'ڈیڑھ'], ['پان', 'پانچ'], ['پاچ', 'پانچ'], ['پاس', 'پانچ'], ['पास', 'पांच'], ['पान', 'पांच'], ['پانج', 'پانچ'], ['نوہ', 'نو'], ['ساڑے', 'ساڑھے'], ['آر'.normalize(), 'آٹھ'], ['आर', 'आठ'], ['आट', 'आठ'], ['दीर', 'डेढ'], ['देर', 'डेढ'], ['डेड', 'डेढ'], ['थाई', 'ढाई'], ['धाई', 'ढाई'], ['नौए', 'नौ'], ['साहे', 'साढे']].map((x) => [flat(x[0]), x[1]]));
 export function digits(text) {
   const t = String(text).replace(/[۰-۹]/g, (c) => c.charCodeAt(0) - 0x6f0).replace(/[٠-٩]/g, (c) => c.charCodeAt(0) - 0x660).replace(/[०-९]/g, (c) => c.charCodeAt(0) - 0x966).replace(/(\d),(?=\d{2,3}(\D|$))/g, '$1').replace(/(\d)(?=[\u0600-\u06ff\u0900-\u097f])/g, '$1 ');
   const p = t.split(/(\s+)/), W = (i) => flat((p[i] || '').replace(/[،۔,.!?؟।]+$/, '')), num = (i) => /^\d+(\.\d+)?$/.test(W(i)) ? Number(W(i)) : ONE.has(W(i)) ? ONE.get(W(i)) : null, stop = (i) => /[،۔,.!?؟।]$/.test(p[i] || '');
@@ -27,6 +27,8 @@ export function digits(text) {
       else if (num(j) !== null) { v = num(j); k = j + 2; }
       if (v === null || stop(k - 2)) return null; const m = MUL.get(W(k)); return m && m < max ? { v: v * m, m, e: k } : null;
     };
+    /* "12000 paanch sau": the thousands came as digits already */
+    if (/^\d+000$/.test(p[i]) && !stop(i)) { const b = part(i + 2, 1000); if (b && b.v < 1000) { out.push(String(Number(p[i]) + b.v) + ((p[b.e] || '').match(/[،۔,.!?؟।]+$/) || [''])[0]); i = b.e; continue; } }
     let a = part(i, Infinity); if (!a) { out.push(p[i]); continue; }
     let sum = a.v, e = a.e; while (!stop(e)) { const b = part(e + 2, a.m); if (!b) break; sum += b.v; a = b; e = b.e; }
     if (!stop(e) && a.m >= 100) { const n = num(e + 2); if (n !== null && n >= 10 && n < 100 && !MUL.has(W(e + 4))) { sum += n; e += 2; } }

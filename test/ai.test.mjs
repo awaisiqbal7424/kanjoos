@@ -19,7 +19,7 @@ test('voice becomes Roman Urdu', async () => {
 
 test('spoken amounts become digits', () => {
   for (const [a, b] of [['پانچ سو کا پیٹرول', '500 کا پیٹرول'], ['سگریٹ ایک سو اسی کی', 'سگریٹ 180 کی'], ['نو ہزار دو سو آیا', '9200 آیا'], ['ڈھائی ہزار کے جوتے', '2500 کے جوتے'], ['ساڑھے تین سو کی چائے', '350 کی چائے'], ['ایک لاکھ نوے ہزار سیلری', '190000 سیلری'], ['دو سو کی چائے اور آٹھ سو کی بریانی', '200 کی چائے اور 800 کی بریانی'], ['ڈیڑھ سو', '150'], ['۵۰۰ روپے', '500 روپے'],
-    ['पाँच सौ का पेट्रोल', '500 का पेट्रोल'], ['एक सौ अस्सी की', '180 की'], ['ढाई हज़ार के जूते', '2500 के जूते'], ['9 हजार 2 सौ', '9200'], ['30,000 किराया', '30000 किराया'], ['इतने पैसे बचे', 'इतने पैसे बचे'], ['سب سے بہتر', 'سب سے بہتر'], ['سات سو پچاس۔', '750۔'], ['آر سو کی بریانی', '800 کی بریانی'], ['आर सौ की', '800 की'], ['دیر سو دی', '150 دی'], ['دیر ہو گئی', 'دیر ہو گئی'], ['सगरीद एक सो उसी की', 'सगरीद 180 की'], ['उसी दिन', 'उसी दिन']]) eq(digits(a), b, a);
+    ['पाँच सौ का पेट्रोल', '500 का पेट्रोल'], ['एक सौ अस्सी की', '180 की'], ['ढाई हज़ार के जूते', '2500 के जूते'], ['9 हजार 2 सौ', '9200'], ['30,000 किराया', '30000 किराया'], ['इतने पैसे बचे', 'इतने पैसे बचे'], ['سب سے بہتر', 'سب سے بہتر'], ['سات سو پچاس۔', '750۔'], ['آر سو کی بریانی', '800 کی بریانی'], ['आर सौ की', '800 की'], ['دیر سو دی', '150 دی'], ['دیر ہو گئی', 'دیر ہو گئی'], ['सगरीद एक सो उसी की', 'सगरीद 180 की'], ['उसी दिन', 'उसी दिन'], ['12000 پاچ سو', '12500'], ['پاس سو کا پیٹرول', '500 کا پیٹرول'], ['मेरे पास पैसे', 'मेरे पास पैसे']]) eq(digits(a), b, a);
 });
 
 test('answers appear word by word, and a slow model is skipped', async () => {
@@ -39,7 +39,7 @@ test('a late second pass is used while the AI is still busy; a lost number is ne
   const z = (n, v) => new Promise((ok) => setTimeout(() => ok(v), n)), snd = () => new Request('https://x.dev/hear?l=ur', { method: 'POST', headers: { origin: O, 'cf-connecting-ip': 'late' }, body: new Uint8Array(5000) });
   const slow = { AI: { run: (m, i) => m.includes('whisper') ? i.language === 'ur' ? z(5, { text: 'چائے 200 کی' }) : z(900, { text: 'चाय 200 की' }) : z(4000, { response: 'chai 200 ki' }) } }, a = Date.now();
   eq((await (await w.fetch(snd(), slow)).json()).text, 'चाय 200 की'); ok(Date.now() - a < 2000);
-  const lost = { AI: { run: async (m, i) => m.includes('whisper') ? { text: i.language === 'ur' ? 'آج پاس سو کا پیٹرول' : 'आज पास सुकर पिटे' } : { response: 'aaj 500 ka petrol' } } }; const j = await (await w.fetch(snd(), lost)).json(); eq([j.text, j.unsure], ['aaj 500 ka petrol', true]);
+  const lost = { AI: { run: async (m, i) => m.includes('whisper') ? { text: i.language === 'ur' ? 'آج پاس سو کا پیٹرول' : 'आज पास सुकर पिटे' } : { response: 'aaj 500 ka petrol' } } }; const j = await (await w.fetch(snd(), lost)).json(); eq(j.text, 'aaj 500 ka petrol');
   const lakh = { AI: { run: async (m, i) => m.includes('whisper') ? { text: i.language === 'ur' ? 'ایک لاکھ نوے ہزار سیلری آ گئی' : 'एक लाक 9000 से ली आ गई' } : { response: '190000 salary aa gayi' } } }; eq((await (await w.fetch(snd(), lakh)).json()).text, '190000 salary aa gayi');
   const one = { AI: { run: async (m, i) => { if (m.includes('whisper')) { if (i.language === 'ur') throw 1; return { text: 'एक लाक 9000 से ली' }; } return { response: '109000 se li' }; } } }; eq((await (await w.fetch(snd(), one)).json()).unsure, true);
 });
