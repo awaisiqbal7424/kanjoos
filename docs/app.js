@@ -1,4 +1,4 @@
-/* Kanjoos: the screens. Money logic is in core.js. Everything is saved on this device only. */
+/* Kanjoos: the screens. Money logic is in core.js. Everything is saved on this device, and in the person's account if they log in. */
 (function () {
 'use strict';
 const K = window.K, N = window.KanjoosNative || null, KEY = 'kanjoos', $ = (s) => document.querySelector(s);
@@ -19,6 +19,7 @@ function save() {
   if (st.setup) K.keepPlan(st, today());
   try { localStorage.setItem(KEY, JSON.stringify(st)); saveOk = true; }
   catch (e) { st.chat.forEach((m) => { delete m.img; }); try { localStorage.setItem(KEY, JSON.stringify(st)); saveOk = true; } catch (e2) { if (saveOk) toast('This phone could not save. Export a backup now.'); saveOk = false; } }
+  later();
 }
 /* small helper: builds elements, always as text, never as HTML */
 function h(tag, p, ...kids) {
@@ -174,7 +175,7 @@ function restore() {
 const titleOf = (m) => K.cap(((m.find((x) => !x.k && x.text) || {}).text || 'New chat').replace(/\s+/g, ' ').slice(0, 60));
 /* the open chat goes into the list, so nothing is lost */
 function shelve() {
-  const m = st.chat.filter((x) => x.text).map((x) => ({ k: x.k, text: x.text, d: x.d, rows: x.rows }));
+  const m = st.chat.filter((x) => x.text).map((x) => ({ k: x.k, secret: x.secret, text: x.text, d: x.d, rows: x.rows }));
   if (m.some((x) => !x.k)) { st.old.push({ at: Date.now(), title: titleOf(m), m: m.slice(-60) }); st.old = st.old.slice(-40); }
   stopVoice('drop'); if (writing) writing.stop(); st.chat = []; st.ctx = null; draft = '';
 }
@@ -313,7 +314,7 @@ async function askAI(text, local, guess) {
   const g = guess ? K.summary(Object.assign({}, st, { tx: st.tx.concat(guess.map((y) => { const b = K.billFor(st, today(), y.name, y.amt); return { t: b && b.dup ? 'pay' : 'out', amt: y.amt, cat: y.cat, name: y.name, d: y.d || today(), bill: b ? b.id : undefined }; })) }), today(), 0) : null, later = (left) => s.daysLeft > 1 ? Math.max(0, Math.floor(left / (s.daysLeft - 1) / 10) * 10) : 0, often = {};
   st.tx.forEach((x) => { if (x.t === 'out' && x.d >= K.addDays(today(), -30)) { const k = x.name, o = often[k] = often[k] || [0, 0]; o[0]++; o[1] += x.amt; } });
   const habits = Object.keys(often).filter((k) => often[k][0] > 1).sort((x, y) => often[y][0] - often[x][0]).slice(0, 5).map((k) => k + ': ' + often[k][0] + ' times, ' + often[k][1]);
-  const facts = { today: today(), newMonthStarts: s.c.end, perDayFromTomorrow: later(s.left), habits, afterGuess: g ? { leftToday: g.leftToday, leftThisMonth: g.left, perDayFromTomorrow: later(g.left) } : undefined, billsSetAside: s.reserved, mostExpensiveDay: (() => { const b = K.byDay(st, today(), 0); return b.top ? { date: longDay(b.top), amount: b.amt } : null; })(), bills: s.bills.map((b) => ({ name: b.name, amount: b.amt, due: b.due, paid: !!b.paid, startsNextMonth: b.later })), dailyLimitIsMine: s.mine, income: s.income, savingsGoal: st.goal, spent: s.spent, saved: s.saved, leftThisMonth: s.left, leftToday: s.leftToday, dailyLimit: Math.round(s.perDay), daysLeft: s.daysLeft, byCategory: s.cats, recent: s.tx.slice(-10).map((x) => [x.d, x.t === 'out' ? x.cat : x.t === 'in' ? 'Income' : x.t === 'pay' ? 'Card payment' : 'Saved', x.name, x.amt]) };
+  const facts = { name: first() || undefined, today: today(), newMonthStarts: s.c.end, perDayFromTomorrow: later(s.left), habits, afterGuess: g ? { leftToday: g.leftToday, leftThisMonth: g.left, perDayFromTomorrow: later(g.left) } : undefined, billsSetAside: s.reserved, mostExpensiveDay: (() => { const b = K.byDay(st, today(), 0); return b.top ? { date: longDay(b.top), amount: b.amt } : null; })(), bills: s.bills.map((b) => ({ name: b.name, amount: b.amt, due: b.due, paid: !!b.paid, startsNextMonth: b.later })), dailyLimitIsMine: s.mine, income: s.income, savingsGoal: st.goal, spent: s.spent, saved: s.saved, leftThisMonth: s.left, leftToday: s.leftToday, dailyLimit: Math.round(s.perDay), daysLeft: s.daysLeft, byCategory: s.cats, recent: s.tx.slice(-10).map((x) => [x.d, x.t === 'out' ? x.cat : x.t === 'in' ? 'Income' : x.t === 'pay' ? 'Card payment' : 'Saved', x.name, x.amt]) };
   const chat = st.chat.filter((m) => m.text && !m.secret).slice(-14).filter((m) => m.text !== text && m.text !== local).slice(-12).map((m) => [m.k ? 1 : 0, m.text.slice(0, 240)]);
   try {
     const a = await fetch(AI, { method: 'POST', headers: { 'content-type': 'application/json' }, signal: stop.signal, body: JSON.stringify({ text: text.slice(0, 400), lang: st.lang, local, facts, chat, guess: guess ? guess.map((y) => [y.amt, y.name, y.cat]) : undefined }) });
@@ -542,7 +543,7 @@ function kbubble(m) {
     m.acts ? h('div', { class: 'wrap' }, m.acts.map((a, i) => h('button', { class: 'pill' + (i === 0 && m.acts.length < 4 ? ' dk' : ''), onclick: () => act(m, a[1], a[2]) }, a[0]))) : null));
 }
 function chatTab() {
-  if (!st.chat.length && !busy) return h('div', { class: 'body' }, h('div', { class: 'hero' }, face(140), h('h1', {}, 'What did you spend today?'), h('div', { class: 'wrap' }, ['200 chai', '500 petrol', 'How can I save more?'].map((t) => h('button', { class: 'pill', onclick: () => { if (/afford|How/.test(t)) return send(t); const i = $('#say'); draft = t; render(); const j = $('#say'); j.focus(); } }, t)))));
+  if (!st.chat.length && !busy) return h('div', { class: 'body' }, h('div', { class: 'hero' }, face(140), h('h1', {}, first() ? first() + ', what did you spend today?' : 'What did you spend today?'), h('div', { class: 'wrap' }, ['200 chai', '500 petrol', 'How can I save more?'].map((t) => h('button', { class: 'pill', onclick: () => { if (/afford|How/.test(t)) return send(t); const i = $('#say'); draft = t; render(); const j = $('#say'); j.focus(); } }, t)))));
   let d = ''; const log = h('div', { class: 'log' });
   st.chat.slice(-60).forEach((m) => { if (m.d !== d) { d = m.d; log.append(h('div', { class: 'when' }, K.cap(niceDay(d)))); } log.append(m.k ? kbubble(m) : h('div', { class: 'me' }, m.img ? h('img', { src: m.img, alt: 'Your receipt photo' }) : m.text)); });
   if (busy || (thinking && !(st.chat[st.chat.length - 1] || {}).wait)) log.append(kbubble({ wait: 1 }));
@@ -687,13 +688,15 @@ function setTab() {
   box.append(h('div', { class: 'yel' }, h('div', { style: 'display:flex;justify-content:space-between;align-items:center' }, h('span', {}, 'Remind me every day at'), h('input', { type: 'checkbox', class: 'sw', 'aria-label': 'Daily reminder', checked: st.remind.on, onchange: (e) => { st.remind.on = e.target.checked; pushRemind(); save(); } })), h('div', { style: 'font-size:44px;line-height:52px;font-weight:600;letter-spacing:-1px' }, nice), h('div', { class: 'wrap', style: 'padding-top:6px' }, h('span', { class: 'pill', style: 'position:relative;background:#15171C;color:#fff;display:flex;align-items:center' }, 'Change time', time), N ? null : h('button', { class: 'pill', style: 'background:#15171C;color:#fff', onclick: calendar }, 'Add to Calendar'))));
   if (!N) box.append(h('div', { class: 'mut sm', style: 'padding:0 4px' }, 'The web version cannot send alerts. Tap "Add to Calendar" and your phone will remind you. Kanjoos also asks inside the chat.'));
   if (N) box.append(nativeAlerts());
+  { const a = accountBox(); if (a) box.append(a); }
   box.append(
-    h('div', {}, h('div', { class: 'b' }, 'My data'), h('div', { class: 'mut sm' }, 'Your records are saved on this phone. Save a backup every week.'), lineB('History of changes', history), lineB('Save a backup file', () => { share('kanjoos-backup-' + today() + '.json', 'application/json', JSON.stringify(st)); }), lineB('Restore from a backup', () => restore.click()), lineB('Export for Excel', () => share('kanjoos-' + today() + '.csv', 'text/csv', '\ufeff' + K.csv(st))),
-      lineB('Delete everything', () => sheet('Delete everything?', (close) => [h('div', {}, 'All expenses, income and chat will be gone from this phone. You cannot undo this unless you have a backup.'), h('button', { class: 'bigb red', onclick: () => { close(); const th = st.theme; st = K.fresh(); shot = null; st.theme = th; try { localStorage.removeItem(KEY); } catch (e) { } if (N) N.clearAll(); tab = 'chat'; back = 0; render(); } }, 'Delete everything')]), true)),
-    AI ? h('div', {}, h('div', { class: 'b' }, 'Kanjoos AI'), sw('Use Kanjoos AI', 'Sends your messages, totals and recent expenses to a free online AI, never pasted bank messages. Off keeps everything on this phone.', st.ai, (v) => { st.ai = v; }), N ? null : sw('Clearer voice', 'Sends your voice recording to a free online speech AI to be written down. It is not saved. Needs Kanjoos AI.', st.hear, (v) => { st.hear = v; })) : null,
+    h('div', {}, h('div', { class: 'b' }, 'My data'), h('div', { class: 'mut sm' }, me ? 'Your records are saved on this phone and in your account.' : 'Your records are saved on this phone. Save a backup every week.'), lineB('History of changes', history), lineB('Save a backup file', backup), lineB('Restore from a backup', () => restore.click()), lineB('Export for Excel', () => share('kanjoos-' + today() + '.csv', 'text/csv', '\ufeff' + K.csv(st))),
+      lineB('Delete everything', () => sheet('Delete everything?', (close) => [h('div', {}, me ? 'This deletes your Kanjoos account and all your records, from our database and from this phone. You cannot undo this unless you have a backup.' : 'All expenses, income and chat will be gone from this phone. You cannot undo this unless you have a backup.'), h('button', { class: 'bigb red', onclick: async (e) => {
+        if (me) { const b = e.target; b.disabled = true; b.textContent = 'Deleting...'; const r = await api('gone', { token: me.token }); if (r.s !== 200 && r.s !== 401) { close(); return toast('Nothing was deleted. Check your internet and try again.'); } } close(); wipe(); } }, me ? 'Delete my account and records' : 'Delete everything')]), true)),
+    AI ? h('div', {}, h('div', { class: 'b' }, 'Kanjoos AI'), sw('Use Kanjoos AI', 'Sends your first name, messages, totals and recent expenses to a free online AI, never pasted bank messages. Off means nothing goes to the AI.', st.ai, (v) => { st.ai = v; }), N ? null : sw('Clearer voice', 'Sends your voice recording to a free online speech AI to be written down. It is not saved. Needs Kanjoos AI.', st.hear, (v) => { st.hear = v; })) : null,
     h('div', {}, h('div', { class: 'b' }, 'Voice language'), h('div', { class: 'wrap', style: 'padding-top:8px' }, [['ur-PK', 'Urdu'], ['en-PK', 'English']].map((v) => h('button', { class: 'pill' + (st.voice === v[0] ? ' sel' : ''), 'aria-pressed': String(st.voice === v[0]), onclick: () => { st.voice = v[0]; save(); render(); } }, v[1])))));
   box.append(h('div', { class: 'mut sm', style: 'text-align:center;padding:8px 0' }, 'Kanjoos is for everyone.'));
-  const restore = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async (e) => { try { const v = K.valid(JSON.parse(await e.target.files[0].text())); if (!v) throw 0; sheet('Use this backup?', (close) => [h('div', {}, 'It has ' + v.tx.length + ' records. It will replace what is on this phone now.'), h('button', { class: 'bigb', onclick: () => { close(); st = v; st.setup = true; shot = null; K.note(st, [['Backup restored', '', v.tx.length + ' records']], Date.now()); save(); pushRemind(); tab = 'month'; render(); toast('Backup restored.'); } }, 'Use it')]); } catch (x) { toast('That file is not a Kanjoos backup.'); } e.target.value = ''; } });
+  const restore = restoreFile();
   box.append(restore); return box;
 }
 async function share(name, type, text) {
@@ -703,6 +706,90 @@ async function share(name, type, text) {
   const u = URL.createObjectURL(f), a = h('a', { href: u, download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000);
 }
 function calendar() { const t = st.remind.time.replace(':', '') + '00', d = today().replace(/-/g, ''); share('kanjoos-reminder.ics', 'text/calendar', ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Kanjoos//EN', 'BEGIN:VEVENT', 'UID:kanjoos-daily', 'DTSTAMP:' + d + 'T000000Z', 'DTSTART:' + d + 'T' + t, 'DURATION:PT5M', 'RRULE:FREQ=DAILY', 'SUMMARY:Kanjoos: what did you spend today?', 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:What did you spend today?', 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n')); }
+
+/* ---------- login: records also live in the person's own account ---------- */
+const HOME = 'kanjoosai.pages.dev', GOOG = window.KANJOOS_GOOGLE || '', canLogin = !N && !!AI && !!GOOG && (location.host === HOME || location.hostname === 'localhost');
+const kept = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem(KEY + k)); if (v === null) localStorage.removeItem(KEY + k); else localStorage.setItem(KEY + k, JSON.stringify(v)); } catch (e) { } return null; };
+let me = canLogin ? kept('-me') : null, logging = false, syncing = false, soon = 0, sent = 0;
+const first = () => me ? ((String(me.name || '').match(/[\p{L}\p{M}'-]+/u) || [''])[0]).slice(0, 20) : '';
+async function api(op, b, ms) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), ms || 20000), body = JSON.stringify(b);
+  try { const r = await fetch(AI + 'me/' + op, { method: 'POST', headers: { 'content-type': 'application/json' }, body, signal: c.signal, keepalive: body.length < 60000 }); return { s: r.status, j: await r.json() }; } catch (e) { return { s: 0, j: {} }; } finally { clearTimeout(t); }
+}
+function login() {
+  if (!navigator.onLine) return toast('You need the internet to log in.');
+  const r = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) => x.toString(16).padStart(2, '0')).join(''), go = { state: r(), nonce: r(), at: Date.now() }; kept('-go', go);
+  location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: GOOG, redirect_uri: location.origin + '/', response_type: 'id_token', scope: 'openid email profile', nonce: go.nonce, state: go.state, prompt: 'select_account' });
+}
+const googB = () => h('button', { class: 'bigb goog', disabled: logging, onclick: login }, h('span', {}, h('img', { src: 'https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg', alt: '' })), logging ? 'Logging in...' : 'Continue with Google');
+/* Google sends the person back here with the answer after the # */
+async function landed() {
+  const q = new URLSearchParams(location.hash.slice(1)); if (!q.get('id_token') && !q.get('error')) return;
+  window.history.replaceState(null, '', location.pathname); const go = kept('-go'); kept('-go', null); if (!canLogin) return;
+  if (q.get('error')) return toast('Login was cancelled. You can try again.');
+  if (!go || go.state !== q.get('state') || Date.now() - go.at > 900000) return toast('That login did not finish. Please try again.');
+  logging = true; render(); const r = await api('in', { google: q.get('id_token'), nonce: go.nonce }); logging = false;
+  if (r.s !== 200) { render(); return toast(r.s ? 'Google login did not work. Please try again.' : 'Could not reach Kanjoos. Check your internet and try again.'); }
+  const who = { token: r.j.token, name: r.j.name, email: r.j.email }, there = r.j.data ? K.valid(JSON.parse(r.j.data)) : null, old = kept('-base');
+  const enter = (base) => { me = who; kept('-me', me); kept('-base', base); if (!st.setup) tab = 'setup'; else if (tab === 'setup') tab = 'chat'; save(); render(true); sync(); toast(first() ? 'Logged in. Welcome, ' + first() + '!' : 'You are logged in.'); };
+  const both = () => { const t = K.strip(there), m = K.strip(st), known = old && old.email === who.email && old.doc; adopt(K.merge(known || null, m, t), m); enter({ email: who.email, v: r.j.v, doc: t }); };
+  if (!there) return enter({ email: who.email, v: r.j.v, doc: null });
+  if (!st.setup) { adopt(there, K.strip(st)); return enter({ email: who.email, v: r.j.v, doc: K.strip(there) }); }
+  if (!st.tx.length || (old && old.email === who.email)) return both();
+  render(); sheet('You already have records', (close) => [h('div', {}, 'Your account has ' + there.tx.length + ' records and this phone has ' + st.tx.length + '. What should I keep?'), h('button', { class: 'bigb', onclick: () => { close(); both(); } }, 'Keep all of them'),
+    h('button', { class: 'bigb soft', onclick: () => { close(); adopt(there, K.strip(st)); enter({ email: who.email, v: r.j.v, doc: K.strip(there) }); } }, 'Only the ones in my account')], 'Do not log in');
+}
+/* take a merged copy, but keep what belongs to this phone: theme, alerts, photos and pasted bank messages */
+function adopt(m, was) {
+  const s = K.valid(m); if (!s) return; for (const k of ['theme', 'apps', 'ctx', 'lastRemind']) s[k] = st[k]; if (K.same(K.strip(s).chat) === K.same(was.chat)) s.chat = st.chat; if (K.same(K.strip(s).old) === K.same(was.old)) s.old = st.old;
+  st = s; shot = st.setup ? K.snap(st) : null; try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { }
+}
+const calm = () => { const e = document.activeElement; return !busy && !thinking && !rec && !writing && !draft && !shutDrawer && !$('#layer').firstChild && !['setup', 'allow'].includes(tab) && !(e && /^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName)); };
+function later(ms) { if (!me) return; clearTimeout(soon); soon = setTimeout(sync, ms || 2500); }
+/* true when the account and this phone are the same */
+async function sync() {
+  if (!canLogin || syncing) return false; me = kept('-me'); if (!me || !st.setup || !navigator.onLine) return false;
+  syncing = true; clearTimeout(soon); let ok = false;
+  try {
+    for (let i = 0; i < 4 && !ok; i++) {
+      const base = kept('-base') || { email: me.email, v: 0, doc: null }, mine = K.strip(st), dirty = !base.doc || K.same(mine) !== K.same(base.doc), token = me.token;
+      const r = dirty ? await api('push', { token, v: base.v, data: JSON.stringify(mine) }) : await api('pull', { token, v: base.v });
+      if (!me || me.token !== token) break;
+      if (r.s === 401) { me = null; kept('-me', null); if (calm()) render(); toast('You are logged out. Log in again in Settings.'); break; }
+      if (r.s === 413) { toast('Your account is full. Delete some old chats.'); break; }
+      if (r.s !== 200 && r.s !== 409) break;
+      if (r.j.same) ok = true;
+      else if (r.s === 200 && dirty) { kept('-base', { email: me.email, v: r.j.v, doc: mine }); ok = K.same(K.strip(st)) === K.same(mine); }
+      else if (!r.j.data) kept('-base', { email: me.email, v: r.j.v, doc: null });
+      else {
+        const theirs = K.strip(JSON.parse(r.j.data)); if (!theirs) break;
+        /* never change the screen under someone's fingers: try again in a few seconds */
+        if (!calm()) { later(4000); break; }
+        const now = K.strip(st); adopt(K.merge(base.doc, now, theirs), now); kept('-base', { email: me.email, v: r.j.v, doc: theirs }); render(tab === 'chat');
+      }
+    }
+  } catch (e) { } finally { syncing = false; if (ok) sent = Date.now(); const e = $('.synced'); if (e) e.textContent = syncText(ok); }
+  return ok;
+}
+const syncText = (ok) => ok || sent ? 'Your records are safe in your account.' : navigator.onLine ? 'Saving to your account...' : 'No internet. I will save to your account later.';
+function wipe() { const th = st.theme; me = null; sent = 0; clearTimeout(soon); st = K.fresh(); shot = null; st.theme = th; for (const k of ['', '-me', '-base', '-go']) kept(k, null); if (N) N.clearAll(); tab = 'chat'; back = 0; render(); }
+function accountBox() {
+  if (!canLogin) return null;
+  if (!me) return h('div', {}, h('div', { class: 'b' }, 'Your account'), h('div', { class: 'mut sm', style: 'padding-bottom:10px' }, 'Log in to keep your records safe if you lose this phone, and to use them on another one.'), googB());
+  return h('div', {}, h('div', { class: 'b' }, first() || 'Your account'), h('div', { class: 'mut sm' }, me.email), h('div', { class: 'mut sm synced' }, syncText()), lineB('Log out', () => sheet('Log out?', (close) => [h('div', {}, 'Your records stay in your account and are removed from this phone. Log in again to get them back.'), h('button', { class: 'bigb', onclick: async (e) => {
+    const b = e.target; b.disabled = true; b.textContent = 'Saving first...'; for (let i = 0; i < 20 && syncing; i++) await new Promise((r) => setTimeout(r, 500));
+    if (!(await sync())) { close(); return toast('I could not save your last changes, so I did not log you out. Check your internet.'); } const t = me.token; close(); wipe(); api('out', { token: t }); } }, 'Log out')])));
+}
+/* the old address only points to the new one */
+function moved() {
+  if (location.host !== 'awaisiqbal7424.github.io') return;
+  sheet('Kanjoos has a new home', () => [h('div', {}, h('b', {}, HOME)), st.setup ? h('div', {}, 'To bring your records: save a backup here, open the new address in Safari or Chrome, put it on your Home Screen, and tap "I have a backup" there.') : h('div', {}, 'Open the new address in Safari or Chrome.'), st.setup ? h('button', { class: 'bigb', onclick: backup }, '1. Save a backup') : null,
+    h('button', { class: st.setup ? 'bigb soft' : 'bigb', onclick: () => { navigator.clipboard.writeText('https://' + HOME).then(() => toast('Address copied. Paste it in Safari or Chrome.'), () => toast('https://' + HOME)); } }, (st.setup ? '2. ' : '') + 'Copy the new address')], 'Later');
+}
+function backup() { return share('kanjoos-backup-' + today() + '.json', 'application/json', JSON.stringify(st)); }
+function restoreFile() {
+  return h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async (e) => { try { const v = K.valid(JSON.parse(await e.target.files[0].text())); if (!v) throw 0; sheet('Use this backup?', (close) => [h('div', {}, 'It has ' + v.tx.length + ' records. It will replace what is on this phone' + (me ? ' and in your account' : '') + ' now.'), h('button', { class: 'bigb', onclick: () => { close(); st = v; st.setup = true; shot = null; K.note(st, [['Backup restored', '', v.tx.length + ' records']], Date.now()); save(); pushRemind(); tab = 'month'; render(); toast('Backup restored.'); } }, 'Use it')]); } catch (x) { toast('That file is not a Kanjoos backup.'); } e.target.value = ''; } });
+}
 
 /* ---------- Android only ---------- */
 function pushRemind() { if (N) N.setReminder(st.remind.on, ...st.remind.time.split(':').map(Number)); }
@@ -729,7 +816,11 @@ let seen = false;
 function installTab() {
   return h('div', { class: 'body' }, h('div', { class: 'hero' }, face(130), h('h1', {}, 'Put Kanjoos on your iPhone'), h('div', { style: 'text-align:left;display:flex;flex-direction:column;gap:10px;width:100%' }, [['1', 'Tap the Share button in Safari', 'share'], ['2', 'Tap "Add to Home Screen"'], ['3', 'Open Kanjoos from your Home Screen']].map((x) => h('div', { class: 'row', style: 'min-height:56px;border-radius:28px;justify-content:flex-start' }, h('b', { style: 'width:20px' }, x[0]), h('span', { style: 'font-weight:400;white-space:normal;display:flex;align-items:center;gap:8px' }, x[1], x[2] ? ic(x[2], 22) : null)))), h('div', { class: 'mut sm' }, 'Do this before you start. Safari and the Home Screen app keep separate records.')), h('button', { class: 'pill', style: 'background:none', onclick: () => { seen = true; render(); } }, 'Use it in Safari anyway'));
 }
-function welcomeTab() { return h('div', { class: 'body', style: 'padding-left:20px;padding-right:20px;padding-bottom:calc(24px + env(safe-area-inset-bottom))' }, h('div', { class: 'hero' }, face(170), h('h1', {}, 'Paisa bachao, Kanjoos ban jao'), h('div', { class: 'mut', style: 'font-size:17px;line-height:25px' }, 'Just say what you spent.', h('br'), 'I keep the hisaab.')), h('button', { class: 'bigb', onclick: () => { tab = 'setup'; render(); } }, 'Start')); }
+function welcomeTab() {
+  const file = restoreFile(), go = () => { tab = 'setup'; render(); }, link = h('button', { class: 'pill', style: 'background:none;color:var(--mut)', onclick: () => file.click() }, 'I have a backup');
+  return h('div', { class: 'body', style: 'padding-left:20px;padding-right:20px;padding-bottom:calc(16px + env(safe-area-inset-bottom))' }, h('div', { class: 'hero' }, face(canLogin ? 150 : 170), h('h1', {}, 'Paisa bachao,', h('br'), 'Kanjoos ban jao'), h('div', { class: 'mut', style: 'font-size:17px;line-height:25px' }, canLogin ? ['Log in and your hisaab stays safe,', h('br'), 'even if you lose your phone.'] : ['Just say what you spent.', h('br'), 'I keep the hisaab.'])),
+    canLogin ? googB() : null, h('button', { class: canLogin ? 'bigb soft' : 'bigb', onclick: go }, canLogin ? 'Use without login' : 'Start'), link, canLogin ? h('div', { class: 'mut', style: 'font-size:13px;line-height:19px;text-align:center' }, 'If you log in, we save your name, email and records. You can delete them any time. ', h('a', { href: 'privacy.html', target: '_blank', rel: 'noopener', style: 'color:inherit' }, 'Privacy')) : null, file);
+}
 function setupTab() {
   const first = !st.setup, v = { income: st.income, goal: st.goal, payday: st.payday, spent: 0 }, out = h('div', { class: 'yel', style: 'display:flex;align-items:center;gap:16px' }), more = h('div');
   const calcu = () => Object.assign(K.fresh(), { extras: st.extras, bills: st.bills, income: v.income, goal: Math.min(v.goal, v.income + K.extra(st)), payday: v.payday, tx: first ? (v.spent ? [{ t: 'out', amt: v.spent, cat: 'Other', d: K.cycle(v, today(), 0).start }] : []) : st.tx });
@@ -751,7 +842,7 @@ function render(end) {
   const head = tab === 'month' && inApp ? h('div', { class: 'cap months' }, h('button', { class: 'ic', 'aria-label': 'Month before', onclick: () => { back--; render(); } }, ic('left', 20)), h('div', {}, m.name), h('button', { class: 'ic', 'aria-label': 'Month after', disabled: back >= 0, onclick: () => { back++; render(); } }, ic('right', 20))) : title ? h('div', { class: 'cap' }, title) : h('span');
   const mode = h('button', { class: 'mode', 'aria-label': dark ? 'Switch to light mode' : 'Switch to dark mode', onclick: () => { st.theme = dark ? 'light' : 'dark'; save(); render(); } }, h('span', {}, ic(dark ? 'sun' : 'moon', 19)));
   const top = h('div', { class: 'top' }, inApp && tab === 'chat' ? h('button', { class: 'mode', 'aria-label': 'Chats', onclick: drawer }, h('span', {}, ic('menu', 20))) : h('span'), head, inApp && tab === 'chat' && st.chat.length ? h('button', { class: 'mode', 'aria-label': 'New chat', onclick: newChat }, h('span', {}, ic('pen', 19))) : mode);
-  const body = !st.setup ? (iOS && !standalone && !seen && !N ? installTab() : tab === 'setup' ? setupTab() : welcomeTab()) : { chat: chatTab, month: monthTab, calc: calcTab, set: setTab, setup: setupTab, allow: allowTab }[tab]();
+  const body = !st.setup ? (iOS && !standalone && !seen && !N && !me && !logging ? installTab() : tab === 'setup' || me ? setupTab() : welcomeTab()) : { chat: chatTab, month: monthTab, calc: calcTab, set: setTab, setup: setupTab, allow: allowTab }[tab]();
   body.dataset.tab = tab;
   /* the page runs under the chat box and tabs and fades out there */
   const dock = inApp ? h('div', { class: 'dock' }, tab === 'chat' ? composer() : null, h('div', { class: 'nav' }, h('nav', { 'aria-label': 'Main' }, [['chat', 'Chat'], ['month', 'Month'], ['calc', 'Plan'], ['set', 'Settings']].map((x) => h('button', { class: tab === x[0] ? 'on' : '', 'aria-label': x[1], 'aria-current': tab === x[0] ? 'page' : null, onclick: () => { tab = x[0]; back = 0; render(tab === 'chat'); } }, ic(x[0], 25)))))) : null;
@@ -762,12 +853,13 @@ function render(end) {
 }
 function size() { const v = window.visualViewport; if (!v) return; const kb = innerHeight - v.height > 120; document.documentElement.style.setProperty('--vh', v.height + 'px'); document.documentElement.style.setProperty('--vt', (kb ? Math.max(0, v.offsetTop) : 0) + 'px'); document.documentElement.classList.toggle('kb', kb); if (kb) { if (scrollY) scrollTo(0, 0); const l = $('#log'); if (l) l.scrollTop = l.scrollHeight; } }
 if (window.visualViewport && !N) { visualViewport.addEventListener('resize', size); visualViewport.addEventListener('scroll', size); document.addEventListener('focusout', () => setTimeout(() => { scrollTo(0, 0); size(); }, 80)); }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { pull(); const n = nudge(), r = reminder() || n; if (n) save(); if (!$('#layer').firstChild && document.activeElement.id !== 'say' && !['setup', 'allow'].includes(tab)) render(r); } });
+addEventListener('online', () => later(500));
+document.addEventListener('visibilitychange', () => { sync(); if (!document.hidden) { pull(); const n = nudge(), r = reminder() || n; if (n) save(); if (!$('#layer').firstChild && document.activeElement.id !== 'say' && !['setup', 'allow'].includes(tab)) render(r); } });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (!st.theme) render(); });
 addEventListener('storage', (e) => { if (e.key === KEY) { st = load(); shot = K.snap(st); render(); } });
 setInterval(() => { if (!document.hidden && reminder() && tab === 'chat' && !$('#layer').firstChild && document.activeElement.id !== 'say') render(true); }, 30000);
 window.goBack = () => { if (shutDrawer) { shutDrawer(); return true; } if ($('#layer').firstChild) { $('#layer').replaceChildren(); return true; } if (st.setup && tab !== 'chat') { tab = 'chat'; back = 0; render(true); return true; } return false; };
-try { shot = st.setup ? K.snap(st) : null; reminder(); if (nudge()) save(); render(true); pull(); } catch (e) {
+try { shot = st.setup ? K.snap(st) : null; reminder(); if (nudge()) save(); render(true); pull(); moved(); landed().catch(() => { logging = false; render(); toast('That login did not finish. Please try again.'); }); sync(); } catch (e) {
   /* never leave a blank screen */
   $('#app').replaceChildren(h('div', { class: 'body', style: 'justify-content:center;text-align:center;padding:24px' }, h('div', {}, 'Kanjoos could not open this screen. Your records are safe.'), h('button', { class: 'bigb', onclick: () => location.reload() }, 'Open again')));
 }

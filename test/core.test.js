@@ -168,3 +168,20 @@ test('which day cost the most, and one date', () => {
   eq(p('5 tareekh ko kitna kharch kiya'), ['onday', '2027-01-05']); eq(p('28 december ko kitna kharch hua'), ['onday', '2026-12-28']); eq(p('25 tareekh ko kitna kharch hua'), ['onday', '2026-12-25']);
   eq(p('sab se zyada kharcha kahan hua')[0] !== 'topday', true); eq(p('200 chai')[0], 'spend'); eq(p('5 tareekh ko 900 burger')[0], 'spend');
 });
+
+test('two phones, one account', () => {
+  const tx = (id, amt, name) => ({ id, t: 'out', amt, name, cat: 'Food', d: '2026-12-30', src: 'chat' }), base = Object.assign(K.fresh(), { setup: true, tx: [tx('a', 100, 'Chai'), tx('b', 200, 'Burger'), tx('c', 300, 'Pizza')] }), copy = (x) => JSON.parse(JSON.stringify(x));
+  const B = K.strip(base), A = copy(B), C = copy(B);
+  A.tx = A.tx.filter((x) => x.id !== 'a').concat(tx('d', 400, 'Fuel')); A.income = 90000;
+  C.tx[1].amt = 250; C.tx.push(tx('e', 500, 'Shoes')); C.goal = 30000;
+  const m = K.merge(B, A, C); eq(m.tx.map((x) => x.id + x.amt).sort(), ['b250', 'c300', 'd400', 'e500']); eq([m.income, m.goal], [90000, 30000]);
+  /* the same result whichever phone does it, and nothing left to send after */
+  eq(K.same(K.merge(B, C, A).tx.map((x) => x.id).sort()), K.same(m.tx.map((x) => x.id).sort())); eq(K.same(K.strip(m)), K.same(K.strip(K.merge(K.strip(m), K.strip(m), K.strip(m)))));
+  /* deleted here but changed there: keep it. First login: keep both, account settings win */
+  const D = copy(B); D.tx = []; eq(K.merge(B, D, C).tx.map((x) => x.id), ['b', 'e']);
+  const F = K.merge(null, Object.assign(copy(B), { income: 5, tx: [tx('z', 9, 'Pan')] }), C); eq([F.tx.length, F.income], [5, 80000]);
+  /* two open chats: neither is lost */
+  A.chat = [{ text: 'mine', d: '2026-12-30' }]; C.chat = [{ text: 'other', d: '2026-12-30' }]; const G = K.merge(B, A, C); eq([G.chat[0].text, G.old[0].title], ['mine', 'Other']);
+  /* private things never leave the phone */
+  const S = K.strip(Object.assign(copy(base), { theme: 'dark', apps: { x: 1 }, chat: [{ text: 'HBL alert', secret: 1 }, { img: 'data:x' }, { text: 'hi', d: '2026-12-30' }], old: [{ at: 1, title: 'x', m: [{ text: 'HBL', secret: 1, d: '' }] }] })); eq([S.chat.length, S.old.length, S.theme, S.apps], [1, 0, undefined, undefined]);
+});

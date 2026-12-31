@@ -432,12 +432,40 @@ function valid(o) {
   s.tx = o.tx.filter((x) => x && ['out', 'in', 'save', 'pay'].includes(x.t) && isFinite(x.amt) && x.amt > 0 && /^\d{4}-\d{2}-\d{2}$/.test(x.d)).map((x) => ({ id: String(x.id || uid()), t: x.t, amt: Number(x.amt), name: String(x.name || '').slice(0, 60), cat: x.t === 'out' ? (CATS.includes(x.cat) ? x.cat : 'Other') : undefined, d: x.d, src: String(x.src || ''), kind: x.kind, use: x.use, bill: x.bill ? String(x.bill) : undefined }));
   const A = (v) => Array.isArray(v) ? v : []; s.limit = N(s.limit, 0, 0, 1e8); s.nudged = o.nudged && typeof o.nudged === 'object' ? o.nudged : {};
   s.bills = A(o.bills).filter((x) => x && isFinite(x.amt) && x.amt > 0).map((x) => ({ id: String(x.id || uid()), name: String(x.name || 'Bill').slice(0, 40), amt: Number(x.amt), day: Math.round(N(x.day, 0, 0, 31)), dup: !!x.dup, from: /^\d{4}-\d{2}-\d{2}$/.test(x.from) ? x.from : '' }));
-  s.old = A(o.old).filter((x) => x && Array.isArray(x.m)).slice(-40).map((x) => ({ at: Number(x.at) || 0, title: String(x.title || 'Chat').slice(0, 60), m: x.m.filter((y) => y && typeof y.text === 'string').slice(-60).map((y) => ({ k: y.k ? 1 : undefined, text: y.text.slice(0, 2000), d: String(y.d || ''), rows: Array.isArray(y.rows) ? y.rows.map(String).slice(0, 12) : undefined })) }));
+  s.old = A(o.old).filter((x) => x && Array.isArray(x.m)).slice(-40).map((x) => ({ at: Number(x.at) || 0, title: String(x.title || 'Chat').slice(0, 60), m: x.m.filter((y) => y && typeof y.text === 'string').slice(-60).map((y) => ({ k: y.k ? 1 : undefined, secret: y.secret ? 1 : undefined, text: y.text.slice(0, 2000), d: String(y.d || ''), rows: Array.isArray(y.rows) ? y.rows.map(String).slice(0, 12) : undefined })) }));
   if (o.trash && o.trash.data && Array.isArray(o.trash.data.tx)) s.trash = { at: Number(o.trash.at) || 0, data: o.trash.data }; else delete s.trash;
   s.log = A(o.log).filter((x) => x && isFinite(x.at)).slice(-1000).map((x) => ({ at: Number(x.at), what: String(x.what || '').slice(0, 80), from: String(x.from || '').slice(0, 40), to: String(x.to || '').slice(0, 40) }));
   s.chat = Array.isArray(o.chat) ? o.chat.slice(-200) : []; for (const k of ['plans', 'learn', 'apps']) if (!s[k] || typeof s[k] !== 'object') s[k] = {};
   s.remind = Object.assign(fresh().remind, o.remind); s.calc = Object.assign(fresh().calc, o.calc); return s;
 }
-root.K = { CATS, byDay, billFor, startsWhen, snap, changes, note, fresh, cycle, summary, keepPlan, parse, items, category, looksLikeAlert, parseAlert, parseReceipt, answer, lang, pick, amounts, plainFood, onlyMeal, mealIn, extra, roman, spell, future, big, fmt, cap, day, toDate, addDays, diff, uid, csv, valid, clean };
+/* ---------- one account on two phones ---------- */
+const same = (x) => JSON.stringify(x, (k, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.keys(v).sort().reduce((o, i) => { o[i] = v[i]; return o; }, {}) : v);
+/* what goes to the account: no photos, no pasted bank messages, nothing that belongs to this phone only */
+function strip(st) {
+  const s = valid(JSON.parse(JSON.stringify(st))); if (!s) return null; for (const k of ['theme', 'apps', 'ctx', 'lastRemind']) delete s[k];
+  s.chat = s.chat.filter((m) => m && m.text && !m.secret && !m.wait).map((m) => { delete m.img; return m; });
+  s.old = s.old.map((c) => Object.assign(c, { m: c.m.filter((m) => !m.secret) })).filter((c) => c.m.length); return JSON.parse(JSON.stringify(s));
+}
+/* base is the copy both sides last agreed on. Whatever only one side changed is taken; if both changed it, this phone wins */
+function merge(base, mine, theirs) {
+  const eq = (a, b) => same(a) === same(b), KEYS = { tx: (x) => x.id, bills: (x) => x.id, extras: (x) => x.id, old: (x) => x.at + x.title, log: (x) => x.at + x.what + x.to }, out = {};
+  const pick = (b, m, t) => eq(m, t) || !eq(m, b) ? (m === undefined && !eq(t, b) ? t : m) : t;
+  if (!base) base = {}; const first = !base.tx;
+  for (const k of new Set(Object.keys(theirs).concat(Object.keys(mine)))) {
+    const b = base[k], m = mine[k], t = theirs[k];
+    if (KEYS[k]) {
+      const map = (l) => new Map((l || []).map((x) => [KEYS[k](x), x])), B = map(b), M = map(m), T = map(t); out[k] = [];
+      for (const i of new Set([...T.keys(), ...M.keys()])) { const v = pick(B.get(i), M.get(i), T.get(i)); if (v !== undefined) out[k].push(v); }
+      if (k === 'old' || k === 'log') out[k].sort((x, y) => x.at - y.at);
+    } else if (k === 'plans' || k === 'nudged' || k === 'learn') {
+      out[k] = {}; for (const i of new Set(Object.keys(t || {}).concat(Object.keys(m || {})))) { const v = pick((b || {})[i], (m || {})[i], (t || {})[i]); if (v !== undefined) out[k][i] = v; }
+    } else if (k !== 'chat') out[k] = first ? (t === undefined ? m : t) : pick(b, m, t);
+  }
+  const b = base.chat || [], m = mine.chat || [], t = theirs.chat || []; out.chat = eq(m, t) || !eq(m, b) ? m : t;
+  /* two different open chats: this phone's stays open, the other goes to the list */
+  if (!eq(m, t) && !eq(m, b) && !eq(t, b)) { const q = t.find((x) => !x.k && x.text); if (q) { out.old = (out.old || []).concat({ at: Date.now(), title: cap(q.text.slice(0, 60)), m: t }); } }
+  return valid(out);
+}
+root.K = { strip, merge, same, CATS, byDay, billFor, startsWhen, snap, changes, note, fresh, cycle, summary, keepPlan, parse, items, category, looksLikeAlert, parseAlert, parseReceipt, answer, lang, pick, amounts, plainFood, onlyMeal, mealIn, extra, roman, spell, future, big, fmt, cap, day, toDate, addDays, diff, uid, csv, valid, clean };
 if (typeof module !== 'undefined') module.exports = root.K;
 })(typeof window !== 'undefined' ? window : globalThis);

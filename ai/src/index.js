@@ -1,5 +1,7 @@
 import { digits, amounts } from './numbers.js';
-/* Kanjoos AI helper. Gets one chat message and a few totals, returns one short reply. It stores and logs nothing. */
+import { Account, account } from './account.js';
+export { Account };
+/* Kanjoos AI helper. Gets one chat message and a few totals, returns one short reply. The AI part stores and logs nothing. Logging in is in account.js. */
 const SITES = ['https://kanjoosai.pages.dev', 'https://awaisiqbal7424.github.io', 'https://appassets.androidplatform.net'];
 const MODELS = ['@cf/google/gemma-4-26b-a4b-it', '@cf/qwen/qwen3-30b-a3b-fp8', '@cf/meta/llama-3.1-8b-instruct-fp8-fast'];
 const seen = new Map();
@@ -15,6 +17,7 @@ reply:
 - lang "ur" means natural Roman Urdu the way Pakistanis text friends (Latin letters, never Urdu or Hindi script), with "tum". lang "en" means simple English.
 - Every number must come from FACTS, DRAFT or USER. Never invent or calculate numbers. Write money like Rs 1,500. A negative leftToday means they are over today's limit by that much.
 - FACTS.bills are fixed monthly bills. leftThisMonth and leftToday already leave out money set aside for unpaid bills. Never roast someone for paying rent, electricity, gas or fees; praise them. Remind them of an unpaid bill when it fits.
+- FACTS.name, when given, is the person's first name. Use it now and then, not in every reply, spelled as given. Never guess if they are a man or a woman, so no "bhai" or "behan" unless they say it first.
 - Roast the spending, never the person's looks, family, religion, job or being poor. No sarcasm at all about medicine, illness, funerals, fees for children, or someone in trouble: be kind.
 - If DRAFT is not "none", it has the correct facts and anything it says is saved is already saved. Rewrite it in your own sarcastic voice, keep its key numbers and its question, and leave actions empty.
 
@@ -93,10 +96,10 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: head });
     if (req.method === 'GET') return send({ ok: true, name: 'Kanjoos AI helper' });
     if (req.method !== 'POST' || !ok) return send({ error: 'not allowed' }, 403);
-    const ip = req.headers.get('cf-connecting-ip') || '', now = Date.now(), hits = (seen.get(ip) || []).filter((t) => now - t < 60000);
-    if (hits.length >= 20) return send({ error: 'slow down' }, 429);
+    const url = new URL(req.url), me = url.pathname.startsWith('/me/'), ip = (me ? 'm' : '') + (req.headers.get('cf-connecting-ip') || ''), now = Date.now(), hits = (seen.get(ip) || []).filter((t) => now - t < 60000);
+    if (hits.length >= (me ? 60 : 20)) return send({ error: 'slow down' }, 429);
     hits.push(now); seen.set(ip, hits); if (seen.size > 5000) seen.clear();
-    const url = new URL(req.url); if (url.pathname === '/hear') return hear(req, env, send, url);
+    if (me) return account(req, env, send, url.pathname.slice(4)); if (url.pathname === '/hear') return hear(req, env, send, url);
     let b; try { const raw = await req.text(); if (raw.length > 12000) return send({ error: 'too long' }, 413); b = JSON.parse(raw); } catch (e) { return send({ error: 'bad request' }, 400); }
     const text = String((b && b.text) || '').slice(0, 400); if (!text) return send({ error: 'empty' }, 400);
     const chat = (Array.isArray(b.chat) ? b.chat : []).slice(-12).map((m) => ({ role: m[0] ? 'assistant' : 'user', content: String(m[1]).slice(0, 240) }));

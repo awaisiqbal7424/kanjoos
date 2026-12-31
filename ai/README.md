@@ -11,3 +11,7 @@ After it is deployed:
 4. For Android, put the INTERNET permission back in the manifest.
 
 The app checks every reply: a reply with a money figure it does not know is dropped, and it only records amounts the person really typed.
+
+## Login
+
+`src/account.js` checks the Google login and keeps each person's records in their own Durable Object, created by the `migrations` in `wrangler.jsonc`. Nothing needs to be set up in Cloudflare. There are no secret keys. To switch login on, make a Google OAuth client ID (Web application, redirect address `https://kanjoosai.pages.dev/`) and put the same ID in `GOOGLE` in `src/account.js` and in `docs/ai.js`, then raise `V` in `docs/sw.js`.
