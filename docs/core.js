@@ -598,6 +598,42 @@ function merge(base, mine, theirs) {
   if (!eq(m, t) && !eq(m, b) && !eq(t, b)) { const q = t.find((x) => !x.k && x.text); if (q) { out.old = (out.old || []).concat({ at: Date.now(), title: cap(q.text.slice(0, 60)), m: t }); } }
   return valid(out);
 }
-root.K = { strip, merge, same, CATS, byDay, billFor, startsWhen, snap, changes, note, fresh, cycle, summary, keepPlan, parse, items, category, looksLikeAlert, parseAlert, parseReceipt, photoReceipt, billGroups, kinds: KINDS.map((k) => k[0]), kindsIn, yearPlan, planWords, tipWords, answer, lang, pick, amounts, plainFood, onlyMeal, mealIn, extra, roman, spell, future, big, fmt, cap, day, toDate, addDays, diff, uid, csv, valid, clean };
+/* which phone and browser is this, and how does Kanjoos get on the Home Screen from here?
+   steps: [words, icon]. chrome: the link should be opened in Chrome instead. copy: it has to be opened in Safari */
+function where(ua, touch, mac) {
+  const iOS = /iPhone|iPad|iPod/.test(ua) || (!!mac && touch > 1), android = /Android/.test(ua), pad = iOS && !/iPhone|iPod/.test(ua), o = { os: iOS ? 'ios' : android ? 'android' : 'desk', phone: iOS ? (pad ? 'iPad' : 'iPhone') : 'phone', app: '', steps: [] }, has = (x) => x.test(ua), v = (x) => { const m = x.exec(ua); return m ? Number(m[1]) : 0; };
+  if (o.os === 'desk') return o;
+  const ADD = ['Tap "Add to Home Screen", then "Add"', 'add'], OPEN = ['Open Kanjoos from your Home Screen', 'home'], SCROLL = ['Scroll down, tap "Add to Home Screen", then "Add"', 'add'];
+  /* a small browser inside another app cannot add anything */
+  const inApp = [[/Instagram/, 'Instagram'], [/FBAN\/Messenger|FB_IAB\/Orca|MessengerForiOS|FBAN\/MessengerLite/, 'Messenger'], [/FBAN|FBAV|FB_IAB/, 'Facebook'], [/musical_ly|BytedanceWebview|TikTok|trill/i, 'TikTok'], [/Snapchat/, 'Snapchat'], [/LinkedInApp/, 'LinkedIn'], [/Twitter/, 'X'], [/WhatsApp/, 'WhatsApp'], [/Telegram/, 'Telegram'], [/Pinterest/, 'Pinterest'], [/\bGSA\//, 'the Google app']].find((x) => has(x[0])), view = iOS ? !/Safari\//.test(ua) : /; wv\)/.test(ua);
+  if (inApp || view) {
+    o.app = inApp ? inApp[1] : 'another app'; o.inside = true;
+    if (iOS) { o.copy = true; o.steps = [['Copy the link with the button below', 'copy'], ['Open Safari and paste it in the address bar', 'globe'], ['Safari will show you the next step', 'home']]; } else { o.chrome = true; o.steps = [['Tap the button below to open Kanjoos in Chrome', 'globe'], ['Then tap "Install Kanjoos"', 'add']]; }
+    return o;
+  }
+  if (iOS) {
+    const old = v(/OS (\d+)_/) && v(/OS (\d+)_/) < 16;
+    if (has(/CriOS\//)) { o.app = 'Chrome'; o.steps = [['Tap the Share button in the address bar', 'share'], SCROLL, OPEN]; }
+    else if (has(/FxiOS\/|Focus\//)) { o.app = 'Firefox'; o.steps = [['Tap the menu, then "Share"', 'lines'], SCROLL, OPEN]; }
+    else if (has(/EdgiOS\//)) { o.app = 'Edge'; o.steps = [['Tap the menu at the bottom, then "Share"', 'lines'], SCROLL, OPEN]; }
+    else if (has(/OPiOS\/|OPT\/|OPX\//)) { o.app = 'Opera'; o.steps = [['Tap the menu, then "Share"', 'dots'], SCROLL, OPEN]; }
+    else if (has(/DuckDuckGo\//)) { o.app = 'DuckDuckGo'; o.steps = [['Tap the menu, then "Share"', 'dots'], SCROLL, OPEN]; }
+    else if (has(/YaBrowser|UCBrowser|Brave\//)) { o.app = has(/Brave/) ? 'Brave' : has(/UC/) ? 'UC Browser' : 'Yandex'; o.steps = [['Tap the menu, then "Share"', 'dots'], SCROLL, OPEN]; }
+    else {
+      const n = v(/Version\/(\d+)/); o.app = 'Safari'; o.safari = true;
+      o.steps = [pad || (n && n < 26) ? [pad ? 'Tap the Share button at the top' : 'Tap the Share button at the bottom', 'share'] : n >= 27 ? ['Tap the menu button beside the address, then "Share"', 'page'] : ['Tap the three dots beside the address, then "Share"', 'dots'], SCROLL, OPEN]; if (!pad && n >= 26) o.tip = 'If you see the Share button already, just tap that.';
+    }
+    if (old && !o.safari) { o.copy = true; o.steps = [['Copy the link with the button below', 'copy'], ['Open Safari and paste it in the address bar', 'globe'], ['Safari will show you the next step', 'home']]; }
+    return o;
+  }
+  if (has(/SamsungBrowser\//)) { o.app = 'Samsung Internet'; o.steps = [['Tap the menu at the bottom', 'lines'], ['Tap "Add to", then "Home screen"', 'add'], OPEN]; }
+  else if (has(/Firefox\//)) { o.app = 'Firefox'; o.steps = [['Tap the three dots beside the address', 'more'], ['Tap "Add app to Home screen" or "Install"', 'add'], OPEN]; }
+  else if (has(/EdgA\//)) { o.app = 'Edge'; o.steps = [['Tap the menu at the bottom', 'lines'], ['Tap "Add to phone"', 'add'], OPEN]; }
+  else if (has(/OPR\/|Opera/)) { o.app = 'Opera'; o.steps = [['Tap the three dots beside the address', 'more'], ['Tap "Add to", then "Home screen"', 'add'], OPEN]; }
+  else if (has(/MiuiBrowser|HeyTapBrowser|VivoBrowser|HuaweiBrowser|UCBrowser|UCWEB|TranssionBrowser|PhoenixBrowser|Phoenix\/|DuckDuckGo|YaBrowser|QQBrowser/i)) { o.app = has(/Miui/i) ? 'Mi Browser' : has(/UC/) ? 'UC Browser' : has(/Phoenix/i) ? 'Phoenix' : has(/DuckDuckGo/) ? 'DuckDuckGo' : 'this browser'; o.chrome = true; o.steps = [['Tap the button below to open Kanjoos in Chrome', 'globe'], ['Then tap "Install Kanjoos"', 'add'], OPEN]; }
+  else { o.app = 'Chrome'; o.steps = [['Tap the three dots at the top right', 'more'], ['Tap "Add to Home screen", then "Install"', 'add'], OPEN]; }
+  return o;
+}
+root.K = { strip, merge, same, CATS, byDay, billFor, startsWhen, snap, changes, note, fresh, cycle, summary, keepPlan, parse, items, category, looksLikeAlert, parseAlert, parseReceipt, photoReceipt, billGroups, where, kinds: KINDS.map((k) => k[0]), kindsIn, yearPlan, planWords, tipWords, answer, lang, pick, amounts, plainFood, onlyMeal, mealIn, extra, roman, spell, future, big, fmt, cap, day, toDate, addDays, diff, uid, csv, valid, clean };
 if (typeof module !== 'undefined') module.exports = root.K;
 })(typeof window !== 'undefined' ? window : globalThis);

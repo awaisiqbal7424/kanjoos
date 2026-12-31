@@ -36,6 +36,7 @@ const P = {
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>', plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', menu: '<path d="M4 9h16M4 15h10"/>', pause: '<path d="M9 6v12M15 6v12" stroke-width="3.4"/>', pen: '<path d="M12 5H7.5A3.5 3.5 0 0 0 4 8.5v8A3.5 3.5 0 0 0 7.5 20h8a3.5 3.5 0 0 0 3.5-3.5V12"/><path d="M17.6 4.4a1.7 1.7 0 0 1 2.4 2.4l-7.6 7.6-3.1.7.7-3.1z"/>', stop: '<rect x="6" y="6" width="12" height="12" rx="3" fill="currentColor"/>', up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
   cam: '<path d="M4 8.5A2.5 2.5 0 0 1 6.5 6H8l1.3-2h5.4L16 6h1.5A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.5"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v1.5M12 19.5V21M3 12h1.5M19.5 12H21M5.6 5.6l1 1M17.4 17.4l1 1M18.4 5.6l-1 1M6.6 17.4l-1 1"/>', moon: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>',
+  dots: '<path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="3.6"/>', more: '<path d="M12 5.5v.01M12 12v.01M12 18.5v.01" stroke-width="3.6"/>', lines: '<path d="M4.5 7h15M4.5 12h15M4.5 17h15"/>', page: '<path d="M4.5 7h15M4.5 12h15M4.5 17h9"/>', add: '<rect x="4.5" y="4.5" width="15" height="15" rx="4"/><path d="M12 8.5v7M8.5 12h7"/>', home: '<path d="M5 11l7-6 7 6v7a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 18z"/>', globe: '<circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c2.6 2.4 3.6 5 3.6 8s-1 5.6-3.6 8c-2.6-2.4-3.6-5-3.6-8s1-5.6 3.6-8z"/>', copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="3"/><path d="M15.5 8.5V7a2.5 2.5 0 0 0-2.5-2.5H7A2.5 2.5 0 0 0 4.5 7v6A2.5 2.5 0 0 0 7 15.5h1.5"/>',
   turn: '<path d="M19.5 12a7.5 7.5 0 1 1-2.6-5.7"/><path d="M19.5 4v4.5H15"/>', left: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>', share: '<path d="M12 15V4M8 7.5L12 4l4 3.5M7 11H5.5v9h13v-9H17"/>'
 };
 function svg(inner, size, box) { const t = document.createElement('template'); t.innerHTML = '<svg aria-hidden="true" width="' + size + '" height="' + size + '" viewBox="0 0 ' + (box || 24) + ' ' + (box || 24) + '" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">' + inner + '</svg>'; return t.content.firstChild; }
@@ -829,6 +830,7 @@ function setTab() {
   return h('div', { class: 'body set' }, meCard(), canLogin && !me ? googB() : null,
     setCard(setRow('bell', 'Daily reminder', st.remind.on ? 'Every day at ' + niceTime() : 'Off', swI('Daily reminder', st.remind.on, flip), { tap: remindSheet }),
       AI ? setRow('spark', 'Kanjoos AI', 'Chat, voice and receipts', swI('Kanjoos AI', st.ai && st.see, ai)) : null),
+    canAdd && !added ? setCard(setRow('home', 'Add to Home Screen', 'Opens like an app, full screen', 'go', { tap: offer ? install : addSheet })) : null,
     N ? h('div', { class: 'sc', style: 'padding-top:14px;padding-bottom:14px' }, nativeAlerts()) : null,
     setCard(setRow('folder', 'My data', 'History, backup, Excel, delete', 'go', { tap: page('data') }), setRow('lock', 'Privacy', 'What is saved and who sees it', 'go', { tap: page('priv') }),
       me && me.owner ? setRow('month', 'Kanjoos stats', 'Only you can see this', 'go', { tap: stats }) : null, me ? setRow('out', 'Log out', '', '', { tap: logout }) : null));
@@ -992,10 +994,27 @@ function allowTab() {
 }
 
 /* ---------- start ---------- */
-let seen = false;
-function installTab() {
-  return h('div', { class: 'body' }, h('div', { class: 'hero' }, face(130), h('h1', {}, 'Put Kanjoos on your iPhone'), h('div', { style: 'text-align:left;display:flex;flex-direction:column;gap:10px;width:100%' }, [['1', 'Tap the Share button in Safari', 'share'], ['2', 'Tap "Add to Home Screen"'], ['3', 'Open Kanjoos from your Home Screen']].map((x) => h('div', { class: 'row', style: 'min-height:56px;border-radius:28px;justify-content:flex-start' }, h('b', { style: 'width:20px' }, x[0]), h('span', { style: 'font-weight:400;white-space:normal;display:flex;align-items:center;gap:8px' }, x[1], x[2] ? ic(x[2], 22) : null)))), h('div', { class: 'mut sm' }, 'Do this before you start. Safari and the Home Screen app keep separate records.')), h('button', { class: 'pill', style: 'background:none', onclick: () => { seen = true; render(); } }, 'Use it in Safari anyway'));
+let seen = false, offer = null, added = false;
+const HERE = K.where(navigator.userAgent, navigator.maxTouchPoints, navigator.platform === 'MacIntel'), canAdd = !standalone && !N && HERE.os !== 'desk';
+if (HERE.app === 'Chrome' && navigator.brave) HERE.app = 'Brave';
+/* most Android browsers let the page itself start the install, with one tap */
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); offer = e; if (!st.setup || tab === 'set') render(); }); addEventListener('appinstalled', () => { offer = null; added = true; if (!st.setup || tab === 'set') render(); });
+async function install() { const e = offer; if (!e) return; offer = null; e.prompt(); const c = await e.userChoice.catch(() => ({})); if (c.outcome === 'accepted') added = true; render(); }
+const LINK = 'https://kanjoosai.pages.dev/', inChrome = () => { location.href = 'intent://kanjoosai.pages.dev/#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent('https://play.google.com/store/apps/details?id=com.android.chrome') + ';end'; };
+async function copyLink() { try { await navigator.clipboard.writeText(LINK); toast('Link copied. Now open Safari and paste it.'); } catch (e) { const i = h('input', { value: LINK, readonly: true }); sheet('Copy this link', () => [field('Link', i)], 'Close'); i.focus(); i.select(); } }
+/* the right steps for this phone and this browser */
+function howTo() {
+  if (added) return [h('div', { class: 'mut', style: 'font-size:17px;line-height:25px;text-align:center' }, 'It is on your phone now. Close this page and open Kanjoos from your Home Screen.')];
+  const w = HERE, step = (x, i) => h('div', { class: 'row', style: 'min-height:56px;border-radius:28px;justify-content:flex-start' }, h('b', { style: 'flex:none;width:14px' }, i + 1), h('span', { style: 'flex:1 1 0;font-weight:400;white-space:normal' }, x[0]), h('span', { style: 'flex:none;display:flex' }, ic(x[1], 24)));
+  if (offer) return [h('button', { class: 'bigb', onclick: install }, 'Install Kanjoos'), h('div', { class: 'mut sm', style: 'text-align:center' }, 'One tap. It is free and takes almost no space.')];
+  return [h('div', { style: 'text-align:left;display:flex;flex-direction:column;gap:10px;width:100%' }, w.steps.map(step)), w.chrome ? h('button', { class: 'bigb', onclick: inChrome }, 'Open in Chrome') : w.copy ? h('button', { class: 'bigb', onclick: copyLink }, 'Copy the link') : null, w.tip ? h('div', { class: 'mut sm', style: 'text-align:center' }, w.tip) : null].filter(Boolean);
 }
+function installTab() {
+  const w = HERE, name = w.app.replace(/^the /, '');
+  return h('div', { class: 'body' }, h('div', { class: 'hero', style: 'gap:14px' }, face(innerHeight < 720 ? 88 : 116), h('h1', {}, added ? 'Kanjoos is ready' : 'Put Kanjoos on your ' + w.phone), added ? null : h('div', { class: 'mut' }, w.inside ? 'You opened this inside ' + w.app + ', which cannot add apps.' : 'Steps for ' + name + (w.os === 'ios' ? ' on ' + w.phone : ' on Android')), howTo(), w.os === 'ios' && !w.copy ? h('div', { class: 'mut sm' }, 'Do this before you start. ' + name + ' and the Home Screen app keep separate records.') : null),
+    h('button', { class: 'pill', style: 'background:none', onclick: () => { seen = true; render(); } }, added ? 'Continue here' : w.inside ? 'Use it here anyway' : 'Use it in ' + name + ' anyway'));
+}
+function addSheet() { sheet('Put Kanjoos on your ' + HERE.phone, () => [HERE.os === 'ios' && !me ? h('div', { class: 'mut sm' }, 'The Home Screen app starts empty. Log in first, or save a backup in My data and restore it there.') : null, ...howTo()], 'Close'); }
 function welcomeTab() {
   const file = restoreFile(), go = () => { tab = canCount ? 'name' : 'setup'; render(); }, link = h('button', { class: 'pill', style: 'background:none;color:var(--mut)', onclick: () => file.click() }, 'I have a backup');
   return h('div', { class: 'body', style: 'padding-left:20px;padding-right:20px;padding-bottom:calc(16px + env(safe-area-inset-bottom))' }, h('div', { class: 'hero' }, face(canLogin ? 150 : 170), h('h1', {}, 'Paisa bachao,', h('br'), 'Kanjoos ban jao'), h('div', { class: 'mut', style: 'font-size:17px;line-height:25px' }, canLogin ? ['Log in and your hisaab stays safe,', h('br'), 'even if you lose your phone.'] : ['Just say what you spent.', h('br'), 'I keep the hisaab.'])),
@@ -1028,7 +1047,7 @@ function render(end) {
   const head = tab === 'month' && inApp ? h('div', { class: 'cap months' }, h('button', { class: 'ic', 'aria-label': 'Month before', onclick: () => { back--; render(); } }, ic('left', 20)), h('div', {}, m.name), h('button', { class: 'ic', 'aria-label': 'Month after', disabled: back >= 0, onclick: () => { back++; render(); } }, ic('right', 20))) : title ? h('div', { class: 'cap' }, title) : h('span');
   const mode = h('button', { class: 'mode', 'aria-label': dark ? 'Switch to light mode' : 'Switch to dark mode', onclick: () => { st.theme = dark ? 'light' : 'dark'; save(); render(); } }, h('span', {}, ic(dark ? 'sun' : 'moon', 19)));
   const top = h('div', { class: 'top' }, inApp && tab === 'chat' ? h('button', { class: 'mode', 'aria-label': 'Chats', onclick: drawer }, h('span', {}, ic('menu', 20))) : sub ? h('button', { class: 'mode', 'aria-label': 'Back to settings', onclick: page('set') }, h('span', {}, ic('left', 20))) : h('span'), head, inApp && tab === 'chat' && st.chat.length ? h('button', { class: 'mode', 'aria-label': 'New chat', onclick: newChat }, h('span', {}, ic('pen', 19))) : mode);
-  const body = !st.setup ? (iOS && !standalone && !seen && !N && !me && !logging ? installTab() : tab === 'name' && !me ? nameTab() : tab === 'setup' || me ? setupTab() : welcomeTab()) : { chat: chatTab, month: monthTab, calc: calcTab, set: setTab, data: dataTab, priv: privTab, setup: setupTab, allow: allowTab }[tab]();
+  const body = !st.setup ? (canAdd && !seen && !me && !logging ? installTab() : tab === 'name' && !me ? nameTab() : tab === 'setup' || me ? setupTab() : welcomeTab()) : { chat: chatTab, month: monthTab, calc: calcTab, set: setTab, data: dataTab, priv: privTab, setup: setupTab, allow: allowTab }[tab]();
   body.dataset.tab = tab;
   /* the page runs under the chat box and tabs and fades out there */
   const dock = inApp ? h('div', { class: 'dock' }, tab === 'chat' ? composer() : null, h('div', { class: 'nav' }, h('nav', { 'aria-label': 'Main' }, [['chat', 'Chat'], ['month', 'Month'], ['calc', 'Plan'], ['set', 'Settings']].map((x) => h('button', { class: tab === x[0] || (sub && x[0] === 'set') ? 'on' : '', 'aria-label': x[1], 'aria-current': tab === x[0] ? 'page' : null, onclick: () => { tab = x[0]; back = 0; render(tab === 'chat'); } }, ic(x[0], 25)))))) : null;
