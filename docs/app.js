@@ -486,20 +486,25 @@ function render(end) {
   if (dock) { const fit = () => { const low = body.scrollHeight - body.scrollTop - body.clientHeight < 40; body.style.paddingBottom = dock.offsetHeight + 34 + 'px'; if (low && tab === 'chat') body.scrollTop = body.scrollHeight; }; fit(); if (window.ResizeObserver) { watch = new ResizeObserver(fit); watch.observe(dock); } }
   if (end || (tab === 'chat' && !old)) body.scrollTop = body.scrollHeight; else body.scrollTop = at;
 }
-function size() { const v = window.visualViewport; if (!v) return; const kb = innerHeight - v.height > 120; document.documentElement.style.setProperty('--vh', v.height + 'px'); document.documentElement.classList.toggle('kb', kb); if (kb) { scrollTo(0, 0); const l = $('#log'); if (l) l.scrollTop = l.scrollHeight; } }
-if (window.visualViewport && !N) { visualViewport.addEventListener('resize', size); visualViewport.addEventListener('scroll', () => { if (document.documentElement.classList.contains('kb')) scrollTo(0, 0); }); }
+function size() { const v = window.visualViewport; if (!v) return; const kb = innerHeight - v.height > 120; document.documentElement.style.setProperty('--vh', v.height + 'px'); document.documentElement.style.setProperty('--vt', (kb ? Math.max(0, v.offsetTop) : 0) + 'px'); document.documentElement.classList.toggle('kb', kb); if (kb) { if (scrollY) scrollTo(0, 0); const l = $('#log'); if (l) l.scrollTop = l.scrollHeight; } }
+if (window.visualViewport && !N) { visualViewport.addEventListener('resize', size); visualViewport.addEventListener('scroll', size); document.addEventListener('focusout', () => setTimeout(() => { scrollTo(0, 0); size(); }, 80)); }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { pull(); const r = reminder(); if (!$('#layer').firstChild && document.activeElement.id !== 'say' && !['setup', 'allow'].includes(tab)) render(r); } });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (!st.theme) render(); });
 addEventListener('storage', (e) => { if (e.key === KEY) { st = load(); render(); } });
 setInterval(() => { if (!document.hidden && reminder() && tab === 'chat' && !$('#layer').firstChild && document.activeElement.id !== 'say') render(true); }, 30000);
 window.goBack = () => { if ($('#layer').firstChild) { $('#layer').replaceChildren(); return true; } if (st.setup && tab !== 'chat') { tab = 'chat'; back = 0; render(true); return true; } return false; };
-reminder(); render(true); pull();
+try { reminder(); render(true); pull(); } catch (e) {
+  /* never leave a blank screen */
+  $('#app').replaceChildren(h('div', { class: 'body', style: 'justify-content:center;text-align:center;padding:24px' }, h('div', {}, 'Kanjoos could not open this screen. Your records are safe.'), h('button', { class: 'bigb', onclick: () => location.reload() }, 'Open again')));
+}
+document.documentElement.classList.add('ready');
 if (!N && 'serviceWorker' in navigator && /^https:|^http:\/\/(localhost|127)/.test(location.href)) {
-  /* a new version loads by itself, but never while you are typing or waiting for an answer */
-  const had = navigator.serviceWorker.controller; let fresh = false;
-  const swap = () => { if (fresh && !draft && !thinking && !rec && !$('#layer').firstChild && tab !== 'setup') { fresh = false; save(); location.reload(); } };
+  /* a new version loads only as the app opens or comes back, before anything is touched, never with the keyboard open */
+  const had = navigator.serviceWorker.controller; let fresh = false, used = false;
+  const touch = () => { used = true; }; ['pointerdown', 'keydown', 'focusin'].forEach((n) => addEventListener(n, touch, true));
+  const swap = () => { const e = document.activeElement; if (!fresh || used || document.hidden || draft || thinking || rec || (e && /^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName)) || $('#layer').firstChild || tab === 'setup') return; fresh = false; save(); location.reload(); };
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) { fresh = true; swap(); } });
-  document.addEventListener('visibilitychange', swap); setInterval(swap, 5000);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { const e = document.activeElement; if (e && e.blur) e.blur(); } else { used = false; setTimeout(swap, 60); } });
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((g) => document.addEventListener('visibilitychange', () => { if (!document.hidden) g.update().catch(() => { }); })).catch(() => { });
 }
 })();
