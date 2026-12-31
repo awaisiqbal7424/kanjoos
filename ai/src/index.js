@@ -49,6 +49,28 @@ Also:
 
 const words = (r) => { const t = (r && (r.response || (r.choices && r.choices[0] && r.choices[0].message && r.choices[0].message.content))) || ''; return typeof t === 'string' ? t.replace(/<think>[\s\S]*?<\/think>/g, '').trim() : ''; };
 
+/* ---------- voice: sound in, clean Roman Urdu or English out ---------- */
+const HEAR = '@cf/openai/whisper-large-v3-turbo';
+const HINT = { ur: 'آج میں نے پانچ سو کا پیٹرول، دو سو کی چائے اور فوڈ پانڈا سے آٹھ سو کی بریانی لی۔ بجلی کا بل، کرایہ، سیلری، کیش بیک، ایزی پیسہ۔', hi: 'आज मैंने पाँच सौ का पेट्रोल, दो सौ की चाय और फूडपांडा से आठ सौ की बिरयानी ली। बिजली का बिल, किराया, सैलरी, ईज़ीपैसा।', en: 'I spent 500 rupees on petrol, 200 on chai and 800 on biryani from Foodpanda. Rent, bijli bill, salary, Easypaisa.' };
+const ROMAN = `You turn speech-to-text of a Pakistani person into clean Roman Urdu for an expense app.
+- Write exactly what was said, in Latin letters only, the way Pakistanis text: "aaj 500 ka petrol dalwaya aur 200 ki chai pi".
+- Keep English words in English spelling: petrol, bill, salary, party, delete.
+- Write every number in digits: paanch sau = 500, dhai hazar = 2500, derh sau = 150, bees hazar = 20000, ek lakh = 100000.
+- Fix only clear mishearings of everyday words, shops and foods. Never add, answer, explain or leave out anything.
+Output only the text.`;
+const b64 = (u) => { let o = ''; for (let i = 0; i < u.length; i += 32768) o += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(o); };
+async function hear(req, env, send, url) {
+  const buf = new Uint8Array(await req.arrayBuffer()); if (buf.length < 2000) return send({ error: 'empty' }, 400); if (buf.length > 2000000) return send({ error: 'too long' }, 413);
+  const lang = ['ur', 'hi', 'en'].includes(url.searchParams.get('l')) ? url.searchParams.get('l') : 'ur', opt = { audio: b64(buf), task: 'transcribe', language: lang, vad_filter: true, condition_on_previous_text: false, beam_size: 5 };
+  if (url.searchParams.get('p') !== '0') opt.initial_prompt = HINT[lang];
+  let raw = ''; try { const r = await env.AI.run(HEAR, opt); raw = String((r && r.text) || '').trim().slice(0, 600); } catch (e) { return send({ error: 'busy' }, 503); }
+  if (!raw) return send({ text: '', raw: '' }); if (!/[\u0600-\u06ff\u0900-\u097f]/.test(raw)) return send({ text: raw, raw });
+  for (const model of MODELS) {
+    try { const t = words(await env.AI.run(model, { messages: [{ role: 'system', content: ROMAN }, { role: 'user', content: raw }], max_tokens: 260, temperature: 0, chat_template_kwargs: { enable_thinking: false } })).replace(/^["']|["']$/g, '').trim(); if (t && t.length < raw.length * 3 + 40 && !/[\u0600-\u06ff\u0900-\u097f]/.test(t)) return send({ text: t, raw }); } catch (e) { /* next model */ }
+  }
+  return send({ text: raw, raw });
+}
+
 const TYPES = ['plan', 'expense', 'income', 'change', 'delete', 'set', 'bill', 'reset'];
 function read(t) {
   const a = t.indexOf('{'), z = t.lastIndexOf('}');
@@ -65,8 +87,9 @@ export default {
     if (req.method === 'GET') return send({ ok: true, name: 'Kanjoos AI helper' });
     if (req.method !== 'POST' || !ok) return send({ error: 'not allowed' }, 403);
     const ip = req.headers.get('cf-connecting-ip') || '', now = Date.now(), hits = (seen.get(ip) || []).filter((t) => now - t < 60000);
-    if (hits.length >= 12) return send({ error: 'slow down' }, 429);
+    if (hits.length >= 20) return send({ error: 'slow down' }, 429);
     hits.push(now); seen.set(ip, hits); if (seen.size > 5000) seen.clear();
+    const url = new URL(req.url); if (url.pathname === '/hear') return hear(req, env, send, url);
     let b; try { const raw = await req.text(); if (raw.length > 12000) return send({ error: 'too long' }, 413); b = JSON.parse(raw); } catch (e) { return send({ error: 'bad request' }, 400); }
     const text = String((b && b.text) || '').slice(0, 400); if (!text) return send({ error: 'empty' }, 400);
     const chat = (Array.isArray(b.chat) ? b.chat : []).slice(-12).map((m) => ({ role: m[0] ? 'assistant' : 'user', content: String(m[1]).slice(0, 240) }));
