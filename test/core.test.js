@@ -59,3 +59,22 @@ test('sums', () => {
 });
 test('calculators', () => { eq(K.big(K.future(10000, 5, 12)), 'Rs 803,400'); eq(K.future(10000, 1, 0), 120000); });
 test('backup is checked', () => { eq(K.valid({ a: 1 }), null); const v = K.valid({ tx: [{ t: 'out', amt: 5, d: T, cat: '<img>' }, { t: 'x' }], payday: 99 }); eq([v.tx.length, v.tx[0].cat, v.payday], [1, 'Other', 31]); ok(K.csv({ tx: [{ t: 'out', d: T, name: '=1+1', cat: 'Food', amt: 5 }] }).includes("'=1+1")); });
+test('real messages from the first phone test', () => {
+  const s = K.fresh(); const f = (t) => { const r = K.parse(t, s, T); return r.items ? r.items.map((x) => [x.amt, x.name, x.cat]) : r; };
+  eq(f('3000 ki cigrate peya ach'), [[3000, 'Cigarette', 'Personal']]);
+  eq(f('petorl 500'), [[500, 'Petrol', 'Transport']]);
+  eq(f('पांच सौ का पेट्रोल और दो सौ की चाय'), [[500, 'Petrol', 'Transport'], [200, 'Chai', 'Food']]);
+  eq(f('आज 3000 की सिगरेट पी'), [[3000, 'Cigarette', 'Personal']]);
+  eq(f('ali ko 500 diye'), [[500, 'Ali', 'Other']]); eq(f('hassan 700'), [[700, 'Hassan', 'Other']]);
+});
+test('conversation', () => {
+  const s = Object.assign(K.fresh(), { tx: [{ id: 'a', t: 'out', amt: 200, name: 'Chai', cat: 'Food', d: T, src: 'chat' }, { id: 'b', t: 'out', amt: 500, name: 'Petrol', cat: 'Transport', d: T, src: 'chat' }] });
+  const d = (t) => { const r = K.parse(t, s, T); return r.do + (r.id ? ':' + r.id : '') + (r.k ? ':' + r.k : '') + (r.amt ? ':' + r.amt : ''); };
+  const want = { 'chai 300 kar do': 'edit:a:300', 'actually 600': 'edit:b:600', 'delete chai': 'delete:a', 'petrol hata do': 'delete:b', 'sab se zyada kahan gaya?': 'top', 'where is my money going': 'top', 'paise kaise bachaun': 'advice', 'how can I save more?': 'advice', 'will I last till month end?': 'forecast',
+    'I want to buy a phone for 50,000 in 5 months': 'plan:50000', '5 mahine mein 50000 jama karne hain': 'plan:50000', 'thank you': 'say:thanks', 'tum kaun ho': 'say:who', 'how are you': 'say:fine', 'help': 'say:help', 'compare with last month': 'compare', 'summary': 'summary', 'how am i doing': 'summary', 'kitni bachat hui': 'savings', 'petrol': 'askamount', 'hi': 'hello', 'kitna bacha hai?': 'left', 'chai pe kitna gaya': 'total', '500 petrol': 'spend', 'salary 80000 aa gayi': 'income:80000', 'Can I afford 3,000 shoes?': 'afford:3000', 'is mahine kitna kharch hua': 'total', 'save 5000': 'save:5000' };
+  for (const t in want) eq([t, d(t)], [t, want[t]]);
+  s.ctx = { ask: 'amount', name: 'Petrol' }; eq(K.parse('700', s, T).items[0].name, 'Petrol');
+  s.ctx = { ask: 'name', id: 'b' }; eq(K.parse('mechanic ko', s, T), { do: 'rename', id: 'b', name: 'Mechanic' });
+  s.ctx = { total: { span: 'month', cat: 'Food' } }; eq(K.parse('aur kal?', s, T).span, 'yesterday');
+  for (const k of ['top', 'advice', 'forecast', 'average', 'compare', 'summary', 'savings', 'earned', 'hello']) { const a = K.answer({ do: k }, s, T, 1); ok(a.length > 20 && !/NaN|undefined|Infinity/.test(a), k + a); const b = K.answer({ do: k }, K.fresh(), T, 1); ok(!/NaN|undefined|Infinity/.test(b), k + b); }
+});

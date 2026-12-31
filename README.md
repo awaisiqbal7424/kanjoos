@@ -30,7 +30,7 @@ The privacy policy for the store page is `docs/privacy.html`.
 
 ## Changing the web app
 
-After any change in `docs/`, raise the number in `const V = 'kanjoos-1'` in `docs/sw.js`, so phones fetch the new version.
+After any change in `docs/`, raise the number in `const V = 'kanjoos-2'` in `docs/sw.js`, so phones fetch the new version.
 
 ## Credits
 
