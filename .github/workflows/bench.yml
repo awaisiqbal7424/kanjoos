@@ -1,0 +1,9 @@
+name: bench
+on: { push: { branches: [voice-test] } }
+permissions: { contents: read }
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node bench/run.mjs
