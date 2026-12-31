@@ -34,3 +34,10 @@ test('receipts are read', async () => {
   j = await (await w.fetch(snd(jpg), say('{"shop":"A","total":50,"items":[{"name":"X","amount":20},{"name":"Y","am'))).json(); eq([j.total, j.items.length], [50, 1]); eq((await (await w.fetch(snd(jpg), say('{"receipt":false}'))).json()).receipt, false);
   eq((await w.fetch(snd(new Uint8Array(5000)), say('{}'))).status, 400); eq((await w.fetch(snd(jpg), say('sorry'))).status, 503);
 });
+
+test('a late second pass is used while the AI is still busy; a lost number is never passed on as fine', async () => {
+  const z = (n, v) => new Promise((ok) => setTimeout(() => ok(v), n)), snd = () => new Request('https://x.dev/hear?l=ur', { method: 'POST', headers: { origin: O, 'cf-connecting-ip': 'late' }, body: new Uint8Array(5000) });
+  const slow = { AI: { run: (m, i) => m.includes('whisper') ? i.language === 'ur' ? z(5, { text: 'چائے 200 کی' }) : z(900, { text: 'चाय 200 की' }) : z(4000, { response: 'chai 200 ki' }) } }, a = Date.now();
+  eq((await (await w.fetch(snd(), slow)).json()).text, 'चाय 200 की'); ok(Date.now() - a < 2000);
+  const lost = { AI: { run: async (m, i) => m.includes('whisper') ? { text: i.language === 'ur' ? 'آج پاس سو کا پیٹرول' : 'आज पास सुकर पिटे' } : { response: 'aaj 500 ka petrol' } } }; const j = await (await w.fetch(snd(), lost)).json(); eq([j.text, j.unsure], ['aaj 500 ka petrol', true]);
+});

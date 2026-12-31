@@ -76,14 +76,15 @@ async function hear(req, env, send, url) {
   if (!l.length) return got.some((x) => x.status === 'fulfilled') ? send({ text: '' }) : send({ error: 'busy' }, 503);
   if (l.every((x) => !SCRIPT.test(x))) return send({ text: l[0], raw: l, ms: [t1 - t0] });
   /* the Hindi-letters pass becomes Roman Urdu by plain rules inside the app, at once. An AI is needed only when the two passes disagree on an amount, or that pass is missing */
-  const hi = l.find((x) => /[\u0900-\u097f]/.test(x)), nums = (x) => amounts(x).slice().sort().join(), loose = /(सौ|सो|हजार|हज़ार)(\s|$|[।,.])/;
-  if (hi && !loose.test(hi) && l.every((x) => nums(x) === nums(hi))) return send({ text: hi, raw: l, ms: [t1 - t0] });
+  const nums = (x) => amounts(x).slice().sort().join(), loose = /(سو|ہزار|सौ|सो|हजार|हज़ार)(\s|$|[।،۔,.])/, clear = (hi) => /[\u0900-\u097f]/.test(hi) && !loose.test(hi) && l.every((x) => !loose.test(x) && nums(x) === nums(hi));
+  const hi = l.find(clear); if (hi) return send({ text: hi, raw: l, ms: [t1 - t0] });
   /* every amount must be one that was heard; a lone "sau" or "hazar" left in the text means the number word was unclear */
   const known = new Set(l.flatMap(amounts)), vague = l.some((x) => /(سو|ہزار|सौ|सो|हजार|हज़ार)(\s|$|[،۔.])/.test(x)), long = Math.max(...l.map((x) => x.length)), fine = (t) => t && t.length < long * 1.9 + 30 && !/\b(provided text|the sentence|the text|expense app|cannot be|transcri\w*)\b/i.test(t) && !SCRIPT.test(t) && (vague || amounts(t).every((n) => n < 100 || known.has(n)));
   const ask = async (model) => { const t = words(await env.AI.run(model, { messages: [{ role: 'system', content: ROMAN }, { role: 'user', content: l.map((x, i) => 'AB'[i] + ': ' + x).join('\n') }], max_tokens: 220, temperature: 0, chat_template_kwargs: { enable_thinking: false } })).replace(/^["']|["']$/g, '').trim(); if (!fine(t)) throw new Error('bad'); return t; };
   /* the second model starts only if the first is slow or wrong */
   let late; const first = ask(MODELS[0]), wait = new Promise((ok) => { late = setTimeout(ok, 600); first.catch(ok); }), second = wait.then(() => ask(MODELS[1]));
-  second.catch(() => {}); try { const text = await Promise.any([first, second]); clearTimeout(late); return send({ text, raw: l, unsure: amounts(text).some((n) => n >= 100 && !known.has(n)) || undefined, ms: [t1 - t0, Date.now() - t1] }); } catch (e) { return send({ text: l[l.length - 1], raw: l, ms: [t1 - t0, Date.now() - t1] }); }
+  const tardy = lang === 'en' ? Promise.reject(new Error('none')) : two[1].then((x) => x && clear(x) ? x : Promise.reject(new Error('no')));
+  second.catch(() => {}); tardy.catch(() => {}); try { const text = await Promise.any([first, second, tardy]); clearTimeout(late); return send({ text, raw: l, unsure: amounts(text).some((n) => n >= 100 && !known.has(n)) || undefined, ms: [t1 - t0, Date.now() - t1] }); } catch (e) { return send({ text: l[l.length - 1], raw: l, ms: [t1 - t0, Date.now() - t1] }); }
 }
 
 const TYPES = ['plan', 'expense', 'income', 'change', 'delete', 'set', 'bill', 'reset'];
