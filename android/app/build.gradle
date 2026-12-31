@@ -43,6 +43,7 @@ def copyWeb = tasks.register('copyWeb', CopyWeb) { webDir = rootProject.file('..
 androidComponents { onVariants(selector().all()) { v -> v.sources.assets.addGeneratedSourceDirectory(copyWeb) { it.outDir } } }
 
 dependencies {
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
     implementation 'androidx.webkit:webkit:1.14.0'
     implementation 'androidx.core:core:1.16.0'
     implementation 'com.google.mlkit:text-recognition:16.0.1'
