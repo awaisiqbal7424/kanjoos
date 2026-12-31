@@ -30,7 +30,7 @@ function h(tag, p, ...kids) {
 const P = {
   chat: '<path d="M20 11.5a8 8 0 0 1-11.6 7.1L4 20l1.4-4.2A8 8 0 1 1 20 11.5z"/>', month: '<path d="M5 20V11M12 20V4M19 20v-6"/>',
   calc: '<rect x="5" y="3" width="14" height="18" rx="3"/><path d="M9 8h6M9 13h.01M12 13h.01M15 13h.01M9 17h.01M12 17h.01M15 17h.01"/>', set: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
-  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>', plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', pause: '<path d="M9 6v12M15 6v12" stroke-width="3.4"/>', pen: '<path d="M12 5H7.5A3.5 3.5 0 0 0 4 8.5v8A3.5 3.5 0 0 0 7.5 20h8a3.5 3.5 0 0 0 3.5-3.5V12"/><path d="M17.6 4.4a1.7 1.7 0 0 1 2.4 2.4l-7.6 7.6-3.1.7.7-3.1z"/>', stop: '<rect x="6" y="6" width="12" height="12" rx="3" fill="currentColor"/>', up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>', plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', menu: '<path d="M4 9h16M4 15h10"/>', pause: '<path d="M9 6v12M15 6v12" stroke-width="3.4"/>', pen: '<path d="M12 5H7.5A3.5 3.5 0 0 0 4 8.5v8A3.5 3.5 0 0 0 7.5 20h8a3.5 3.5 0 0 0 3.5-3.5V12"/><path d="M17.6 4.4a1.7 1.7 0 0 1 2.4 2.4l-7.6 7.6-3.1.7.7-3.1z"/>', stop: '<rect x="6" y="6" width="12" height="12" rx="3" fill="currentColor"/>', up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
   cam: '<path d="M4 8.5A2.5 2.5 0 0 1 6.5 6H8l1.3-2h5.4L16 6h1.5A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.5"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v1.5M12 19.5V21M3 12h1.5M19.5 12H21M5.6 5.6l1 1M17.4 17.4l1 1M18.4 5.6l-1 1M6.6 17.4l-1 1"/>', moon: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>',
   left: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>', share: '<path d="M12 15V4M8 7.5L12 4l4 3.5M7 11H5.5v9h13v-9H17"/>'
@@ -152,15 +152,39 @@ function restore() {
   const b = K.snap(st); a.t = b.t = []; K.note(st, [['Records brought back', '', v.tx.length + ' records']].concat(K.changes(a, b)), Date.now()); shot = K.snap(st);
   say(L('Everything is back, all ' + v.tx.length + ' records. ', 'Sab kuch wapas aa gaya, ' + v.tx.length + ' records. ') + leftLine());
 }
-/* ---------- new chat ---------- */
-function newChat() {
-  if (thinking || busy) return; const m = st.chat.filter((x) => x.text).map((x) => ({ k: x.k, text: x.text, d: x.d }));
-  if (m.some((x) => !x.k)) { st.old.push({ at: Date.now(), title: (m.find((x) => !x.k) || m[0]).text.slice(0, 60), m: m.slice(-60) }); st.old = st.old.slice(-10); }
-  stopVoice('drop'); st.chat = []; st.ctx = null; draft = ''; tab = 'chat'; save(); render(true);
+/* ---------- chats ---------- */
+const titleOf = (m) => K.cap(((m.find((x) => !x.k && x.text) || {}).text || 'New chat').replace(/\s+/g, ' ').slice(0, 60));
+/* the open chat goes into the list, so nothing is lost */
+function shelve() {
+  const m = st.chat.filter((x) => x.text).map((x) => ({ k: x.k, text: x.text, d: x.d, rows: x.rows }));
+  if (m.some((x) => !x.k)) { st.old.push({ at: Date.now(), title: titleOf(m), m: m.slice(-60) }); st.old = st.old.slice(-40); }
+  stopVoice('drop'); st.chat = []; st.ctx = null; draft = '';
 }
-function oldChats() {
-  sheet('Old chats', (close) => [st.old.length ? h('div', {}, st.old.slice().reverse().map((c) => h('button', { class: 'line', onclick: () => { close(); sheet(c.title, () => [h('div', { class: 'log', style: 'font-size:16px' }, c.m.map((x) => x.k ? h('div', { class: 'k' }, face(34), h('div', {}, h('div', {}, x.text))) : h('div', { class: 'me' }, x.text)))], 'Close'); } }, h('span', {}, c.title, h('br'), h('span', { class: 'mut sm' }, K.cap(niceDay(K.day(new Date(c.at))))))))) : h('div', {}, 'No old chats yet. Tap the pencil at the top of the chat to start a new one.'), h('div', { class: 'mut sm' }, 'Kanjoos keeps your last 10 chats on this phone.'), st.old.length ? h('button', { class: 'bigb red', onclick: () => { st.old = []; save(); close(); toast('Old chats deleted.'); } }, 'Delete old chats') : null], 'Close');
+function newChat() { if (thinking || busy) return toast('One moment, Kanjoos is still answering.'); shelve(); tab = 'chat'; save(); render(true); }
+function openChat(c) { if (thinking || busy) return toast('One moment, Kanjoos is still answering.'); shelve(); st.old = st.old.filter((x) => x !== c); st.chat = c.m; tab = 'chat'; save(); render(true); }
+let shutDrawer = null;
+function drawer() {
+  if ($('#layer').firstChild) return; const root = document.documentElement, layer = $('#layer'); let find = '', del = false, x0 = null; const list = h('div', { class: 'dlist' });
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  const shut = (then) => { shutDrawer = null; document.removeEventListener('keydown', esc); root.classList.remove('drawer'); setTimeout(() => { layer.replaceChildren(); if (then) then(); }, 200); };
+  const esc = (e) => { if (e.key === 'Escape') shut(); }, hit = (c) => !find || (c.title + ' ' + c.m.map((x) => x.text).join(' ')).toLowerCase().includes(find);
+  const draw = () => {
+    const now = st.chat.some((x) => !x.k) && hit({ title: '', m: st.chat.filter((x) => x.text) }) ? h('button', { class: 'dc on', 'aria-current': 'true', onclick: () => shut() }, titleOf(st.chat)) : null;
+    const old = st.old.slice().reverse().filter(hit).map((c) => h('div', { class: 'dr' }, h('button', { class: 'dc', onclick: () => shut(() => openChat(c)) }, c.title), del ? h('button', { class: 'ic', 'aria-label': 'Delete ' + c.title, onclick: () => { st.old = st.old.filter((x) => x !== c); if (!st.old.length) del = false; save(); draw(); } }, ic('x', 20)) : null));
+    list.replaceChildren(h('div', { class: 'dh' }, h('span', {}, 'Recents'), st.old.length ? h('button', { onclick: () => { del = !del; draw(); } }, del ? 'Done' : 'Edit') : null), ...[now].concat(old).filter(Boolean), ...(now || old.length ? [] : [h('div', { class: 'mut', style: 'padding:10px 12px' }, find ? 'No chat has these words.' : 'Your chats will show here.')]));
+  };
+  const q = h('input', { placeholder: 'Search', 'aria-label': 'Search chats', enterkeyhint: 'search', autocomplete: 'off', oninput: (e) => { find = e.target.value.trim().toLowerCase(); draw(); } });
+  const box = h('div', { class: 'drawer', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Chats', tabindex: '-1' }, h('div', { class: 'dt' }, h('span', {}, 'Kanjoos'), h('button', { class: 'mode', 'aria-label': isDark() ? 'Switch to light mode' : 'Switch to dark mode', onclick: (e) => { const b = e.currentTarget; st.theme = isDark() ? 'light' : 'dark'; save(); render(); b.firstChild.replaceChildren(ic(isDark() ? 'sun' : 'moon', 19)); } }, h('span', {}, ic(isDark() ? 'sun' : 'moon', 19)))), list,
+    h('div', { class: 'db' }, h('button', { class: 'rb', 'aria-label': 'Open settings', onclick: () => shut(() => { tab = 'set'; back = 0; render(); }) }, ic('set', 22)), q, h('button', { class: 'rb pen', 'aria-label': 'New chat', onclick: () => shut(newChat) }, ic('pen', 22))));
+  const wrap = h('div', { class: 'dwrap', onclick: (e) => { if (e.target === wrap) shut(); } }, box);
+  wrap.addEventListener('touchstart', (e) => { x0 = [e.touches[0].clientX, e.touches[0].clientY]; }, { passive: true });
+  wrap.addEventListener('touchend', (e) => { const t = e.changedTouches[0]; if (x0 && x0[0] - t.clientX > 60 && Math.abs(t.clientY - x0[1]) < 50) shut(); x0 = null; }, { passive: true });
+  draw(); layer.replaceChildren(wrap); shutDrawer = shut; document.addEventListener('keydown', esc); void box.offsetWidth; root.classList.add('drawer'); box.focus({ preventScroll: true });
 }
+/* swipe right on the chat opens the list too */
+let sw0 = null;
+addEventListener('touchstart', (e) => { const t = e.touches[0]; sw0 = tab === 'chat' && st.setup && e.target.closest && e.target.closest('.body') ? [t.clientX, t.clientY] : null; }, { passive: true });
+addEventListener('touchend', (e) => { const t = e.changedTouches[0]; if (sw0 && t.clientX - sw0[0] > 70 && Math.abs(t.clientY - sw0[1]) < 45) drawer(); sw0 = null; }, { passive: true });
 const ASK = () => [[L('How am I doing?', 'Mera kya haal hai?'), 'ask', L('How am I doing?', 'mera hisab batao')], [L('Where does my money go?', 'Paise kahan ja rahe hain?'), 'ask', L('Where does my money go?', 'paise kahan ja rahe hain?')], [L('How can I save more?', 'Kaise bachaun?'), 'ask', L('How can I save more?', 'paise kaise bachaun?')]];
 const find = (id) => st.tx.find((x) => x.id === id);
 const last = () => st.chat[st.chat.length - 1];
@@ -593,7 +617,7 @@ function setTab() {
   if (!N) box.append(h('div', { class: 'mut sm', style: 'padding:0 4px' }, 'The web version cannot send alerts. Tap "Add to Calendar" and your phone will remind you. Kanjoos also asks inside the chat.'));
   if (N) box.append(nativeAlerts());
   box.append(
-    h('div', {}, h('div', { class: 'b' }, 'My data'), h('div', { class: 'mut sm' }, 'Your records are saved on this phone. Save a backup every week.'), lineB('History of changes', history), lineB('Old chats', oldChats), lineB('Save a backup file', () => { share('kanjoos-backup-' + today() + '.json', 'application/json', JSON.stringify(st)); }), lineB('Restore from a backup', () => restore.click()), lineB('Export for Excel', () => share('kanjoos-' + today() + '.csv', 'text/csv', '\ufeff' + K.csv(st))),
+    h('div', {}, h('div', { class: 'b' }, 'My data'), h('div', { class: 'mut sm' }, 'Your records are saved on this phone. Save a backup every week.'), lineB('History of changes', history), lineB('Save a backup file', () => { share('kanjoos-backup-' + today() + '.json', 'application/json', JSON.stringify(st)); }), lineB('Restore from a backup', () => restore.click()), lineB('Export for Excel', () => share('kanjoos-' + today() + '.csv', 'text/csv', '\ufeff' + K.csv(st))),
       lineB('Delete everything', () => sheet('Delete everything?', (close) => [h('div', {}, 'All expenses, income and chat will be gone from this phone. You cannot undo this unless you have a backup.'), h('button', { class: 'bigb red', onclick: () => { close(); const th = st.theme; st = K.fresh(); shot = null; st.theme = th; try { localStorage.removeItem(KEY); } catch (e) { } if (N) N.clearAll(); tab = 'chat'; back = 0; render(); } }, 'Delete everything')]), true)),
     AI ? h('div', {}, h('div', { class: 'b' }, 'Kanjoos AI'), sw('Use Kanjoos AI', 'Sends your messages, totals and recent expenses to a free online AI, never pasted bank messages. Off keeps everything on this phone.', st.ai, (v) => { st.ai = v; })) : null,
     h('div', {}, h('div', { class: 'b' }, 'Voice language'), h('div', { class: 'wrap', style: 'padding-top:8px' }, [['ur-PK', 'Urdu'], ['en-PK', 'English']].map((v) => h('button', { class: 'pill' + (st.voice === v[0] ? ' sel' : ''), 'aria-pressed': String(st.voice === v[0]), onclick: () => { st.voice = v[0]; save(); render(); } }, v[1])))));
@@ -654,7 +678,8 @@ function render(end) {
   const title = !st.setup ? '' : tab === 'chat' ? (s.leftToday >= 0 ? K.fmt(s.leftToday) + ' left today' : K.fmt(-s.leftToday) + ' over today') : { calc: 'Plan', set: 'Settings' }[tab] || '';
   const m = K.cycle(st, today(), back);
   const head = tab === 'month' && inApp ? h('div', { class: 'cap months' }, h('button', { class: 'ic', 'aria-label': 'Month before', onclick: () => { back--; render(); } }, ic('left', 20)), h('div', {}, m.name), h('button', { class: 'ic', 'aria-label': 'Month after', disabled: back >= 0, onclick: () => { back++; render(); } }, ic('right', 20))) : title ? h('div', { class: 'cap' }, title) : h('span');
-  const top = h('div', { class: 'top' }, inApp && tab === 'chat' && st.chat.length ? h('button', { class: 'mode', 'aria-label': 'New chat', onclick: newChat }, h('span', {}, ic('pen', 19))) : h('span'), head, h('button', { class: 'mode', 'aria-label': dark ? 'Switch to light mode' : 'Switch to dark mode', onclick: () => { st.theme = dark ? 'light' : 'dark'; save(); render(); } }, h('span', {}, ic(dark ? 'sun' : 'moon', 19))));
+  const mode = h('button', { class: 'mode', 'aria-label': dark ? 'Switch to light mode' : 'Switch to dark mode', onclick: () => { st.theme = dark ? 'light' : 'dark'; save(); render(); } }, h('span', {}, ic(dark ? 'sun' : 'moon', 19)));
+  const top = h('div', { class: 'top' }, inApp && tab === 'chat' ? h('button', { class: 'mode', 'aria-label': 'Chats', onclick: drawer }, h('span', {}, ic('menu', 20))) : h('span'), head, inApp && tab === 'chat' && st.chat.length ? h('button', { class: 'mode', 'aria-label': 'New chat', onclick: newChat }, h('span', {}, ic('pen', 19))) : mode);
   const body = !st.setup ? (iOS && !standalone && !seen && !N ? installTab() : tab === 'setup' ? setupTab() : welcomeTab()) : { chat: chatTab, month: monthTab, calc: calcTab, set: setTab, setup: setupTab, allow: allowTab }[tab]();
   body.dataset.tab = tab;
   /* the page runs under the chat box and tabs and fades out there */
@@ -670,7 +695,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { pu
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (!st.theme) render(); });
 addEventListener('storage', (e) => { if (e.key === KEY) { st = load(); shot = K.snap(st); render(); } });
 setInterval(() => { if (!document.hidden && reminder() && tab === 'chat' && !$('#layer').firstChild && document.activeElement.id !== 'say') render(true); }, 30000);
-window.goBack = () => { if ($('#layer').firstChild) { $('#layer').replaceChildren(); return true; } if (st.setup && tab !== 'chat') { tab = 'chat'; back = 0; render(true); return true; } return false; };
+window.goBack = () => { if (shutDrawer) { shutDrawer(); return true; } if ($('#layer').firstChild) { $('#layer').replaceChildren(); return true; } if (st.setup && tab !== 'chat') { tab = 'chat'; back = 0; render(true); return true; } return false; };
 try { shot = st.setup ? K.snap(st) : null; reminder(); if (nudge()) save(); render(true); pull(); } catch (e) {
   /* never leave a blank screen */
   $('#app').replaceChildren(h('div', { class: 'body', style: 'justify-content:center;text-align:center;padding:24px' }, h('div', {}, 'Kanjoos could not open this screen. Your records are safe.'), h('button', { class: 'bigb', onclick: () => location.reload() }, 'Open again')));

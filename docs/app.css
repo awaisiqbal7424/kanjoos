@@ -100,3 +100,16 @@ input.sw:checked{background:radial-gradient(circle at 38px 16px,#fff 11.5px,tran
 @media (min-width:600px){.sheet{border-radius:34px;margin-bottom:24px}}
 
 .stp{display:flex;align-items:center;gap:4px}.stp button{min-width:44px;height:44px;border-radius:22px;background:var(--soft);font-size:22px;line-height:44px}.stp .v{background:none;font-size:17px;min-width:84px}
+
+/* side list of chats: the app slides right to show it */
+#app{transition:transform .2s ease}.drawer #app{transform:translateX(min(86vw,400px));opacity:.45}
+.dwrap{position:fixed;inset:0;z-index:20}.drawer .drawer{transform:none}
+div.drawer{position:absolute;left:0;top:0;bottom:0;width:min(86vw,400px);background:var(--bg);transform:translateX(-100%);transition:transform .2s ease;display:flex;flex-direction:column;outline:none;border-right:1px solid var(--line)}
+.dt{display:flex;justify-content:space-between;align-items:center;padding:calc(env(safe-area-inset-top) + 12px) 12px 8px 22px;font-size:28px;line-height:36px;font-weight:600;letter-spacing:-.5px}.ios .dt{padding-top:calc(env(safe-area-inset-top) + 22px)}
+.dlist{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:6px 10px 100px}
+.dh{display:flex;justify-content:space-between;align-items:center;min-height:44px;padding:0 12px;color:var(--mut);font-weight:500;font-size:15px}.dh button{min-height:44px;min-width:44px;font-weight:500}
+.dr{display:flex;align-items:center}.dc{display:block;width:100%;min-width:0;min-height:50px;padding:0 12px;border-radius:16px;text-align:left;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dc.on{background:var(--soft)}
+.db{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;gap:10px;padding:26px 16px calc(14px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 34%)}
+.db input{flex:1 1 0;min-width:0;height:50px;border:0;border-radius:25px;background:var(--soft);color:var(--fg);padding:0 18px;font-size:17px;outline:none;-webkit-appearance:none;appearance:none}
+.db .rb{flex:none;width:50px;height:50px;border-radius:25px;background:var(--soft);display:flex;align-items:center;justify-content:center}.db .pen{background:var(--btn);color:var(--btnfg)}
+@media (prefers-reduced-motion:reduce){#app,div.drawer{transition:none}}
