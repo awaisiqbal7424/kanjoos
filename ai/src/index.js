@@ -206,11 +206,22 @@ async function see(req, env, send) {
   if (!best) return send({ error: 'busy' }, 503); best.ms = Date.now() - t0; return send(best);
 }
 
+/* ---------- live voice: the sound streams in, the words stream back while the person speaks ---------- */
+const LIVE = '@cf/deepgram/nova-3', LONGEST = 40000;
+async function talk(req, env, url) {
+  const l = url.searchParams.get('l') || 'multi', r = await env.AI.run(LIVE, { encoding: 'linear16', sample_rate: '16000', channels: '1', interim_results: true, punctuate: true, smart_format: false, endpointing: '300', language: l }, { websocket: true }), up = r.webSocket; if (!up) throw new Error('no socket');
+  const pair = new WebSocketPair(), me = pair[1]; up.accept(); me.accept(); let bytes = 0, over = false; const end = (c) => { if (over) return; over = true; clearTimeout(t); for (const x of [up, me]) try { x.close(1000, c || ''); } catch (e) { /* closed */ } }, t = setTimeout(end, LONGEST);
+  me.addEventListener('message', (e) => { if (over) return; if (typeof e.data === 'string') { if (/"(Finalize|CloseStream|KeepAlive)"/.test(e.data) && e.data.length < 60) up.send(e.data); return; } bytes += e.data.byteLength; if (bytes > 32000 * 38) return end('long'); up.send(e.data); });
+  up.addEventListener('message', (e) => { if (!over) try { me.send(e.data); } catch (x) { end(); } }); for (const x of [up, me]) { x.addEventListener('close', () => end()); x.addEventListener('error', () => end()); }
+  return new Response(null, { status: 101, webSocket: pair[0] });
+}
+
 export default {
   async fetch(req, env) {
     const from = req.headers.get('origin') || '', ok = SITES.includes(from);
     const head = { 'access-control-allow-origin': ok ? from : SITES[0], 'access-control-allow-headers': 'content-type', 'access-control-allow-methods': 'POST', 'access-control-max-age': '86400', vary: 'origin', 'cache-control': 'no-store' };
     const send = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...head, 'content-type': 'application/json' } });
+    if (req.headers.get('upgrade') === 'websocket') { if (!ok || new URL(req.url).pathname !== '/live') return send({ error: 'no' }, 403); try { return await talk(req, env, new URL(req.url)); } catch (e) { return send({ error: String(e && e.message).slice(0, 200) }, 503); } }
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: head });
     if (req.method === 'GET') return send({ ok: true, name: 'Kanjoos AI helper' });
     if (req.method !== 'POST' || !ok) return send({ error: 'not allowed' }, 403);
