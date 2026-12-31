@@ -1,2 +1,2 @@
-/* Address of the optional AI helper (see /ai). Empty means the app stays fully offline. */
-window.KANJOOS_AI = '';
+/* Address of the optional AI helper (see /ai). It is only used after the person turns Kanjoos AI on. */
+window.KANJOOS_AI = 'https://kanjoos-ai.awaisiqbal2000.workers.dev/';

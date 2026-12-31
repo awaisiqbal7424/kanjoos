@@ -1,6 +1,6 @@
 # Kanjoos
 
-Say what you spent. Kanjoos keeps the record. Free for everyone, with no ads, no account and no server.
+Say what you spent. Kanjoos keeps the record. Free for everyone, with no ads and no account. Records stay on the phone. Kanjoos AI is optional and off until you turn it on; it uses the small helper in `ai/`.
 
 - `docs/` is the web app (iPhone, Android, computer). GitHub Pages serves this folder.
 - `android/` is the Android app. It shows the same screens and adds payment alerts, voice, a daily reminder and offline receipt reading.
@@ -30,7 +30,7 @@ The privacy policy for the store page is `docs/privacy.html`.
 
 ## Changing the web app
 
-After any change in `docs/`, raise the number in `const V = 'kanjoos-4'` in `docs/sw.js`, so phones fetch the new version.
+After any change in `docs/`, raise the number in `const V = 'kanjoos-5'` in `docs/sw.js`, so phones fetch the new version.
 
 ## Credits
 
