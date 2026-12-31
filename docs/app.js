@@ -213,6 +213,8 @@ async function replyLocal(text) {
     if (smart && smart.reply && !(/^(ask)?plan$/.test(r.do) && /likh (liya|di)|note kar|not(ed|ing it)|written|saved it/i.test(smart.reply))) {
       if (local) { say(smart.reply, r.do === 'plan' ? more : null); return 'talk'; }
       const n = st.chat.length; say(smart.reply); const did = runActions(smart.actions, text, st.chat[n]);
+      /* the AI offers to wipe everything: show the real question with buttons */
+      if (!did && /\?/.test(smart.reply) && /\b(sab|saara|saare|saari|everything|all)\b[\s\S]{0,40}\b(mita|delete|hata|zero|saaf|reset|clear|erase|wipe)/i.test(smart.reply)) { st.chat.splice(n, 1); askReset(false); return 'talk'; }
       if (!did && CLAIM.test(smart.reply)) { st.chat.splice(n, 1); if (/\b(sab|saare|saari|sara|zero|saaf|everything|all)\b/i.test(smart.reply)) askReset(false); else say(L('I have not changed anything yet. Tell me exactly, like "salary 90000", "goal 20000", "delete chai" or "limit 1500".', 'Maine abhi kuch nahi badla. Seedha batao, jaise "salary 90000", "goal 20000", "chai delete karo" ya "limit 1500".')); }
       return 'talk';
     }
