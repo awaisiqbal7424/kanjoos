@@ -85,3 +85,21 @@ test('second phone test', () => {
   const l = Object.assign(K.fresh(), { tx: [{ t: 'out', amt: 5000, cat: 'Food', d: '2026-12-31' }] }), r = K.summary(l, '2026-12-31', 0);
   eq([r.left, r.daysLeft, Math.round(r.perDay), r.leftToday], [55000, 1, 1935, -3065]);
 });
+test('third phone test: food, income changes, language', () => {
+  const s = Object.assign(K.fresh(), { income: 190000, goal: 50000 }); const p = (t) => K.parse(t, s, T);
+  let r = p('aaj khana khaya'); eq([r.do, r.name], ['askamount', 'Khana']); eq(p('aaj khana khaya 800 ka').items[0].cat, 'Food'); ok(K.plainFood('Khana')); ok(!K.plainFood('Khana kfc'));
+  s.ctx = { ask: 'meal', id: 'a' }; eq(p('dinner tha'), { do: 'meal', id: 'a', meal: 'Dinner' }); eq(p('kfc se'), { do: 'place', id: 'a', place: 'Kfc' });
+  s.ctx = { ask: 'place', id: 'a' }; eq(p('ghar pe').place, 'Ghar'); eq(p('200 chai').do, 'spend'); s.ctx = null;
+  const w = { 'salary 10,000 barh gayi': 'up:10000', 'meri salary 5000 kam ho gayi': 'down:5000', 'my salary is now 200000': 'set:200000', 'salary 2 lakh hai': 'set:200000', 'salary barh ke 220000 ho gayi': 'set:220000', 'har mahine 20,000 rent aata hai': 'monthly:20000', 'I earn 30000 every month from freelancing': 'monthly:30000' };
+  for (const t in w) { r = p(t); eq([t, r.mode + ':' + r.amt], [t, w[t]]); } eq(p('har mahine 20,000 rent aata hai').name, 'Rent');
+  eq(p('kahin aur se 20000 aaye the').do, 'income'); eq(p('salary 80,000 aa gayi').do, 'income'); eq(p('salary aa gayi 190000').do, 'income'); eq(p('bijli ka bill 5200').do, 'spend');
+  eq([K.lang('aaj khana khaya'), K.lang('how much did I spend'), K.lang('500 petrol')], ['ur', 'en', '']);
+  s.extras = [{ id: 'x', name: 'Rent', amt: 20000 }]; r = K.summary(s, T, 0); eq([r.income, r.left], [210000, 160000]);
+  for (const l of ['ur', 'en']) { s.lang = l; for (const k of ['top', 'advice', 'forecast', 'average', 'compare', 'summary', 'savings', 'earned', 'hello']) for (let i = 0; i < 3; i++) ok(!/NaN|undefined|Infinity/.test(K.answer({ do: k }, s, T, i))); }
+});
+
+test('friendly words stay out of the name', () => {
+  const n = (t) => K.items(t, K.fresh(), '2027-01-12').map((x) => [x.name, x.amt]);
+  eq(n('bhai woh jo party thi us mein 3500 ura diye'), [['Party', 3500]]);
+  eq(n('bhai ko 500 diye'), [['Bhai', 500]]);
+});

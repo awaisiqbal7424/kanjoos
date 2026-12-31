@@ -13,7 +13,7 @@ const WORDS = {
 };
 const LOOK = {};
 for (const c in WORDS) for (const w of WORDS[c].split(' ')) if (!LOOK[w]) LOOK[w] = c;
-const FILL = new Set(('i we me my hi hello hey hii helo salam salaam assalam alaikum aoa sir bro bhai_jan sath saath raat subah dopahar shaam sham tonight morning evening night around almost taqreeban approx taqriban sirf_ hum humne ham hamne maine_ kiye_ khatam_ apne apni apna liay lya piyi pii kha pi_ lay leay thaa thi_ raha rahi gya gyi kr kar krdiye krdia diay dye piya. piya peya pia pi piye pee piyi khaya khaai khai khaye khayi kharida khareeda khareedi khareede kharidi liye karwaya karwai bharwaya dalwaya ach aj aaj ajj yaar bhai_ please plz ok okay so then it is was were are am been this that there some more im jo woh wo ye yeh ab phir tou toh to_ na nahi han haan ji put record write likho likh note log have had with bheje bheja bheji sent cheez cheezein  mera meri mere maine mene ne ka ki ke ko k ky rs rs. pkr rupay rupaye rupees rupee rupiya pe par per mein main me in for on at of the a an to from se say tak spent spend paid pay bought buy got gave diya diye diyay dia de di kharch kharcha kharche kiya kiye kia kie laga lage lagay hua hue huay gaye gaya gayi gai ho hai hain tha the thi aur and or plus add save_it wala wali walay liya liye lia li aaj today kal yesterday abhi now just only sirf bhi worth cost costs costed total amount '
+const FILL = new Set(('woh wo jo yeh ye us uss iss yaar ura uraa uda udaa uraye udaye i we me my hi hello hey hii helo salam salaam assalam alaikum aoa sir bro bhai_jan sath saath raat subah dopahar shaam sham tonight morning evening night around almost taqreeban approx taqriban sirf_ hum humne ham hamne maine_ kiye_ khatam_ apne apni apna liay lya piyi pii kha pi_ lay leay thaa thi_ raha rahi gya gyi kr kar krdiye krdia diay dye kahin kisi jagah kahi aata aati aate karta karti karte chala chali piya. piya peya pia pi piye pee piyi khaya khaai khai khaye khayi kharida khareeda khareedi khareede kharidi liye karwaya karwai bharwaya dalwaya ach aj aaj ajj yaar bhai_ please plz ok okay so then it is was were are am been this that there some more im jo woh wo ye yeh ab phir tou toh to_ na nahi han haan ji put record write likho likh note log have had with bheje bheja bheji sent cheez cheezein  mera meri mere maine mene ne ka ki ke ko k ky rs rs. pkr rupay rupaye rupees rupee rupiya pe par per mein main me in for on at of the a an to from se say tak spent spend paid pay bought buy got gave diya diye diyay dia de di kharch kharcha kharche kiya kiye kia kie laga lage lagay hua hue huay gaye gaya gayi gai ho hai hain tha the thi aur and or plus add save_it wala wali walay liya liye lia li aaj today kal yesterday abhi now just only sirf bhi worth cost costs costed total amount '
   + 'کا کی کے کو پر میں سے اور نے دیا دیے دی خرچ کیا کیے ہوا ہوئے گئے گیا روپے روپیہ لیا لی آج کل تک ہے ہیں تھا').split(/\s+/));
 const NUMW = { ek: 1, aik: 1, one: 1, do: 2, two: 2, teen: 3, three: 3, char: 4, chaar: 4, four: 4, panch: 5, paanch: 5, five: 5, che: 6, chay: 6, chhe: 6, six: 6, saat: 7, sat: 7, seven: 7, aath: 8, ath: 8, eight: 8, nau: 9, no: 9, nine: 9, das: 10, dus: 10, ten: 10, gyara: 11, barah: 12, bara: 12, pandra: 15, pandrah: 15, fifteen: 15, bees: 20, bis: 20, twenty: 20, pachees: 25, pachis: 25, tees: 30, thirty: 30, chalis: 40, chalees: 40, forty: 40, pachas: 50, pachaas: 50, fifty: 50, dedh: 1.5, dhai: 2.5, adha: 0.5,
   'ایک': 1, 'دو': 2, 'تین': 3, 'چار': 4, 'پانچ': 5, 'چھ': 6, 'سات': 7, 'آٹھ': 8, 'نو': 9, 'دس': 10, 'پندرہ': 15, 'بیس': 20, 'پچیس': 25, 'تیس': 30, 'چالیس': 40, 'پچاس': 50, 'ڈیڑھ': 1.5, 'ڈھائی': 2.5 };
@@ -30,7 +30,7 @@ const diff = (a, b) => Math.round((toDate(b) - toDate(a)) / 864e5);
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
-function fresh() { return { v: 1, setup: false, theme: '', income: 80000, goal: 20000, payday: 1, tx: [], plans: {}, chat: [], learn: {}, remind: { on: true, time: '21:30' }, lastRemind: '', calc: { save: 20000, years: 5, rate: 12, price: 650, times: 3 }, apps: {}, voice: 'ur-PK' }; }
+function fresh() { return { v: 1, setup: false, theme: '', income: 80000, goal: 20000, payday: 1, tx: [], plans: {}, chat: [], learn: {}, remind: { on: true, time: '21:30' }, lastRemind: '', calc: { save: 20000, years: 5, rate: 12, price: 650, times: 3 }, apps: {}, voice: 'ur-PK', lang: 'ur', extras: [] }; }
 
 /* The month runs from payday to payday. offset 0 is now, -1 the one before. */
 function paydayIn(y, m, p) { const last = new Date(y, m + 1, 0).getDate(); return new Date(y, m, Math.min(p, last)); }
@@ -52,7 +52,8 @@ function summary(st, today, offset) {
   const extraSpend = sum((x) => x.t === 'in' && x.kind !== 'salary' && x.use !== 'save');
   const extraSave = sum((x) => x.t === 'in' && x.kind !== 'salary' && x.use === 'save');
   const setAside = sum((x) => x.t === 'save');
-  const base = salary || expected, spent = sum((x) => x.t === 'out');
+  const more = plan ? (now ? extra(st) : plan.more || 0) : 0;
+  const base = (salary || expected) + more, spent = sum((x) => x.t === 'out');
   const income = base + extraSpend + extraSave;
   const spendable = base - goal + extraSpend - setAside;
   const left = spendable - spent;
@@ -65,7 +66,8 @@ function summary(st, today, offset) {
   const perDay = daysLeft ? Math.max(0, Math.min((left + spentToday) / daysLeft, spendable / c.days)) : 0;
   return { c, tx, income, spent, left, saved, cats, daysLeft, spentToday, perDay, leftToday: now ? Math.floor(perDay - spentToday) : 0, spendable, any: tx.length > 0 || !!plan };
 }
-function keepPlan(st, today) { const c = cycle(st, today, 0); st.plans[c.start] = { income: st.income, goal: st.goal }; }
+const extra = (st) => (st.extras || []).reduce((a, x) => a + x.amt, 0);
+function keepPlan(st, today) { const c = cycle(st, today, 0); st.plans[c.start] = { income: st.income, goal: st.goal, more: extra(st) }; }
 
 const DV = { 'क': 'k', 'ख': 'kh', 'ग': 'g', 'घ': 'gh', 'च': 'ch', 'छ': 'chh', 'ज': 'j', 'झ': 'jh', 'ट': 't', 'ठ': 'th', 'ड': 'd', 'ढ': 'dh', 'ण': 'n', 'त': 't', 'थ': 'th', 'द': 'd', 'ध': 'dh', 'न': 'n', 'प': 'p', 'फ': 'ph', 'ब': 'b', 'भ': 'bh', 'म': 'm', 'य': 'y', 'र': 'r', 'ल': 'l', 'व': 'w', 'श': 'sh', 'ष': 'sh', 'स': 's', 'ह': 'h', 'ञ': 'n', 'ङ': 'n' };
 const DN = { 'क': 'q', 'ख': 'kh', 'ग': 'g', 'ज': 'z', 'ड': 'r', 'ढ': 'rh', 'फ': 'f' };
@@ -145,6 +147,7 @@ function when(t, today) {
   return today;
 }
 function items(text, st, today) {
+  text = String(text).replace(/^\s*(bhai|yaar)[\s,]+(?!ko\b|ke\b|ki\b|ka\b|\d)/i, '');
   const tk = tokens(text), d = when(clean(text), today);
   const at = tk.map((o, i) => o.n !== undefined ? i : -1).filter((i) => i >= 0); if (!at.length) return [];
   const known = new Set(Object.keys(st.learn || {}).concat(st.tx.slice(-300).filter((x) => x.src !== 'alert').flatMap((x) => clean(x.name).split(' '))));
@@ -163,11 +166,32 @@ function items(text, st, today) {
 const has = (t, re) => re.test(t);
 /* Everything that is not simply "I spent this" */
 function findTx(st, words) { for (let i = st.tx.length - 1; i >= Math.max(0, st.tx.length - 60); i--) { const nm = clean(st.tx[i].name).split(' '); if (words.some((w) => nm.includes(w) || nm.includes(spell(w)))) return st.tx[i]; } return null; }
+const MEALS = { nashta: 'Nashta', breakfast: 'Nashta', lunch: 'Lunch', dopahar: 'Lunch', dinner: 'Dinner', raat: 'Dinner', supper: 'Dinner', snack: 'Snacks', snacks: 'Snacks' };
+const mealIn = (t) => { for (const w of t.split(/[\s,.?!]+/)) if (MEALS[w]) return MEALS[w]; return ''; };
+const plainFood = (name) => clean(name).split(' ').every((w) => /^(khana|khaana|khane|food|meal|eating)$/.test(w));
+const onlyMeal = (name) => clean(name).split(' ').every((w) => MEALS[w]);
+/* salary went up or down, a new salary, or income that comes every month */
+function incomePlan(t, n, it, st) {
+  if (!n || /\b(paid|spent|diye|diya|kharch|kharcha)\b/.test(t)) return null;
+  const sal = /\b(salary|tankhwa|tankha|pagaar|income|aamdani|amdani|kamai)\b/.test(t);
+  if (/\b(har mahin\w*|every month|monthly|per month|mahana|a month)\b/.test(t) && !/\b(save|bachat|salary|tankhwa)\b/.test(t) && (sal || /\b(aat[aei]|aatay|milt[aei]|miltay|earn\w*|kamat[aei]|receive|get|freelanc\w*)\b/.test(t))) { const nm = it[0].name.split(' ').filter((w) => !/^(har|mahin\w*|every|month|monthly|per|mahana|income|milt\w*|aat\w*|earn\w*|kamat\w*|receive|get|expense)$/i.test(w)).join(' '); return { do: 'incomeplan', mode: 'monthly', amt: n, name: cap(nm) || 'Other income' }; }
+  if (!sal) return null;
+  const up = /\b(barh\w*|badh\w*|increase\w*|raise\w*|increment|zyada ho\w*|up)\b/.test(t), down = /\b(kam ho\w*|kam kar\w*|decrease\w*|ghat\w*|cut|reduce\w*|down)\b/.test(t);
+  if (up || down) return n >= st.income * 0.6 || /\b(to|tak)\b/.test(t) && n > 1000 ? { do: 'incomeplan', mode: 'set', amt: n } : { do: 'incomeplan', mode: up ? 'up' : 'down', amt: n };
+  if (/\b(is|hai|ab|now|set|change|update|kar do|kardo|ho gayi|hogayi)\b/.test(t) && !/\b(aa|aayi|aai|aagayi|mili|mil|received|credited|got)\b/.test(t)) return { do: 'incomeplan', mode: 'set', amt: n };
+  return null;
+}
 function converse(t, n, it, st, today) {
+  const inc = incomePlan(t, n, it, st); if (inc) return inc;
   const c = st.ctx || {}, q = /\?|^(what|how|why|when|where|which|who|is|am|are|do|does|did|will|can|should|kya|kyun|kaise|kaisa|kab|kahan|kitn|show|tell|give|batao|dikhao)\b/.test(t);
   const plain = t.split(/[\s,.?!]+/).filter((w) => w && !FILL.has(w) && !/^\d/.test(w) && !NUMW[w] && !MULT[w]);
   if (c.ask === 'amount' && it.length === 1 && it[0].name === 'Expense') return { do: 'spend', items: [{ amt: n, name: c.name, cat: category(c.name, st.learn), d: c.d || today }] };
   if (c.ask === 'name' && !n && !q && plain.length && plain.length <= 4 && !/^(undo|hi|hello|thanks|shukriya|ok|cancel|delete|nothing|skip|pata)\b/.test(t)) return { do: 'rename', id: c.id, name: cap(plain.map(spell).join(' ')) };
+  if ((c.ask === 'meal' || c.ask === 'place') && !n && !q) {
+    const m = mealIn(t); if (c.ask === 'meal' && m) return { do: 'meal', id: c.id, meal: m };
+    const where = t.split(/[\s,.?!]+/).filter((w) => w && (!FILL.has(w) || /^(ghar)$/.test(w)) && !MEALS[w] && !/^(se|khaya|khana)$/.test(w));
+    if (where.length && where.length <= 4 && !/^(undo|hi|hello|thanks|shukriya|cancel|delete|skip|help)$/.test(where[0])) return { do: 'place', id: c.id, place: cap(where.join(' ')) };
+  }
   const mo = t.match(/(\d+|[a-z]+)\s*(months?|mahin[ae]y?|mahinon|saal|years?|weeks?|haft[ae]y?)\b/);
   if (n >= 100 && mo && /\b(buy|save|jama|jma|lena|leni|lene|khareed\w*|kharid\w*|chahiye|chahta|chahti|want|need|goal|target)\b/.test(t)) { const k = Number(mo[1]) || NUMW[mo[1]] || 0; if (k) return { do: 'plan', amt: n, months: k * (/saal|year/.test(mo[2]) ? 12 : /week|haft/.test(mo[2]) ? 1 / 4.345 : 1) }; }
   if (/\b(delete|remove|hata|hatao|hata do|mita|nikal|nikalo)\b/.test(t)) { const ws = plain.filter((w) => !/^(delete|remove|hata|hatao|mita|nikal|nikalo|last|wala|do|kar|karo|entry|expense)$/.test(w)); if (ws.length) { const x = findTx(st, ws); return { do: 'delete', id: x && x.id, name: cap(ws[0]) }; } return { do: 'undo' }; }
@@ -195,36 +219,42 @@ function converse(t, n, it, st, today) {
   if (!q && plain.length && plain.length <= 3 && !/kitn|how much|total|bach|left|baqi|baaki|hisa/.test(t)) { const w = plain.map(spell); if (w.some((x) => LOOK[x] || (st.learn || {})[x])) return { do: 'askamount', name: cap(w.join(' ')), d: when(t, today) }; }
   return null;
 }
+const URDU = /\b(hai|hain|tha|thi|the|ka|ki|ke|ko|aaj|kal|khana|khaya|gaya|gayi|gaye|kitna|kitni|kitne|kya|kaise|kaisay|kahan|mein|maine|mera|meri|mujhe|diye|diya|liya|liye|nahi|aur|kharch|kharcha|paisa|paise|bacha|bachat|bachaun|zyada|karo|kardo|do|se|ho|kaun|tum|yaar|salam|shukriya|mahine|hazar|sau|mile|aaye|chai|nashta)\b|[\u0600-\u06ff]/i;
+const ENG = /\b(the|is|are|what|how|much|did|i|my|can|spent|spend|bought|for|on|and|left|where|why|save|money|month|today|yesterday|please|thanks|hello)\b/i;
+/* 'ur', 'en', or '' when the message could be either */
+function lang(t) { t = roman(t); const u = (t.match(new RegExp(URDU, 'gi')) || []).length, e = (t.match(new RegExp(ENG, 'gi')) || []).length; return u > e ? 'ur' : e > u ? 'en' : ''; }
 const pick = (a, seed) => a[Math.abs(seed) % a.length];
-/* Answers in words. All numbers come from the user's own records. */
+/* Answers in words, in the user's own language. All numbers come from the user's own records. */
+const DAYU = (n) => n + ' din';
 function answer(r, st, today, seed) {
+  const U = st.lang !== 'en', L = (e, u) => pick([].concat(U ? u : e), seed);
   const s = summary(st, today, 0), p = summary(st, today, -1), out = s.tx.filter((x) => x.t === 'out' && x.src !== 'setup'), day1 = out.length ? out.reduce((a, x) => x.d < a ? x.d : a, today) : today, days = diff(day1, today) + 1;
   const daily = out.filter((x) => x.cat !== 'Bills').reduce((a, x) => a + x.amt, 0) / days, tops = {}; out.forEach((x) => { const k = clean(x.name); (tops[k] = tops[k] || { name: x.name, n: 0, sum: 0, cat: x.cat }); tops[k].n++; tops[k].sum += x.amt; });
-  const top = Object.values(tops).sort((a, b) => b.sum - a.sum), cat = Object.entries(s.cats).sort((a, b) => b[1] - a[1]), day = (n) => n + (n === 1 ? ' day' : ' days'), pct = (a, b) => Math.round(a / b * 100);
+  const top = Object.values(tops).sort((a, b) => b.sum - a.sum), cat = Object.entries(s.cats).sort((a, b) => b[1] - a[1]), day = (n) => U ? DAYU(n) : n + (n === 1 ? ' day' : ' days'), pct = (a, b) => Math.round(a / b * 100);
   const r10 = (n) => fmt(Math.floor(Math.max(0, n) / 10) * 10);
   if (r.do === 'say') {
-    if (r.k === 'thanks') return pick(['Koi baat nahi. Paisa bachao, yehi shukriya hai.', 'Anytime. Saying thanks is free, so say it often.', 'Welcome! Now close the wallet.'], seed);
-    if (r.k === 'who') return 'I am Kanjoos. I live in this app and I watch your money. I understand short messages about spending, income and savings. I am not a big AI that knows everything, but I know your hisaab.';
-    if (r.k === 'fine') return pick(['I am fine as long as you are not spending.', 'Bilkul theek. My zip is closed.'], seed) + ' ' + (s.leftToday >= 0 ? 'You have ' + fmt(s.leftToday) + ' left for today.' : 'But you are ' + fmt(-s.leftToday) + ' over for today.');
-    if (r.k === 'joke') return pick(['Why do I love the free Wi-Fi at the cafe? Because I never buy the coffee.', 'My wallet is like an onion. When I open it, I cry.', 'I went window shopping. Best trip ever, zero rupees.', 'Doctor said I need change. I said I keep all my change.'], seed);
-    return 'You can tell me things like:\n"500 petrol aur 200 chai"\n"salary 80,000 aa gayi"\n"chai 300 kar do" or "delete chai"\n\nOr ask me:\n"Sab se zyada kahan gaya?"\n"Paise kaise bachaun?"\n"I want to save 50,000 in 5 months"\n"Will I last till month end?"';
+    if (r.k === 'thanks') return L(['Anytime. Thanking me is free, so do it often.', 'Welcome! Now keep that wallet closed.', 'You are welcome. Your future self says thanks too.'], ['Arre koi baat nahi. Paisa bachao, wohi shukriya hai.', 'Khush raho. Bas wallet band rakhna!', 'Shukriya free hai, isliye jitna marzi bolo.']);
+    if (r.k === 'who') return L('I am Kanjoos, the wallet that does not like to open. Tell me what you spend and earn, and I will keep the hisaab and warn you before the money is gone.', 'Main Kanjoos hoon, woh wallet jo khulna pasand nahi karta. Tum batao kya kharch kiya aur kya kamaya, hisaab main rakhunga. Paise khatam hone se pehle bata bhi dunga.');
+    if (r.k === 'fine') return L(['Good, my zip is closed. ', 'I am great when nobody is shopping. '], ['Main theek, zip band hai. ', 'Bilkul theek, jab tak tum shopping nahi kar rahe. ']) + (s.leftToday >= 0 ? L('You still have ' + fmt(s.leftToday) + ' for today. And you?', 'Aaj ke liye ' + fmt(s.leftToday) + ' baqi hain. Tum sunao?') : L('But you went ' + fmt(-s.leftToday) + ' over today. What happened?', 'Lekin aaj tum ' + fmt(-s.leftToday) + ' zyada kharch kar chuke ho. Kya hua?'));
+    if (r.k === 'joke') return L(['I went window shopping. Best trip ever, zero rupees.', 'My wallet is like an onion. When I open it, I cry.', 'The doctor said I need change. I said I keep all my change.'], ['Mera wallet pyaz jaisa hai. Kholta hoon to rona aa jata hai.', 'Dost ne kaha treat do. Maine kaha: beta, sehat ka khayal rakho.', 'Window shopping sab se achi shopping hai. Zero rupay!']);
+    return L('Just talk to me normally. Tell me "500 petrol and 200 chai", "salary came, 80,000", "make chai 300" or "delete chai". Or ask "where does my money go?", "how can I save?" or "I want to save 50,000 in 5 months".', 'Bas aam baat karo. Jaise "500 ka petrol aur 200 chai", "salary aa gayi 80,000", "chai 300 kar do" ya "chai hata do". Ya pucho "paise kahan gaye?", "kaise bachaun?" ya "5 mahine mein 50,000 jama karne hain".');
   }
-  if (r.do === 'hello') { const left = s.leftToday >= 0 ? 'You have ' + fmt(s.leftToday) + ' left for today.' : 'You are already ' + fmt(-s.leftToday) + ' over for today.'; return pick(['Walaikum salam! ', 'Hello! ', 'Hi! '], seed) + left + (s.spentToday ? ' So far today you spent ' + fmt(s.spentToday) + '.' : ' Nothing spent yet today. I am proud.') + ' What did you buy?'; }
-  if (r.do === 'plan') { const per = r.amt / r.months, free = s.left / Math.max(1, s.daysLeft) * 30, m = Math.round(r.months * 10) / 10; return 'For ' + fmt(r.amt) + ' in ' + m + (m === 1 ? ' month' : ' months') + ', save ' + fmt(Math.ceil(per)) + ' a month, about ' + fmt(Math.ceil(per / 30)) + ' a day. ' + (per <= st.goal ? 'Your savings goal of ' + fmt(st.goal) + ' already covers it.' : 'Your goal now is ' + fmt(st.goal) + ', so you need ' + fmt(Math.ceil(per - st.goal)) + ' more each month.' + (per > st.income ? ' That is more than your whole income, so take more time.' : '')); }
-  if (r.do === 'savings') return 'This month ' + fmt(s.saved) + ' is set aside' + (s.left > 0 ? '. If you stop spending now, it becomes ' + fmt(s.saved + s.left) + '.' : ', but you are ' + fmt(-s.left) + ' over your limit, so that eats into it.') + (st.goal > 0 ? ' At this goal you save ' + fmt(st.goal * 12) + ' a year.' : '');
-  if (r.do === 'earned') return 'Your income this month is ' + fmt(s.income) + '. ' + fmt(s.saved) + ' is for savings and ' + fmt(s.spent) + ' is spent.';
-  if (r.do === 'compare') { if (!p.any || !p.spent) return 'I have no records for last month yet. Ask me again next month and I will compare.'; const gone = diff(s.c.start, today) + 1, then = p.tx.filter((x) => x.t === 'out' && diff(p.c.start, x.d) < gone).reduce((a, x) => a + x.amt, 0), d = s.spent - then; return 'By this day last month you had spent ' + fmt(then) + '. Now it is ' + fmt(s.spent) + '. ' + (d > 0 ? 'That is ' + fmt(d) + ' more. Haath rok lo.' : d < 0 ? 'That is ' + fmt(-d) + ' less. Shabash!' : 'Exactly the same.'); }
-  if (!out.length) return 'I have no expenses from you yet this month. Tell me what you spent, like "200 chai", and I can answer this.';
-  if (r.do === 'top') return 'Most of your money went to ' + cat[0][0].toLowerCase() + ': ' + fmt(cat[0][1]) + ', which is ' + pct(cat[0][1], s.spent) + '% of this month. The biggest item is ' + top[0].name + ', ' + fmt(top[0].sum) + (top[0].n > 1 ? ' over ' + top[0].n + ' times.' : '.') + (cat[1] ? ' Next is ' + cat[1][0].toLowerCase() + ' with ' + fmt(cat[1][1]) + '.' : '');
-  if (r.do === 'average') return 'You spend about ' + fmt(daily) + ' a day, without bills' + (days < 4 ? ' (only ' + day(days) + ' of records so far)' : '') + '. Your limit from now is ' + r10(s.perDay) + ' a day.';
-  if (r.do === 'forecast') { if (s.left < 0) return 'You are already ' + fmt(-s.left) + ' over, with ' + day(s.daysLeft) + ' to go. Only spend on what you must.'; const rest = s.left - daily * (s.daysLeft - 1); return (days < 4 ? 'I have only ' + day(days) + ' of records, so this is a rough guess. ' : '') + 'You spend about ' + fmt(daily) + ' a day and have ' + fmt(s.left) + ' for ' + day(s.daysLeft) + '. ' + (rest >= 0 ? 'Yes, you will make it, with about ' + r10(rest) + ' to spare.' : 'At this speed it runs out in about ' + day(Math.max(1, Math.floor(s.left / daily))) + '. Stay under ' + r10(s.perDay) + ' a day.'); }
+  if (r.do === 'hello') return L(['Hello! ', 'Hey! '], ['Walaikum salam! ', 'Salam! ', 'Aao ji! ']) + (s.leftToday >= 0 ? L('You have ' + fmt(s.leftToday) + ' for today.', 'Aaj ke liye ' + fmt(s.leftToday) + ' hain.') : L('You are already ' + fmt(-s.leftToday) + ' over today.', 'Aaj tum pehle hi ' + fmt(-s.leftToday) + ' zyada kharch kar chuke ho.')) + ' ' + (s.spentToday ? L('What else did you buy?', 'Aur kya liya?') : L('Nothing spent yet, I am proud. Or are you hiding something?', 'Abhi tak kuch kharch nahi, shabash. Ya chupa rahe ho?'));
+  if (r.do === 'plan') { const per = r.amt / r.months, m = Math.round(r.months * 10) / 10, need = Math.ceil(per - st.goal); return L('For ' + fmt(r.amt) + ' in ' + m + (m === 1 ? ' month' : ' months') + ', put away ' + fmt(Math.ceil(per)) + ' a month, about ' + fmt(Math.ceil(per / 30)) + ' a day. ', fmt(r.amt) + ' ' + m + ' mahine mein chahiye to har mahine ' + fmt(Math.ceil(per)) + ' alag karo, yani roz ke ' + fmt(Math.ceil(per / 30)) + '. ') + (need <= 0 ? L('Your savings goal of ' + fmt(st.goal) + ' already covers it. Just do not touch it.', 'Tumhara savings goal ' + fmt(st.goal) + ' hai, is mein ho jayega. Bas haath mat lagana.') : L('That is ' + fmt(need) + ' more than you save now.', 'Abhi jitna bachate ho us se ' + fmt(need) + ' zyada.')) + (per > s.income ? L(' That is more than you earn, so give it more time.', ' Yeh to income se bhi zyada hai, thora time barhao.') : ''); }
+  if (r.do === 'savings') return s.left >= 0 ? L(fmt(s.saved) + ' is set aside this month. Stop spending now and it becomes ' + fmt(s.saved + s.left) + '. Tempting, no?', 'Is mahine ' + fmt(s.saved) + ' alag rakhe hain. Abhi haath rok lo to ' + fmt(s.saved + s.left) + ' ban jayenge. Socho!') : L(fmt(s.saved) + ' is set aside, but you are ' + fmt(-s.left) + ' over your limit, so you are eating into it.', fmt(s.saved) + ' alag rakhe thay, lekin tum limit se ' + fmt(-s.left) + ' upar ho, yani bachat kha rahe ho.');
+  if (r.do === 'earned') return L('You have ' + fmt(s.income) + ' coming in this month. ' + fmt(s.saved) + ' is for savings and ' + fmt(s.spent) + ' is already gone.', 'Is mahine ki income ' + fmt(s.income) + ' hai. ' + fmt(s.saved) + ' bachat ke liye, aur ' + fmt(s.spent) + ' kharch ho chuke hain.');
+  if (r.do === 'compare') { if (!p.any || !p.spent) return L('I was not with you last month, so I cannot compare yet. Ask me next month.', 'Pichle mahine main tumhare sath nahi tha, isliye abhi muqabla nahi ho sakta. Agle mahine puchna.'); const gone = diff(s.c.start, today) + 1, then = p.tx.filter((x) => x.t === 'out' && diff(p.c.start, x.d) < gone).reduce((a, x) => a + x.amt, 0), d = s.spent - then; return L('By this day last month you had spent ' + fmt(then) + ', now it is ' + fmt(s.spent) + '. ', 'Pichle mahine is waqt tak ' + fmt(then) + ' kharch huay thay, ab ' + fmt(s.spent) + ' hain. ') + (d > 0 ? L(fmt(d) + ' more. Slow down.', fmt(d) + ' zyada. Haath rok lo.') : L(fmt(-d) + ' less. Well done!', fmt(-d) + ' kam. Shabash!')); }
+  if (!out.length) return L('I have no expenses from you yet this month. Tell me what you spent today and I can answer this.', 'Is mahine abhi tak koi kharcha nahi likha. Pehle batao aaj kya kharch kiya, phir main bataunga.');
+  if (r.do === 'top') return L('Mostly on ' + cat[0][0].toLowerCase() + ': ' + fmt(cat[0][1]) + ', ' + pct(cat[0][1], s.spent) + '% of everything. The big one is ' + top[0].name + ', ' + fmt(top[0].sum) + (top[0].n > 1 ? ' over ' + top[0].n + ' times.' : '.'), 'Sab se zyada ' + cat[0][0].toLowerCase() + ' par: ' + fmt(cat[0][1]) + ', yani ' + pct(cat[0][1], s.spent) + '%. Is mein bara kharcha ' + top[0].name + ' hai, ' + fmt(top[0].sum) + (top[0].n > 1 ? ', ' + top[0].n + ' dafa.' : '.')) + (cat[1] ? L(' Then ' + cat[1][0].toLowerCase() + ', ' + fmt(cat[1][1]) + '.', ' Us ke baad ' + cat[1][0].toLowerCase() + ', ' + fmt(cat[1][1]) + '.') : '');
+  if (r.do === 'average') return L('About ' + fmt(daily) + ' a day, not counting bills.', 'Roz ka taqreeban ' + fmt(daily) + ', bills ke baghair.') + (days < 4 ? L(' I only have ' + day(days) + ' of records though.', ' Lekin mere paas sirf ' + day(days) + ' ka record hai.') : '') + L(' Try to stay under ' + r10(s.perDay) + '.', ' Koshish karo ' + r10(s.perDay) + ' se neeche raho.');
+  if (r.do === 'forecast') { if (s.left < 0) return L('You are already ' + fmt(-s.left) + ' over with ' + day(s.daysLeft) + ' to go. Only spend on what you must.', 'Tum pehle hi ' + fmt(-s.left) + ' upar ho aur ' + day(s.daysLeft) + ' baqi hain. Ab sirf zaroori kharcha.'); const rest = s.left - daily * (s.daysLeft - 1); return (days < 4 ? L('Rough guess, I only know ' + day(days) + ' of you. ', 'Andaza hai, mere paas sirf ' + day(days) + ' ka record hai. ') : '') + (rest >= 0 ? L('Yes, you will make it. ' + fmt(s.left) + ' left for ' + day(s.daysLeft) + ', and about ' + r10(rest) + ' should survive.', 'Haan, mahina nikal jayega. ' + fmt(s.left) + ' hain ' + day(s.daysLeft) + ' ke liye, aur taqreeban ' + r10(rest) + ' bach bhi jayenge.') : L('Not at this speed. You spend ' + fmt(daily) + ' a day, so it is gone in about ' + day(Math.max(1, Math.floor(s.left / daily))) + '. Stay under ' + r10(s.perDay) + ' a day.', 'Is raftaar se nahi. Roz ' + fmt(daily) + ' ja rahe hain, ' + day(Math.max(1, Math.floor(s.left / daily))) + ' mein khatam. Roz ' + r10(s.perDay) + ' se neeche raho.')); }
   if (r.do === 'advice') {
-    const tips = [], often = top.filter((x) => x.n >= 2 && x.cat !== 'Bills')[0], big = top.filter((x) => x.cat !== 'Bills' && x.cat !== 'Family' && x.cat !== 'Health')[0];
-    if (often) tips.push('You bought ' + often.name + ' ' + often.n + ' times for ' + fmt(often.sum) + '. Half of that puts ' + fmt(often.sum / 2) + ' back in your pocket.');
-    if (big && big !== often) tips.push(big.name + ' took ' + fmt(big.sum) + '. If you had skipped it, that is ' + fmt(big.sum / Math.max(1, s.daysLeft)) + ' more for each day left.');
-    tips.push('Stay under ' + r10(s.perDay) + ' a day and you will finish the month inside your limit.'); return tips.join('\n\n');
+    const often = top.filter((x) => x.n >= 2 && x.cat !== 'Bills')[0], big = top.filter((x) => !/Bills|Family|Health/.test(x.cat))[0], tips = [];
+    if (often) tips.push(L(often.name + ', ' + often.n + ' times, ' + fmt(often.sum) + '. Do it half as often and ' + fmt(often.sum / 2) + ' stays with you.', often.name + ' ' + often.n + ' dafa, ' + fmt(often.sum) + '. Aadha kar do to ' + fmt(often.sum / 2) + ' tumhare paas rahenge.'));
+    if (big && big !== often) tips.push(L(big.name + ' took ' + fmt(big.sum) + '. Was it worth it? Next time wait a day before you buy.', big.name + ' par ' + fmt(big.sum) + ' gaye. Kya waqai zaroori tha? Agli dafa lene se pehle ek din ruk jana.'));
+    tips.push(L('And keep each day under ' + r10(s.perDay) + '.', 'Aur roz ka kharcha ' + r10(s.perDay) + ' se neeche rakho.')); return tips.join('\n\n');
   }
-  return 'This month: ' + fmt(s.income) + ' in, ' + fmt(s.spent) + ' spent, ' + fmt(s.saved) + ' saved. ' + (s.left >= 0 ? fmt(s.left) + ' left for ' + day(s.daysLeft) + ', about ' + r10(s.perDay) + ' a day.' : 'You are ' + fmt(-s.left) + ' over.') + ' Most went to ' + cat[0][0].toLowerCase() + '.';
+  return L(fmt(s.income) + ' came in, ' + fmt(s.spent) + ' went out, and ' + fmt(s.saved) + ' is saved. ', fmt(s.income) + ' aaye, ' + fmt(s.spent) + ' gaye, aur ' + fmt(s.saved) + ' bachat mein hain. ') + (s.left >= 0 ? L('You have ' + fmt(s.left) + ' for ' + day(s.daysLeft) + '. ', 'Ab ' + fmt(s.left) + ' hain ' + day(s.daysLeft) + ' ke liye. ') : L('You are ' + fmt(-s.left) + ' over. ', 'Tum ' + fmt(-s.left) + ' upar ho. ')) + L('Most of it went on ' + cat[0][0].toLowerCase() + '.', 'Zyada tar ' + cat[0][0].toLowerCase() + ' par gaya.');
 }
 function parse(text, st, today) {
   const t = clean(text), it = items(text, st, today), n = it.length ? it[0].amt : 0;
@@ -299,11 +329,12 @@ function csv(st) { const q = (s) => { s = String(s == null ? '' : s); if (/^[=+\
 function valid(o) {
   if (!o || typeof o !== 'object' || !Array.isArray(o.tx)) return null;
   const s = Object.assign(fresh(), o); const N = (v, d, a, b) => { v = Number(v); return isFinite(v) ? Math.min(b, Math.max(a, v)) : d; };
-  s.income = N(s.income, 80000, 0, 1e9); s.goal = N(s.goal, 0, 0, s.income); s.payday = Math.round(N(s.payday, 1, 1, 31));
+  s.income = N(s.income, 80000, 0, 1e9); s.extras = (Array.isArray(o.extras) ? o.extras : []).filter((x) => x && isFinite(x.amt) && x.amt > 0).map((x) => ({ id: String(x.id || uid()), name: String(x.name || 'Other income').slice(0, 40), amt: Number(x.amt) }));
+  s.goal = N(s.goal, 0, 0, s.income + extra(s)); s.lang = o.lang === 'en' ? 'en' : 'ur'; s.payday = Math.round(N(s.payday, 1, 1, 31));
   s.tx = o.tx.filter((x) => x && ['out', 'in', 'save'].includes(x.t) && isFinite(x.amt) && x.amt > 0 && /^\d{4}-\d{2}-\d{2}$/.test(x.d)).map((x) => ({ id: String(x.id || uid()), t: x.t, amt: Number(x.amt), name: String(x.name || '').slice(0, 60), cat: x.t === 'out' ? (CATS.includes(x.cat) ? x.cat : 'Other') : undefined, d: x.d, src: String(x.src || ''), kind: x.kind, use: x.use }));
   s.chat = Array.isArray(o.chat) ? o.chat.slice(-200) : []; for (const k of ['plans', 'learn', 'apps']) if (!s[k] || typeof s[k] !== 'object') s[k] = {};
   s.remind = Object.assign(fresh().remind, o.remind); s.calc = Object.assign(fresh().calc, o.calc); return s;
 }
-root.K = { CATS, fresh, cycle, summary, keepPlan, parse, items, category, looksLikeAlert, parseAlert, parseReceipt, answer, roman, spell, future, big, fmt, cap, day, toDate, addDays, diff, uid, csv, valid, clean };
+root.K = { CATS, fresh, cycle, summary, keepPlan, parse, items, category, looksLikeAlert, parseAlert, parseReceipt, answer, lang, pick, plainFood, onlyMeal, mealIn, extra, roman, spell, future, big, fmt, cap, day, toDate, addDays, diff, uid, csv, valid, clean };
 if (typeof module !== 'undefined') module.exports = root.K;
 })(typeof window !== 'undefined' ? window : globalThis);

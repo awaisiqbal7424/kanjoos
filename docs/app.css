@@ -10,20 +10,18 @@ button,input,select{font:inherit;color:inherit}
 button{border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none}
 :focus-visible{outline:3px solid var(--g);outline-offset:2px}
 h1,h2{margin:0;font-weight:600}
-#app{position:fixed;left:0;right:0;top:0;height:var(--vh,100dvh);max-width:560px;margin:0 auto;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
-.top{flex:none;display:flex;align-items:center;justify-content:space-between;margin:10px 16px 8px;padding:7px 7px 7px 22px;min-height:58px;border-radius:29px;background:var(--soft)}
-/* iPhone blurs the first strip under the clock, so the bar starts below it */
-.ios .top{margin-top:26px}
-.top.bare{background:none;padding-left:4px}
-.top .t{font-size:20px;line-height:26px;font-weight:600}
-.mode{width:88px;height:44px;padding:4px;border-radius:22px;background:var(--seg);display:flex;justify-content:space-between}
-.top.bare .mode{background:var(--soft)}
-.mode span{width:38px;height:36px;border-radius:18px;display:flex;align-items:center;justify-content:center;color:var(--mut)}
-.mode .on{background:var(--y);color:var(--ink)}
-.months{display:flex;align-items:center;margin-left:-16px}.months .t{min-width:112px;text-align:center}
+#app{position:fixed;left:0;right:0;top:0;height:var(--vh,100dvh);max-width:560px;margin:0 auto;display:flex;flex-direction:column;padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+.top{position:absolute;top:0;left:0;right:0;z-index:2;display:grid;grid-template-columns:44px 1fr 44px;align-items:center;justify-items:center;padding:calc(env(safe-area-inset-top) + 10px) 14px 20px;background:linear-gradient(var(--bg) calc(100% - 18px),transparent);pointer-events:none}
+.top>*{pointer-events:auto}
+/* iPhone shades the strip under the clock, so the pill sits below it */
+.ios .top{padding-top:calc(env(safe-area-inset-top) + 28px)}
+.cap{min-height:44px;border-radius:22px;padding:10px 22px;background:var(--soft);font-size:16px;line-height:24px;font-weight:600;text-align:center}
+.cap.months{padding:0 2px;display:flex;align-items:center}.cap.months>div{min-width:82px}.cap .ic{width:40px}
+.mode{width:44px;height:44px;display:flex;align-items:center;justify-content:center}.mode span{width:36px;height:36px;border-radius:18px;background:var(--soft);display:flex;align-items:center;justify-content:center}
 .ic{width:44px;height:44px;display:flex;align-items:center;justify-content:center}.ic:disabled{opacity:.25}
 .body{flex:1 1 0;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:4px 16px 16px;display:flex;flex-direction:column;gap:14px}
-.body{-webkit-mask-image:linear-gradient(transparent,#000 12px,#000 calc(100% - 14px),transparent);mask-image:linear-gradient(transparent,#000 12px,#000 calc(100% - 14px),transparent);padding-top:12px}
+.body{padding-top:calc(env(safe-area-inset-top) + 72px);scroll-padding-top:90px;-webkit-mask-image:linear-gradient(#000 calc(100% - 18px),transparent);mask-image:linear-gradient(#000 calc(100% - 18px),transparent)}
+.ios .body{padding-top:calc(env(safe-area-inset-top) + 90px)}
 .body>*{flex:none}
 .nav{flex:none;padding:6px 16px calc(12px + env(safe-area-inset-bottom))}
 .nav nav{background:var(--soft);border-radius:34px;padding:7px;display:flex;justify-content:space-between}
@@ -87,5 +85,7 @@ input.sw:checked{background:radial-gradient(circle at 38px 16px,#fff 11.5px,tran
 .sheet h2{font-size:22px;line-height:28px}
 #toast{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);max-width:90%;background:var(--btn);color:var(--btnfg);border-radius:22px;padding:11px 18px;font-size:15px;line-height:20px;visibility:hidden}#toast.on{visibility:visible}
 @media (prefers-reduced-motion:reduce){.dots i,.rec .go{animation:none}}
-@media (max-width:350px){.top .t{font-size:18px}.nav button{width:56px}}
+@media (max-width:350px){.cap{padding:10px 14px}.nav button{width:56px}}
 @media (min-width:600px){.sheet{border-radius:34px;margin-bottom:24px}}
+
+.stp{display:flex;align-items:center;gap:4px}.stp button{min-width:44px;height:44px;border-radius:22px;background:var(--soft);font-size:22px;line-height:44px}.stp .v{background:none;font-size:17px;min-width:84px}
