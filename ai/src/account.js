@@ -1,9 +1,9 @@
 import { nice } from './stats.js';
 /* Kanjoos accounts. Google says who the person is; each person gets one private storage box (a Durable Object) that holds
    their name, email and one copy of their Kanjoos records. No passwords and no secret keys are kept anywhere. */
-export const GOOGLE = '';   /* the Google client ID. It is public. The same one goes in docs/ai.js */
+export const GOOGLE = '117899371790-0v1q0tljq83cc0tr3crudkq0nck12sl9.apps.googleusercontent.com';   /* the Google client ID. It is public. The same one goes in docs/ai.js */
 /* who may open the Stats page: the SHA-256 of 'owner:' + their Google email in small letters */
-export const OWNER = '';
+export const OWNER = 'fba4504179a5709b04b441f67f4cb9e748ead5b0ceffa0dc768021a5591023c3';
 const MAX = 1500000, DAY = 86400000, te = new TextEncoder(), td = new TextDecoder();
 const hex = (b) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, '0')).join('');
 const sha = async (t) => hex(await crypto.subtle.digest('SHA-256', te.encode(t)));
