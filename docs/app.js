@@ -36,7 +36,7 @@ const P = {
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>', plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', menu: '<path d="M4 9h16M4 15h10"/>', pause: '<path d="M9 6v12M15 6v12" stroke-width="3.4"/>', pen: '<path d="M12 5H7.5A3.5 3.5 0 0 0 4 8.5v8A3.5 3.5 0 0 0 7.5 20h8a3.5 3.5 0 0 0 3.5-3.5V12"/><path d="M17.6 4.4a1.7 1.7 0 0 1 2.4 2.4l-7.6 7.6-3.1.7.7-3.1z"/>', stop: '<rect x="6" y="6" width="12" height="12" rx="3" fill="currentColor"/>', up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
   cam: '<path d="M4 8.5A2.5 2.5 0 0 1 6.5 6H8l1.3-2h5.4L16 6h1.5A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.5"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v1.5M12 19.5V21M3 12h1.5M19.5 12H21M5.6 5.6l1 1M17.4 17.4l1 1M18.4 5.6l-1 1M6.6 17.4l-1 1"/>', moon: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>',
-  left: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>', share: '<path d="M12 15V4M8 7.5L12 4l4 3.5M7 11H5.5v9h13v-9H17"/>'
+  turn: '<path d="M19.5 12a7.5 7.5 0 1 1-2.6-5.7"/><path d="M19.5 4v4.5H15"/>', left: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>', share: '<path d="M12 15V4M8 7.5L12 4l4 3.5M7 11H5.5v9h13v-9H17"/>'
 };
 function svg(inner, size, box) { const t = document.createElement('template'); t.innerHTML = '<svg aria-hidden="true" width="' + size + '" height="' + size + '" viewBox="0 0 ' + (box || 24) + ' ' + (box || 24) + '" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">' + inner + '</svg>'; return t.content.firstChild; }
 const ic = (n, s) => svg(P[n], s || 24);
@@ -69,7 +69,7 @@ function tease(list) {
 const JABS = { Food: [['Is the kitchen at home broken?', 'Ghar ka chulha kharab hai kya?'], ['Tomorrow, eat at home.', 'Kal ghar ka khana, theek hai?']], Transport: [['Walking is still free, you know.', 'Paidal chalna abhi bhi free hai.'], ['Where next, Dubai?', 'Agla stop kahan, Dubai?']], Shopping: [['Is there still space in your cupboard?', 'Almari mein jagah bachi hai?'], ['No more shopping this week.', 'Is hafte ab koi shopping nahi.']], Personal: [['Money well burned.', 'Wah, paison ko aag laga di.'], ['What is next, a yacht?', 'Agla plan kya hai, yacht?']], Other: [['Was that really needed?', 'Yeh waqai zaroori tha?']] };
 function jab(x) { const l = JABS[x.cat]; return l && x.name !== 'Expense' ? ' ' + L(l.map((y) => y[0]), l.map((y) => y[1])) : ''; }
 function spend(list, src, lead) {
-  const add = list.map((x) => addTx({ t: 'out', amt: x.amt, name: x.name, cat: x.cat, d: x.d || today(), src: src || 'chat' }));
+  const add = list.map((x) => addTx({ t: 'out', amt: x.amt, name: x.name, cat: x.cat, d: x.d || today(), src: src || 'chat', items: x.items, rc: x.rc }));
   const paid = add.length === 1 && add[0].bill && st.bills.find((b) => b.id === add[0].bill); if (paid) return say(billLine(add[0], paid), { rows: [add[0].id] });
   const past = add.every((x) => x.d !== today());
   say((lead || '') + (add.length > 2 ? L('Got all ' + add.length + '. ', 'Sab likh liye. ') : add.length > 1 ? L(['Got both. ', 'Wrote them down. '], ['Dono likh liye. ', 'Theek hai, likh liya. ']) : L(['Got it. ', 'Written down. ', 'OK, noted. '], ['Likh liya. ', 'Theek hai, note kar liya. ', 'Ho gaya. '])) + (past ? L('I put it on ' + niceDay(add[0].d) + '. ', niceDay(add[0].d) + ' mein daal diya. ') : '') + leftLine() + (tease(add) || (src === 'chat' && add.length === 1 ? jab(add[0]) : '')), { rows: add.map((x) => x.id) });
@@ -403,7 +403,7 @@ function income(r) {
 }
 function act(m, a, p) {
   if (a === 'ask') { m.acts = null; return send(p); }
-  m.acts = null; const x = p && p.id && st.tx.find((t) => t.id === p.id);
+  const acts = m.acts; m.acts = null; const x = p && p.id && st.tx.find((t) => t.id === p.id);
   if (a === 'use' && x) { x.use = p.u; say(p.u === 'save' ? L('Good choice. It is locked in savings.', 'Yeh hui na baat! Bachat mein band kar diye.') : L('OK, OK. ', 'Chalo theek hai. ') + leftLine()); }
   if (a === 'cat' && x) { x.cat = p.c; learn(x.name, p.c); say(L('OK, ' + p.c + '. I will remember ' + x.name + '. ', 'Theek hai, ' + p.c + '. ' + x.name + ' ab yaad rahega. ') + leftLine()); }
   if (a === 'inc') income({ kind: p.kind, amt: p.amt, d: p.d, name: p.name });
@@ -422,8 +422,8 @@ function act(m, a, p) {
   if (a === 'hide') st.ctx = null;
   if (a === 'ai') { st.ai = st.see = !!p; say(p ? L('Done. Now ask me anything about your money.', 'Ho gaya. Ab paison ke bare mein kuch bhi pucho.') : L('Fine, everything stays on this phone.', 'Theek hai, sab kuch isi phone par rahega.')); }
   if (a === 'skip') say('OK, not counted.');
-  if (a === 'rec') { const twin = same({ t: 'out', amt: p.total }, 'receipt'); if (twin && !p.sure) say('You already have ' + twin.name + ' for ' + K.fmt(p.total) + '. Is it the same purchase?', { acts: [['Same one', 'skip'], ['Different', 'rec', Object.assign({ sure: 1 }, p)]] }); else spend(p.groups, 'receipt'); }
-  if (a === 'fix') { m.acts = null; return fixReceipt(p); }
+  if (a === 'rec') { if (p.lines) saveBill(p); else spend(p.groups, 'receipt'); }
+  if (a === 'fix') { m.acts = acts; return fixReceipt(p.lines ? p : { shop: p.shop, lines: (p.groups || []).map((g) => ({ n: g.name, q: 1, a: g.amt, c: g.cat })) }, m); }
   if (a === 'app') { st.apps[p.pkg] = p.on ? 1 : 0; if (N) N.setAlertApp(p.pkg, p.on); say(p.on ? 'OK. I will read payment alerts from ' + p.label + ' from now on.' : 'OK. I will ignore ' + p.label + '.'); }
   save(); render(true);
 }
@@ -437,7 +437,6 @@ function reminder() {
 }
 
 /* ---------- receipts ---------- */
-function pic(file, max, q) { return new Promise((ok, no) => { const u = URL.createObjectURL(file), i = new Image(); i.onload = () => { const s = Math.min(1, max / Math.max(i.width, i.height)), c = h('canvas'); c.width = Math.round(i.width * s); c.height = Math.round(i.height * s); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok(q ? c.toDataURL('image/jpeg', q) : c); }; i.onerror = () => { URL.revokeObjectURL(u); no(new Error('image')); }; i.src = u; }); }
 let worker;
 async function readText(canvas) {
   if (N && N.readReceipt) return new Promise((ok, no) => { window.onReceiptText = (t, err) => err ? no(new Error('native')) : ok(t); N.readReceipt(canvas.toDataURL('image/jpeg', 0.9)); });
@@ -446,26 +445,46 @@ async function readText(canvas) {
   return (await worker.recognize(canvas)).data.text;
 }
 /* the AI reads the photo; without it, the reader inside the phone does its best */
-async function readPhoto(file) {
+async function readPhoto(p) {
   if (aiReady() && st.see) try {
-    const c = await pic(file, 1700), b = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.82)), stop = new AbortController(), t = setTimeout(() => stop.abort(), 25000);
-    try { const a = await fetch(AI + 'see', { method: 'POST', headers: { 'content-type': 'image/jpeg' }, body: b, signal: stop.signal }); if (a.ok) { const o = await a.json(); if (o.receipt === false) return { none: true }; const r = K.photoReceipt(o, st.learn); if (r.total) { r.d = o.date; return r; } } } finally { clearTimeout(t); }
+    const f = new FormData(), stop = new AbortController(), t = setTimeout(() => stop.abort(), 50000); p.pics.forEach((b, i) => f.append('p', b, i + '.jpg'));
+    try { const a = await fetch(AI + 'see', { method: 'POST', body: f, signal: stop.signal }); if (a.ok) { const o = await a.json(); if (o.receipt === false) return { none: true }; const r = K.photoReceipt(o, st.learn); if (r.total) { r.d = o.date; return r; } } } finally { clearTimeout(t); }
   } catch (e) { /* the phone tries */ }
-  return K.parseReceipt(await readText(await pic(file, 1800)), st.learn);
+  return K.parseReceipt(await readText(p.whole), st.learn);
 }
 async function receipt(file) {
   if (!file || busy) return; if (AI && st.see === undefined && navigator.onLine) return offerAI(() => receipt(file));
-  busy = true; tab = 'chat';
-  try { mine('', { img: await pic(file, 320, 0.6) }); render(true); const r = await readPhoto(file), n = r.d ? K.diff(r.d, today()) : -1, d = n > 0 && n <= 60 ? r.d : undefined, groups = r.none ? [] : r.groups.map((g) => Object.assign(g, { d }));
+  tab = 'chat'; let p;
+  try { const got = await Paper.edit(await Paper.load(file), { x: ic('x', 22), turn: ic('turn', 22) }); if (!got) return; busy = true; p = await Paper.ready(got.c, got.q); } catch (e) { busy = false; say(L('I could not open that photo. Try another one.', 'Yeh photo nahi khuli. Doosri try karo.')); save(); return render(true); }
+  try {
+    mine('', { img: p.thumb }); render(true); const r = await readPhoto(p), n = r.d ? K.diff(r.d, today()) : -1, d = n >= 0 && n <= 400 ? r.d : undefined;
     if (r.none) say(L('That does not look like a receipt. Try another photo, or just tell me what you spent.', 'Yeh receipt to nahi lag rahi. Doosri photo do, ya bas bata do kitna kharcha hua.'));
-    else if (r.total) say(L('I read ' + K.fmt(r.total) + (r.shop ? ' from ' + r.shop : '') + (d ? ', ' + niceDay(d) : '') + '. Is this right?', (r.shop ? r.shop + ' ka ' : '') + K.fmt(r.total) + ' ka bill' + (d ? ', ' + niceDay(d) : '') + '. Theek hai?'), { show: groups.map((g) => [g.name, g.cat, g.amt]), acts: [[L('Looks right', 'Haan, theek hai'), 'rec', { groups, total: r.total }], [L('Fix it', 'Theek karo'), 'fix', { groups, total: r.total, shop: r.shop }]] });
-    else say(L('I could not find the total. Try a flat, bright photo, or type it like "1,370 groceries".', 'Total nahi mila. Seedhi aur roshan photo lo, ya likh do, jaise "1,370 groceries".'), { acts: [[L('Type the total', 'Total likho'), 'fix', { groups: [], total: 0, shop: r.shop }]] });
+    else if (r.total) { const b = { shop: r.shop, d, lines: r.lines, total: r.total, paid: r.paid, tax: r.taxIn ? r.tax : 0 }, count = r.lines.filter((x) => !x.x).length;
+      say((r.ok ? L('I read ' + K.fmt(r.total) + (r.shop ? ' from ' + r.shop : '') + (count > 1 ? ', ' + count + ' items' : '') + '.', (r.shop ? r.shop + ' ka ' : '') + K.fmt(r.total) + ' ka bill' + (count > 1 ? ', ' + count + ' cheezein' : '') + '.') : L('I read ' + K.fmt(r.total) + (r.shop ? ' from ' + r.shop : '') + ', but one line is not clear. Please check it.', (r.shop ? r.shop + ' ka ' : '') + K.fmt(r.total) + ' ka bill, lekin ek line saaf nahi parhi gayi. Zara dekh lo.')) + ' ' + (d ? L('Is this right?', 'Theek hai?') : L('I cannot see the date. Was it today?', 'Tareekh nazar nahi aayi. Aaj ka hai?')),
+        { bill: b, acts: [[d ? L('Looks right', 'Haan, theek hai') : L('Yes, today', 'Haan, aaj ka'), 'rec', b], [d ? L('Fix it', 'Theek karo') : L('Fix it or set the date', 'Tareekh ya kuch aur theek karo'), 'fix', b]] }); }
+    else say(L('I could not find the total. Try a flat, bright photo, or type it like "1,370 groceries".', 'Total nahi mila. Seedhi aur roshan photo lo, ya likh do, jaise "1,370 groceries".'), { acts: [[L('Type the total', 'Total likho'), 'fix', { lines: [], total: 0, shop: r.shop }]] });
   } catch (e) { say(navigator.onLine ? L('I could not read that photo. Type it instead, like "1,370 groceries".', 'Yeh photo nahi parh saka. Likh do, jaise "1,370 groceries".') : L('No internet right now. Type it, like "1,370 groceries".', 'Abhi internet nahi hai. Likh do, jaise "1,370 groceries".')); }
   busy = false; save(); render(true);
 }
-function fixReceipt(p) {
-  const amt = h('input', { inputmode: 'decimal', value: p.total ? String(p.total) : '', placeholder: '1370' }), name = h('input', { value: p.shop || '', placeholder: 'Shop or item', maxlength: '40' }); let cat = (p.groups[0] || {}).cat || 'Food';
-  sheet('Fix the receipt', (close) => [field('Total', amt), field('Name', name), chips(() => cat, (c) => { cat = c; }), h('button', { class: 'bigb', onclick: () => { const v = Number(amt.value.replace(/,/g, '')); if (!(v > 0)) return toast('Write the total first.'); close(); spend([{ amt: v, name: name.value.trim() || 'Receipt', cat, d: (p.groups[0] || {}).d }], 'receipt'); save(); render(true); } }, 'Save')]);
+const money = (v) => (v < 0 ? '−' : '') + Math.abs(v).toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: v % 1 ? 2 : 0 });
+/* the bill as it was read: every line, then fees, tax and points */
+function billCard(b) {
+  const li = (n, q, a, c) => h('div', { class: 'bl' + (c ? ' ' + c : '') }, h('span', {}, n, q && q !== 1 ? h('span', { class: 'mut' }, ' × ' + q) : null), h('span', {}, money(a))), got = b.lines.filter((x) => !x.x), more = b.lines.filter((x) => x.x && x.n !== 'Loyalty points'), pts = b.lines.find((x) => x.n === 'Loyalty points');
+  return h('div', { class: 'bill' }, h('div', { class: 'bl b' }, h('span', {}, b.shop || 'Bill'), h('span', { class: 'mut' }, b.d ? niceDay(b.d) : 'No date')), got.map((x) => li(x.n, x.q, x.a)), more.length ? h('div', { class: 'hr' }) : null, more.map((x) => li(x.n, 0, x.a, x.n === 'Not read clearly' ? 'warn' : '')), h('div', { class: 'hr' }), li('Total', 0, b.total, 'b'), b.tax ? h('div', { class: 'mut sm' }, 'Sales tax ' + money(b.tax) + ' is inside the prices') : null, pts ? [li('Loyalty points', 0, pts.a), li('You paid', 0, b.paid, 'b')] : null);
+}
+function saveBill(b) {
+  const d = b.d || today(), rc = [K.clean(b.shop || ''), d, b.paid].join('|'); if (!b.sure && st.tx.some((x) => x.rc === rc)) return say(L('This bill is already written. Count it again?', 'Yeh bill pehle se likha hua hai. Dobara ginun?'), { acts: [[L('No', 'Nahi'), 'skip'], [L('Count it again', 'Haan, dobara'), 'rec', Object.assign({}, b, { sure: 1 })]] });
+  spend(K.billGroups(b.lines, b.shop).map((g) => Object.assign(g, { d, rc })), 'receipt');
+}
+/* every line can be changed, removed or added, and the total follows */
+function fixReceipt(p, m) {
+  const lines = (p.lines || []).map((x) => Object.assign({}, x)), name = h('input', { value: p.shop || '', placeholder: 'Shop', maxlength: '32' }), d = h('input', { type: 'date', value: p.d || today(), max: today() }), list = h('div', { class: 'fl' }), sum = h('b'), num = (i) => { const v = Number(i.value.replace(/,/g, '').replace('−', '-')); return isFinite(v) ? Math.round(v * 100) / 100 : 0; }; if (!lines.length) lines.push({ n: '', q: 1, a: 0, c: 'Food' });
+  const add = () => { sum.textContent = money(Math.round(lines.reduce((v, x) => v + x.a, 0) * 100) / 100); }, row = (x) => {
+    const n = h('input', { value: x.n, maxlength: '48', placeholder: 'Item', 'aria-label': 'Item', oninput: () => { x.n = n.value; } }), a = h('input', { class: 'fa', inputmode: 'decimal', value: x.a ? String(x.a) : '', placeholder: '0', 'aria-label': 'Amount', oninput: () => { x.a = num(a); add(); } }), c = h('select', { 'aria-label': 'Category', onchange: () => { x.c = c.value; } }, K.CATS.map((k) => h('option', { value: k }, k))); c.value = x.c;
+    return h('div', { class: 'fr' }, h('div', {}, n, x.x ? null : c), a, h('button', { class: 'ic', type: 'button', 'aria-label': 'Remove ' + (x.n || 'line'), onclick: () => { lines.splice(lines.indexOf(x), 1); draw(); } }, ic('x', 20)));
+  }, draw = () => { list.replaceChildren(...lines.map(row)); add(); }; draw();
+  sheet('Fix the bill', (close) => [field('Shop', name), field('Date', d), list, h('button', { class: 'pill', type: 'button', onclick: () => { lines.push({ n: '', q: 1, a: 0, c: (lines[0] || {}).c || 'Food' }); draw(); const i = list.lastChild.querySelector('input'); if (i) i.focus(); } }, 'Add a line'), h('div', { class: 'line b' }, h('span', {}, 'You paid'), sum),
+    h('button', { class: 'bigb', onclick: () => { const ok = lines.filter((x) => x.a), v = Math.round(ok.reduce((t, x) => t + x.a, 0) * 100) / 100; if (!(v > 0)) return toast('Write an amount first.'); if (m) m.acts = null; close(); saveBill({ shop: name.value.trim(), d: d.value || today(), lines: ok.map((x) => Object.assign(x, { n: x.n.trim() || 'Item' })), paid: v, total: v, sure: 1 }); save(); render(true); } }, 'Save')]);
 }
 /* ---------- voice ---------- */
 let rec = null, heard = '', typed = '', hush = 0;
@@ -576,7 +595,7 @@ const field = (l, i) => h('label', { class: 'fld' }, l, i);
 function chips(get, set) { const w = h('div', { class: 'wrap' }); const draw = () => w.replaceChildren(...K.CATS.map((c) => h('button', { class: 'pill' + (get() === c ? ' sel' : ''), 'aria-pressed': String(get() === c), onclick: () => { set(c); draw(); } }, c))); draw(); return w; }
 function edit(x) {
   const amt = h('input', { inputmode: 'decimal', value: String(x.amt) }), name = h('input', { value: x.name, maxlength: '40' }), d = h('input', { type: 'date', value: x.d, max: today() }); let cat = x.cat;
-  sheet(x.t === 'out' ? 'Edit expense' : x.t === 'in' ? 'Edit income' : x.t === 'pay' ? 'Edit card payment' : 'Edit saving', (close) => [field('Amount', amt), field('Name', name), field('Date', d), x.t === 'out' ? chips(() => cat, (c) => { cat = c; }) : null,
+  sheet(x.t === 'out' ? 'Edit expense' : x.t === 'in' ? 'Edit income' : x.t === 'pay' ? 'Edit card payment' : 'Edit saving', (close) => [field('Amount', amt), field('Name', name), field('Date', d), x.t === 'out' ? chips(() => cat, (c) => { cat = c; }) : null, x.items && x.items.length ? h('div', { class: 'bill' }, x.items.map((i) => h('div', { class: 'bl' }, h('span', {}, i[0], i[1] && i[1] !== 1 ? h('span', { class: 'mut' }, ' × ' + i[1]) : null), h('span', {}, money(i[2]))))) : null,
     h('button', { class: 'bigb', onclick: () => { const v = Number(amt.value.replace(/,/g, '')); if (!(v > 0)) return toast('Write an amount first.'); if (cat !== x.cat) learn(name.value, cat); Object.assign(x, { amt: v, name: name.value.trim() || x.name, d: d.value || x.d, cat }); close(); save(); render(); } }, 'Save'),
     h('button', { class: 'bigb red', onclick: () => { st.tx = st.tx.filter((t) => t !== x); close(); save(); render(); toast('Deleted.'); } }, 'Delete')]);
 }
@@ -592,6 +611,7 @@ function kbubble(m) {
   const rows = (m.rows || []).map((id) => st.tx.find((t) => t.id === id)).filter(Boolean);
   return h('div', { class: 'k' }, face(34), h('div', {}, (m.wait === 1 && (thinking || busy || !m.text)) ? live ? h('div', { class: 'live' }, live) : h('div', { class: 'live dots', 'aria-label': 'Kanjoos is thinking' }, h('i'), h('i'), h('i')) : h('div', {}, m.text),
     rows.map((x) => h('button', { class: 'row', 'aria-label': 'Edit ' + x.name, onclick: () => edit(x) }, h('span', {}, x.name + ' ', x.t === 'out' ? h('span', { class: 'mut' }, x.cat) : null), h('span', {}, x.amt.toLocaleString('en-US')))),
+    m.bill ? billCard(m.bill) : null,
     (m.show || []).map((g) => h('div', { class: 'row' }, h('span', {}, g[0] + ' ', h('span', { class: 'mut' }, g[1])), h('span', {}, g[2].toLocaleString('en-US')))),
     m.acts ? h('div', { class: 'wrap' }, m.acts.map((a, i) => h('button', { class: 'pill' + (i === 0 && m.acts.length < 4 ? ' dk' : ''), onclick: () => act(m, a[1], a[2]) }, a[0]))) : null));
 }

@@ -187,12 +187,26 @@ test('two phones, one account', () => {
 });
 
 test('receipt from a photo', () => {
-  const it = (n, a, c) => ({ name: n, amount: a, category: c }), P = (o) => K.photoReceipt(o), g = (r) => r.groups.map((x) => [x.name, x.cat, x.amt]);
-  eq(g(P({ shop: 'Imtiaz', total: 1000, items: [it('MILK', 440, 'Food'), it('Shampoo', 420, 'Personal'), it('Bread', 140, 'Food')] })), [['Milk, Bread', 'Food', 580], ['Shampoo', 'Personal', 420]]);
-  /* tax is shared, the parts add up to the total */
-  const t = P({ shop: 'Cafe', total: 1170, items: [it('Tea', 600, 'Food'), it('Soap', 400, 'Personal')] }); eq(t.groups.map((x) => x.amt), [702, 468]);
+  const it = (n, a, c, q) => ({ name: n, amount: a, category: c, qty: q }), P = (o) => K.photoReceipt(o), g = (r) => r.groups.map((x) => [x.name, x.cat, x.amt]), L = (r) => r.lines.map((x) => [x.n, x.a]), sum = (r) => Math.round(r.groups.reduce((a, x) => a + x.amt, 0) * 100) / 100;
+  /* the Metro bill: 13 lines, tax inside the prices, a POS fee, and part of it paid with points */
+  const metro = P({ shop: 'METRO', date: '2026-12-26', total: 7667, tax: 307.39, points: 241, extras: [{ name: 'POS Service Fee', amount: 1 }], items: [['OK EGGS WHITE - NORTH X90', 2525.4], ['WALLS DOUBLE CHOCLATE 105ML', 140], ['WALLS CORNETTO CLASSIC 105ML', 280, 2], ['TOMATO PER KG', 185.65, 1.246], ['ONION LOOSE PER KG', 763.48, 5.124], ['PICKLE GARLIC -W-', 235.35, 0.248], ['PICKLE GARLIC -W-', 241.05, 0.254], ['FINE LIFE WHITE SUGAR 1KG', 165], ['MTCHELS JAM STRWBRY 950GM', 805], ['MC S.KERNL BASMTI RICE WH 5KG', 1725], ['NATIONAL BIRYANI MASALA 78G', 285], ['OK WAX POLISH BROWN 45G', 135, 1, 'Shopping'], ['OK SHOE SPONGE', 180, 1, 'Shopping']].map((x) => it(x[0], x[1], x[3] || 'Food', x[2])) });
+  eq([metro.total, metro.paid, metro.ok, metro.taxIn, sum(metro)], [7667, 7426, true, true, 7426]); eq(metro.lines.filter((x) => !x.x).length, 13); eq(L(metro).slice(-3), [['POS Service Fee', 1], ['Rounding', 0.07], ['Loyalty points', -241]]); eq(g(metro), [['METRO', 'Food', 7111], ['METRO', 'Shopping', 315]]); eq(metro.groups[0].items[2], ['Walls Cornetto Classic 105ml', 2, 280]); eq(metro.lines[0].n, 'OK Eggs White - North x90');
+  /* tax added at the end, service charges, a discount */
+  const food = P({ shop: 'Desi Tarka', total: 6618.7, tax: 875.2, extras: [{ name: 'Service Charges', amount: 273.5 }], items: [it('Karahi', 5470, 'Food')] }); eq([food.taxIn, food.ok, L(food)], [false, true, [['Karahi', 5470], ['Service Charges', 273.5], ['Sales tax', 875.2]]]); eq(sum(food), 6618.7);
+  eq(L(P({ total: 950, discount: 50, items: [it('Rice', 1000, 'Food')] })), [['Rice', 1000], ['Discount', -50]]);
+  /* a line that was missed is said, never hidden */
+  const miss = P({ shop: 'Imtiaz', total: 1000, items: [it('Milk', 440, 'Food'), it('Soap', 420, 'Personal')] }); eq([miss.ok, L(miss)[2], sum(miss)], [false, ['Not read clearly', 140], 1000]);
   /* lines that cannot be right are ignored; no total means the sum */
   eq(g(P({ shop: 'Shell', total: 500, items: [it('Petrol', 5000, 'Transport')] })), [['Shell', 'Transport', 500]]); eq(P({ total: 0, items: [it('Tea', 60, 'Odd')] }).total, 60); eq(P({ total: 0, items: [] }).total, 0); eq(g(P({ shop: 'Dvago Pharmacy', total: 900, items: [] }))[0][2], 900);
+  /* the lines stay with the record, also after a backup, and go to Excel */
+  const st = Object.assign(K.fresh(), { setup: true, tx: [{ id: 'a', t: 'out', amt: 315, name: 'METRO', cat: 'Shopping', d: '2026-12-26', src: 'receipt', rc: 'metro|x', items: metro.groups[1].items }] }), v = K.valid(JSON.parse(JSON.stringify(st))); eq([v.tx[0].items, v.tx[0].rc], [metro.groups[1].items, 'metro|x']); ok(/OK Wax Polish Brown 45g 135; OK Shoe Sponge 180/.test(K.csv(v)));
+});
+test('the paper is found in a photo, also when it leans and the prices stand apart', () => {
+  const { corners, warp, shots } = require('../docs/paper.js'), w = 1200, h = 1500, g = new Uint8Array(w * h).fill(25), lean = 0.08;
+  for (let y = 250; y < 1300; y++) for (let x = 0; x < w; x++) { const u = x - (300 + (y - 250) * lean); if (u > 0 && u < 560) g[y * w + x] = 200; if (y > 290 && y < 1260 && (y >> 4) % 2 && ((u > 40 && u < 250) || (u > 430 && u < 520)) && Math.floor(u / 3) % 3 === 0) g[y * w + x] = 60; }
+  const q = corners(g, w, h); ok(q); const at = (p, x, y) => Math.abs(p[0] - x) < 60 && Math.abs(p[1] - y) < 90; ok(at(q[0], 330, 280) && at(q[1], 830, 280) && at(q[2], 910, 1270) && at(q[3], 410, 1270), JSON.stringify(q.map((p) => p.map(Math.round))));
+  const s = shots(q); eq(s.W, 1000); ok(s.cuts.length >= 2 && s.cuts.length <= 6 && s.cuts[0][0] === 0 && s.cuts[s.cuts.length - 1][1] === s.H); for (let i = 1; i < s.cuts.length; i++) ok(s.cuts[i][0] < s.cuts[i - 1][1] - 40);
+  const a = warp(g, w, h, q, 200, 300, 0, 300); eq(a.length, 60000); ok(a.filter((v) => v > 200).length > 30000); eq(corners(new Uint8Array(w * h).fill(120), w, h), null); ok(shots([[0, 0], [100, 0], [100, 3000], [0, 3000]]).cuts.length <= 6);
 });
 test('Hindi letters to Roman Urdu', () => { for (const [a, b] of [['सबसे ज़्यादा', 'sabse zyada'], ['करनी है', 'karni hai'], ['सब कुछ जीरो कर दो', 'sab kuch zero kar do'], ['आज 500 का पेट्रोल डलवाया', 'aaj 500 ka petrol dalwaya'], ['कितने पैसे बचे', 'kitne paise bache'], ['फूडपांडा से 850 का बर्गर मंगवाया', 'Foodpanda se 850 ka burger mangawaya']]) eq(K.roman(a).trim(), b); });
 

@@ -141,7 +141,7 @@ Answer with ONE JSON object and nothing else:
 - amount: the final price of that line, usually the last number on the right, with the tax if the line shows it. A plain number, with paisa. Never the price of one piece when more were bought.
 - name: what is printed, made readable, without the article number. Keep the size, like "Fine Life White Sugar 1kg". qty is the number of pieces or the weight.
 - extras: money added after the items, like POS service fee, delivery, service charges or tip. Not tax.
-- tax: the total sales tax (GST) of the bill. discount: money taken off the whole bill.
+- tax: the total sales tax (GST) of the bill. When the bill has a table with one row for each tax rate, add the GST amounts of ALL rows, like 12.50 + 40.10 = 52.60. discount: money taken off the whole bill.
 - total: the final amount due, after tax, fees and discount. Not the subtotal, cash given, change or number of items.
 - points: look at the lines after the total that say how it was paid. A line like "Loyalty Points 241.00", bonus or voucher is the points amount. 0 when there is none.
 - date: the day of buying, day first. Not an expiry date. Today is TODAY.

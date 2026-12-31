@@ -470,16 +470,29 @@ function parseAlert(t) {
 }
 
 /* Printed receipts, after the photo has been turned into text */
-/* what the AI saw on a receipt, checked and grouped by category. The parts always add up to the total */
+/* what the AI saw on a receipt, line by line. Every line is kept, and the lines always add up to what was paid.
+   a line: n name, q quantity, a amount, c category, x 1 when it is not a bought thing (tax, fee, discount) */
+const cents = (v) => Math.round(v * 100) / 100, closeTo = (a, b) => Math.abs(a - b) <= Math.max(1.5, b * 0.002);
 function photoReceipt(o, learn) {
-  const cents = (v) => Math.round(v * 100) / 100, items = (o.items || []).filter((x) => x.name && x.amount > 0).map((x) => ({ name: cap(String(x.name).toLowerCase()).slice(0, 28), amt: x.amount, cat: CATS.includes(x.category) ? x.category : category(x.name, learn) }));
-  const sum = cents(items.reduce((a, x) => a + x.amt, 0)), total = o.total || sum, gap = cents(total - sum), shop = String(o.shop || '').slice(0, 32), groups = [], by = {}; if (!total) return { shop, total: 0, groups, sure: false };
-  items.forEach((x) => { (by[x.cat] = by[x.cat] || []).push(x); }); for (const c in by) groups.push({ cat: c, amt: cents(by[c].reduce((a, x) => a + x.amt, 0)), name: by[c].map((x) => x.name).slice(0, 3).join(', ') }); groups.sort((a, b) => b.amt - a.amt);
-  const main = groups[0] ? groups[0].cat : category(shop, learn) !== 'Other' ? category(shop, learn) : 'Shopping';
-  /* tax or a discount is shared fairly; a bigger difference means the lines were misread, so only the total is used */
-  if (!items.length || gap < -total * 0.35 || gap > total * 0.3) return { shop, total, groups: [{ cat: main, amt: total, name: shop || 'Receipt' }], sure: !!o.total && !items.length };
-  let left = total; groups.forEach((g, i) => { g.amt = i === groups.length - 1 ? cents(left) : cents(g.amt * total / sum); left = cents(left - g.amt); }); if (groups.length === 1 && shop) groups[0].name = shop;
-  return { shop, total, groups, sure: !!o.total };
+  const shop = String(o.shop || '').slice(0, 32), n = (v) => (isFinite(v) && v > 0 ? Number(v) : 0), read = (o.items || []).filter((x) => x.name && x.amount > 0).map((x) => ({ n: neat(x.name), q: n(x.qty) || 1, a: cents(x.amount), c: CATS.includes(x.category) ? x.category : category(x.name, learn) }));
+  const more = (o.extras || []).filter((x) => x.name && x.amount > 0).map((x) => ({ n: neat(x.name), a: cents(x.amount), x: 1 })), off = n(o.discount), tax = n(o.tax), sum = (l) => cents(l.reduce((v, x) => v + x.a, 0)), base = cents(sum(read) + sum(more) - off), total = n(o.total) || base, out = { shop, total, paid: total, tax, taxIn: true, points: 0, lines: [], ok: true, sure: !!n(o.total) }; if (!total) return Object.assign(out, { groups: [], sure: false });
+  const sc = category(shop, learn), by = {}; read.forEach((x) => { by[x.c] = (by[x.c] || 0) + x.a; }); const main = Object.keys(by).sort((a, b) => by[b] - by[a])[0] || (sc !== 'Other' ? sc : 'Shopping');
+  let lines = read.concat(more); if (off) lines.push({ n: 'Discount', a: -off, x: 1 });
+  if (tax && !closeTo(base, total) && closeTo(base + tax, total)) { lines.push({ n: 'Sales tax', a: tax, x: 1 }); out.taxIn = false; }
+  let gap = cents(total - sum(lines)); if (!read.length || gap < -total * 0.35 || gap > total * 0.5) { lines = [{ n: shop || 'Receipt', q: 1, a: total, c: main }]; out.ok = !read.length; gap = 0; }
+  /* never hide a difference: a few paisa is rounding, more than that is a line that was not read well */
+  if (gap) { const small = closeTo(cents(total - gap), total); lines.push({ n: small ? 'Rounding' : 'Not read clearly', a: gap, x: 1 }); if (!small) out.ok = false; }
+  const pts = n(o.points); if (pts && pts < total) { out.points = pts; out.paid = cents(total - pts); lines.push({ n: 'Loyalty points', a: -pts, x: 1 }); }
+  lines.forEach((x) => { if (x.x) x.c = main; }); out.lines = lines; out.groups = billGroups(lines, shop); return out;
+}
+/* short capitals like OK or 1KG stay as printed, SHOUTING does not */
+function neat(s) { return String(s).replace(/\s+/g, ' ').trim().slice(0, 48).split(' ').map((w) => /[a-z]/.test(w) || !/\d|[A-Z]{3}/.test(w) ? w : /\d/.test(w) ? w.toLowerCase().replace(/(\d)l$/, '$1L') : /^(POS|FBR|GST|TV|LED|USB)$/.test(w) ? w : w.charAt(0) + w.slice(1).toLowerCase()).join(' '); }
+/* one record for each category, with its own lines inside */
+function billGroups(lines, shop) {
+  const by = {}, out = []; lines.forEach((x) => { (by[x.c] = by[x.c] || []).push(x); });
+  for (const c in by) out.push({ cat: c, amt: cents(by[c].reduce((v, x) => v + x.a, 0)), name: shop || by[c].filter((x) => !x.x).map((x) => x.n).slice(0, 3).join(', ').slice(0, 40) || 'Receipt', items: by[c].map((x) => [x.n, x.x ? 0 : x.q || 1, x.a]) });
+  /* a discount bigger than its category goes to the biggest one */
+  out.sort((a, b) => b.amt - a.amt); while (out.length > 1 && out[out.length - 1].amt <= 0) { const l = out.pop(); out[0].amt = cents(out[0].amt + l.amt); out[0].items.push(...l.items); } return out.filter((g) => g.amt > 0);
 }
 function parseReceipt(text, learn) {
   const lines = String(text).split(/\n+/).map((l) => l.replace(/[|_~]+/g, ' ').replace(/\s+/g, ' ').trim()).filter((l) => l.length > 2);
@@ -494,19 +507,20 @@ function parseReceipt(text, learn) {
   const groups = [];
   if (ok) { const by = {}; got.forEach((x) => { (by[x.cat] = by[x.cat] || []).push(x); }); for (const c in by) groups.push({ cat: c, amt: by[c].reduce((a, x) => a + x.amt, 0), name: by[c].map((x) => x.name).slice(0, 3).join(', ') }); const gap = Math.round((total - s) * 100) / 100; if (gap) groups.sort((a, b) => b.amt - a.amt)[0].amt += gap; }
   else if (total) { const c = {}; got.forEach((x) => { if (x.cat !== 'Other') c[x.cat] = (c[x.cat] || 0) + 1; }); const top = Object.keys(c).sort((a, b) => c[b] - c[a])[0]; const sc = category(shop, learn); groups.push({ cat: sc !== 'Other' ? sc : top || 'Shopping', amt: total, name: shop || 'Receipt' }); }
-  return { shop: shop.slice(0, 32), total, groups, items: ok ? got : [] };
+  const kept = ok ? got.map((x) => ({ n: x.name, q: 1, a: x.amt, c: x.cat })) : total ? [{ n: shop.slice(0, 32) || 'Receipt', q: 1, a: total, c: groups[0].cat }] : [], gap = ok ? cents(total - s) : 0; if (gap) kept.push({ n: 'Tax and rounding', a: gap, x: 1, c: groups[0].cat });
+  return { shop: shop.slice(0, 32), total, paid: total, groups: total ? billGroups(kept, shop.slice(0, 32)) : [], items: ok ? got : [], lines: kept, ok: true };
 }
 
 function future(m, years, rate) { const i = Math.pow(1 + rate / 100, 1 / 12) - 1; return i ? m * (Math.pow(1 + i, years * 12) - 1) / i : m * years * 12; }
 function big(n) { return n >= 1e7 ? 'Rs ' + (n / 1e7).toFixed(2) + ' crore' : 'Rs ' + (Math.round(n / 100) * 100).toLocaleString('en-US'); }
-function csv(st) { const q = (s) => { s = String(s == null ? '' : s); if (/^[=+\-@]/.test(s)) s = "'" + s; return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }; return 'Date,Type,Name,Category,Amount\n' + st.tx.slice().sort((a, b) => a.d < b.d ? -1 : 1).map((x) => [x.d, { out: 'Spent', in: 'Income', save: 'Saved', pay: 'Card payment' }[x.t], q(x.name), x.cat || '', x.amt].join(',')).join('\n'); }
+function csv(st) { const q = (s) => { s = String(s == null ? '' : s); if (/^[=+\-@]/.test(s)) s = "'" + s; return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }; return 'Date,Type,Name,Category,Amount,Items\n' + st.tx.slice().sort((a, b) => a.d < b.d ? -1 : 1).map((x) => [x.d, { out: 'Spent', in: 'Income', save: 'Saved', pay: 'Card payment' }[x.t], q(x.name), x.cat || '', x.amt, q((x.items || []).map((i) => i[0] + (i[1] && i[1] !== 1 ? ' x' + i[1] : '') + ' ' + i[2]).join('; '))].join(',')).join('\n'); }
 function valid(o) {
   if (!o || typeof o !== 'object' || !Array.isArray(o.tx)) return null;
   const s = Object.assign(fresh(), o); const N = (v, d, a, b) => { v = Number(v); return isFinite(v) ? Math.min(b, Math.max(a, v)) : d; };
   s.income = N(s.income, 80000, 0, 1e9); s.extras = (Array.isArray(o.extras) ? o.extras : []).filter((x) => x && isFinite(x.amt) && x.amt > 0).map((x) => ({ id: String(x.id || uid()), name: String(x.name || 'Other income').slice(0, 40), amt: Number(x.amt) }));
   if (typeof o.name === 'string') s.name = o.name.trim().slice(0, 20); else delete s.name;
   s.goal = N(s.goal, 0, 0, s.income + extra(s)); s.lang = o.lang === 'en' ? 'en' : 'ur'; s.payday = Math.round(N(s.payday, 1, 1, 31));
-  s.tx = o.tx.filter((x) => x && ['out', 'in', 'save', 'pay'].includes(x.t) && isFinite(x.amt) && x.amt > 0 && /^\d{4}-\d{2}-\d{2}$/.test(x.d)).map((x) => ({ id: String(x.id || uid()), t: x.t, amt: Number(x.amt), name: String(x.name || '').slice(0, 60), cat: x.t === 'out' ? (CATS.includes(x.cat) ? x.cat : 'Other') : undefined, d: x.d, src: String(x.src || ''), kind: x.kind, use: x.use, bill: x.bill ? String(x.bill) : undefined }));
+  s.tx = o.tx.filter((x) => x && ['out', 'in', 'save', 'pay'].includes(x.t) && isFinite(x.amt) && x.amt > 0 && /^\d{4}-\d{2}-\d{2}$/.test(x.d)).map((x) => ({ id: String(x.id || uid()), t: x.t, amt: Number(x.amt), name: String(x.name || '').slice(0, 60), cat: x.t === 'out' ? (CATS.includes(x.cat) ? x.cat : 'Other') : undefined, d: x.d, src: String(x.src || ''), kind: x.kind, use: x.use, bill: x.bill ? String(x.bill) : undefined, rc: x.rc ? String(x.rc).slice(0, 80) : undefined, items: Array.isArray(x.items) ? x.items.filter((y) => Array.isArray(y) && isFinite(y[2])).slice(0, 70).map((y) => [String(y[0]).slice(0, 48), Number(y[1]) || 0, Number(y[2])]) : undefined }));
   const A = (v) => Array.isArray(v) ? v : []; s.limit = N(s.limit, 0, 0, 1e8); s.nudged = o.nudged && typeof o.nudged === 'object' ? o.nudged : {};
   s.bills = A(o.bills).filter((x) => x && isFinite(x.amt) && x.amt > 0).map((x) => ({ id: String(x.id || uid()), name: String(x.name || 'Bill').slice(0, 40), amt: Number(x.amt), day: Math.round(N(x.day, 0, 0, 31)), dup: !!x.dup, from: /^\d{4}-\d{2}-\d{2}$/.test(x.from) ? x.from : '' }));
   s.old = A(o.old).filter((x) => x && Array.isArray(x.m)).slice(-40).map((x) => ({ at: Number(x.at) || 0, title: String(x.title || 'Chat').slice(0, 60), m: x.m.filter((y) => y && typeof y.text === 'string').slice(-60).map((y) => ({ k: y.k ? 1 : undefined, secret: y.secret ? 1 : undefined, text: y.text.slice(0, 2000), d: String(y.d || ''), rows: Array.isArray(y.rows) ? y.rows.map(String).slice(0, 12) : undefined })) }));
@@ -543,6 +557,6 @@ function merge(base, mine, theirs) {
   if (!eq(m, t) && !eq(m, b) && !eq(t, b)) { const q = t.find((x) => !x.k && x.text); if (q) { out.old = (out.old || []).concat({ at: Date.now(), title: cap(q.text.slice(0, 60)), m: t }); } }
   return valid(out);
 }
-root.K = { strip, merge, same, CATS, byDay, billFor, startsWhen, snap, changes, note, fresh, cycle, summary, keepPlan, parse, items, category, looksLikeAlert, parseAlert, parseReceipt, photoReceipt, yearPlan, planWords, tipWords, answer, lang, pick, amounts, plainFood, onlyMeal, mealIn, extra, roman, spell, future, big, fmt, cap, day, toDate, addDays, diff, uid, csv, valid, clean };
+root.K = { strip, merge, same, CATS, byDay, billFor, startsWhen, snap, changes, note, fresh, cycle, summary, keepPlan, parse, items, category, looksLikeAlert, parseAlert, parseReceipt, photoReceipt, billGroups, yearPlan, planWords, tipWords, answer, lang, pick, amounts, plainFood, onlyMeal, mealIn, extra, roman, spell, future, big, fmt, cap, day, toDate, addDays, diff, uid, csv, valid, clean };
 if (typeof module !== 'undefined') module.exports = root.K;
 })(typeof window !== 'undefined' ? window : globalThis);
