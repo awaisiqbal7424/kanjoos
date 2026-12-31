@@ -649,8 +649,8 @@ function listCat(c, s) { sheet(c + ', ' + K.fmt(s.cats[c]), () => [h('div', {}, 
 /* the money plan: what comes in, what must go out, what is kept */
 function calcTab() {
   const c = st.calc, sm = K.summary(st, today(), 0), box = h('div', { class: 'body' }), live = h('div', { style: 'display:flex;flex-direction:column;gap:14px' }), foot = h('div');
-  const hero = (a, n, b) => h('div', { style: 'padding:0 4px' }, h('div', { class: 'mut' }, a), h('h1', { class: 'num' }, K.fmt(n)), b ? h('div', { class: 'mut sm' }, b) : null);
-  box.append(h('div', { class: 'seg' }, [['in', 'Income'], ['cost', 'Expenses'], ['grow', 'Savings']].map((x) => h('button', { class: calc === x[0] ? 'on' : '', 'aria-pressed': String(calc === x[0]), onclick: () => { calc = x[0]; $('.body').scrollTop = 0; render(); $('.body').scrollTop = 0; } }, x[1]))));
+  const hero = (a, n, b) => h('div', {}, h('div', { class: 'mut' }, a), h('h1', { class: 'num' }, K.fmt(n)), b ? h('div', { class: 'mut sm' }, b) : null);
+  box.append(h('div', { class: 'seg main' }, [['in', 'Income'], ['cost', 'Expenses'], ['grow', 'Savings']].map((x) => h('button', { class: calc === x[0] ? 'on' : '', 'aria-pressed': String(calc === x[0]), onclick: () => { calc = x[0]; $('.body').scrollTop = 0; render(); $('.body').scrollTop = 0; } }, x[1]))));
   if (calc === 'in') { box.append(hero('You earn this month', sm.income, K.fmt(st.goal) + ' is saved first' + (sm.bills.length ? ', ' + K.fmt(sm.bills.reduce((a, b) => a + (b.dup || b.later ? 0 : b.paid ? b.paid.amt : b.amt), 0)) + ' is for bills' : '')), incomeBox()); return box; }
   if (calc === 'cost') { const fix = st.bills.reduce((a, b) => a + (b.dup ? 0 : b.amt), 0); box.append(hero('Fixed every month', fix, sm.bills.length ? (sm.reserved ? K.fmt(sm.reserved) + ' still to pay' : sm.bills.some((b) => b.later) ? 'Nothing more to pay this month' : 'All paid this month') : 'Add your rent and bills below'), billsBox(), limitBox(), h('div', { class: 'b', style: 'padding-top:10px;margin-bottom:-6px' }, 'What a small habit costs')); }
   else box.append(h('div', {}, step('Savings goal', st.goal, 5000, (v) => { st.goal = Math.min(v, st.income + K.extra(st)); if (st.goal) c.save = st.goal; })));
@@ -659,12 +659,12 @@ function calcTab() {
   function draw() {
     if (calc === 'grow') {
       const T = K.future(c.save, c.years, c.rate), put = c.save * 12 * c.years;
-      live.replaceChildren(h('div', { style: 'padding:0 4px' }, h('div', { class: 'mut' }, 'In ' + c.years + (c.years === 1 ? ' year' : ' years') + ' you could have'), h('h1', { class: 'num' }, K.big(T))),
+      live.replaceChildren(h('div', {}, h('div', { class: 'mut' }, 'In ' + c.years + (c.years === 1 ? ' year' : ' years') + ' you could have'), h('h1', { class: 'num' }, K.big(T))),
         h('div', { class: 'chart' + (c.years > 10 ? ' many' : ''), role: 'img', 'aria-label': 'Savings growing every year' }, Array.from({ length: c.years }, (_, i) => { const t = K.future(c.save, i + 1, c.rate), p = c.save * 12 * (i + 1); return h('div', {}, h('span', { style: 'height:' + (T ? Math.max(0, t - p) / T * 148 : 0) + 'px;background:var(--g)' }), h('span', { style: 'height:' + (T ? Math.min(p, t) / T * 148 : 0) + 'px;background:var(--y)' })); })),
         h('div', { class: 'key' }, h('div', {}, h('div', { class: 'sm mut' }, h('i', { style: 'background:var(--y)' }), 'You put in'), h('div', { class: 'b' }, K.big(put))), h('div', {}, h('div', { class: 'sm mut' }, h('i', { style: 'background:var(--g)' }), 'It grew by'), h('div', { class: 'b' }, K.big(Math.max(0, T - put))))));
     } else {
       const n = c.times * 52, y = c.price * n, cols = Math.ceil(Math.sqrt(n * 2.1)), half = K.future(y / 24, 5, 12);
-      live.replaceChildren(h('div', { style: 'padding:0 4px' }, h('div', { class: 'mut' }, 'In one year this costs you'), h('h1', { class: 'num' }, K.fmt(y)), h('div', {}, n + ' times a year, ' + K.fmt(y / 12) + ' every month')),
+      live.replaceChildren(h('div', {}, h('div', { class: 'mut' }, 'In one year this costs you'), h('h1', { class: 'num' }, K.fmt(y)), h('div', {}, n + ' times a year, ' + K.fmt(y / 12) + ' every month')),
         h('div', { class: 'dotsg', role: 'img', 'aria-label': 'One dot for every time in a year. The green half is what you could skip.' }, Array.from({ length: n }, (_, i) => h('i', { style: 'width:' + 99.9 / cols + '%;aspect-ratio:1;max-height:' + 172 / Math.ceil(n / cols) + 'px;background:' + (i >= n / 2 ? 'var(--g)' : 'var(--y)') }))));
       foot.replaceChildren(h('div', { class: 'green' }, 'Do it half as often and invest the rest at 12%. In 5 years you could have', h('div', { style: 'font-size:28px;line-height:36px;font-weight:600' }, K.big(half))));
     }

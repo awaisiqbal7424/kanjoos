@@ -79,7 +79,7 @@ input::placeholder{color:var(--mut);opacity:1}
 .dayh{display:flex;justify-content:space-between;padding:8px 4px 0;font-size:14px;color:var(--mut)}
 .tx{width:100%;min-height:52px;padding:4px;display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;border-bottom:1px solid var(--line)}
 /* calculators */
-.seg{background:var(--soft);border-radius:26px;padding:4px;display:flex}.seg button{flex:1 1 0;height:44px;border-radius:22px;font-weight:500;font-size:15px;color:var(--mut)}.seg .on{background:var(--seg);color:var(--fg)}
+.seg{display:flex}.seg button{flex:1 1 0;height:44px;border-radius:22px;font-weight:500;font-size:15px;color:var(--mut)}.seg .on{background:var(--y);color:var(--ink)}.seg.main{margin-top:12px}
 .chart{height:148px;display:flex;align-items:flex-end;gap:6px}.chart div{flex:1 1 0;min-width:0;display:flex;flex-direction:column;border-radius:min(18px,40cqw);overflow:hidden}.chart.many{gap:3px}.chart.many div{border-radius:6px}
 .dotsg{height:172px;display:flex;flex-wrap:wrap;align-content:flex-start}.dotsg i{border:2px solid var(--bg);border-radius:50%}
 .sl{display:block}.sl>span{display:flex;justify-content:space-between;align-items:baseline;gap:12px}.sl b{font-size:18px;font-weight:600;white-space:nowrap}
@@ -105,10 +105,11 @@ input.sw:checked{background:radial-gradient(circle at 38px 16px,#fff 11.5px,tran
 .stp{display:flex;align-items:center;gap:4px}.stp button{min-width:44px;height:44px;border-radius:22px;background:var(--soft);font-size:22px;line-height:44px}.stp .v{background:none;font-size:17px;min-width:84px}
 
 /* side list of chats: the app slides right to show it */
-#app{background:var(--bg);transition:transform .28s cubic-bezier(.3,.8,.3,1),border-radius .28s}
-.drawer #app,.dend #app{overflow:hidden}
-.drawer #app{transform:translateX(min(88vw,400px));border-radius:44px;box-shadow:0 0 0 1px var(--line),0 0 26px rgba(0,0,0,.1)}
-#app::after{content:"";position:absolute;left:0;right:0;top:0;bottom:0;z-index:9;background:var(--bg);opacity:0;pointer-events:none;transition:opacity .28s}.drawer #app::after{opacity:.55}
+#app{background:var(--bg);transition:transform .28s cubic-bezier(.3,.8,.3,1)}
+.drawer #app,.dend #app{overflow:hidden;border-radius:44px}.drawer #app{transform:translateX(min(88vw,400px))}
+/* the page dims, and one thin line follows its round corners. Both only fade, so the slide stays smooth */
+#app::before,#app::after{content:"";position:absolute;left:0;right:0;top:0;bottom:0;border-radius:inherit;opacity:0;pointer-events:none;transition:opacity .28s}
+#app::after{z-index:9;background:var(--bg)}#app::before{z-index:10;border:1px solid var(--line)}.drawer #app::after{opacity:.55}.drawer #app::before{opacity:1}
 .dwrap{position:fixed;left:0;right:0;top:var(--vt,0px);height:var(--vh,100dvh);z-index:20}.drawer .drawer{transform:none}
 div.drawer{position:absolute;left:0;top:0;bottom:0;width:min(88vw,400px);transform:translateX(-100%);transition:transform .28s cubic-bezier(.3,.8,.3,1);outline:none}
 .dt{position:absolute;left:0;right:0;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;padding:calc(env(safe-area-inset-top) + 10px) 20px 14px 24px;font-size:28px;line-height:36px;font-weight:600;letter-spacing:-.5px}.ios .dt{padding-top:calc(env(safe-area-inset-top) + 12px)}
@@ -118,16 +119,17 @@ div.drawer{position:absolute;left:0;top:0;bottom:0;width:min(88vw,400px);transfo
 .db{position:absolute;left:0;right:0;bottom:0;z-index:2;display:flex;align-items:center;gap:12px;padding:10px 24px max(16px,calc(env(safe-area-inset-bottom) - 6px));pointer-events:none}.db>*{pointer-events:auto}
 .db input{flex:1 1 0;min-width:0;height:50px;border:0;border-radius:25px;background:var(--soft);color:var(--fg);padding:0 18px;font-size:17px;outline:none;-webkit-appearance:none;appearance:none}
 .db .rb{flex:none;width:50px;height:50px;border-radius:25px;background:var(--soft);display:flex;align-items:center;justify-content:center}.db .pen{background:var(--btn);color:var(--btnfg)}
-@media (prefers-reduced-motion:reduce){#app,#app::after,div.drawer{transition:none}}
+@media (prefers-reduced-motion:reduce){#app,#app::before,#app::after,div.drawer{transition:none}}
 
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;padding-bottom:6px}.cw{text-align:center;font-size:12px;line-height:18px;color:var(--mut)}
 .cd{height:46px;border-radius:13px;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:15px;line-height:18px}.cd small{font-size:11px;line-height:13px;min-height:13px}.cd:disabled{opacity:.4}.cd.now{box-shadow:inset 0 0 0 2px var(--mut)}.cd.best{background:var(--y);color:var(--ink);font-weight:600;box-shadow:inset 0 0 0 2px var(--ink)}
 /* settings */
 .body.set{gap:12px}.sc{background:var(--soft);border-radius:28px;padding:4px 18px}.sr{position:relative;width:100%;min-height:62px;padding:8px 0;display:flex;align-items:center;gap:14px;text-align:left;font-size:17px;line-height:23px}.sr.red{color:var(--red)}
 .sr+.sr::before,.pv+.pv::before{content:"";position:absolute;top:0;left:36px;right:0;height:1px;background:var(--mut);opacity:.18}.pv+.pv::before{left:0}.si{display:flex;flex:none}.sn{flex:1;min-width:0}.sn>span{display:block}.sn .mut{font-size:14px;line-height:19px}
-.seg{display:flex;flex:none;background:var(--bg);border-radius:22px;padding:3px}.seg button{min-height:38px;border-radius:19px;padding:0 15px;font-size:14px;font-weight:500}.seg .on{background:var(--y);color:var(--ink)}
+.sr .seg{flex:none;background:var(--bg);border-radius:25px;padding:3px}.sr .seg button{padding:0 15px;font-size:14px}
 .mc{width:100%;background:var(--y);color:var(--ink);border-radius:32px;padding:18px;display:flex;align-items:center;gap:14px;text-align:left}.mc>svg{flex:none}.av{flex:none;width:56px;height:56px;border-radius:28px;background:var(--ink);color:var(--y);display:flex;align-items:center;justify-content:center;font-size:25px;font-weight:600}
 .mt{flex:1;min-width:0}.mt>*{display:block;overflow:hidden;text-overflow:ellipsis;font-size:14px;line-height:20px}.mt b{font-size:21px;line-height:28px;white-space:nowrap}.mc.ask{display:block}.mc.ask>div{display:flex;align-items:center;gap:14px}.mc.ask>div>svg{flex:none}.mc.ask .mt b{font-size:19px;white-space:normal}
 .mc form{display:flex;gap:8px;padding-top:14px}.mc form input{flex:1;min-width:0;height:48px;border:0;border-radius:24px;background:#fff;color:#15171C;padding:0 18px;font-size:17px}.mc form button{height:48px;border-radius:24px;background:var(--ink);color:#fff;padding:0 22px;font-weight:600}
 .pv{position:relative;padding:14px 0}.pv>*{display:block}.pv .mut{font-size:15px;line-height:21px;padding-top:2px}
 .sb{flex:1;min-width:0;min-height:46px;display:flex;align-items:center;gap:14px;text-align:left}
+.body.set>:first-child{margin-top:12px}
