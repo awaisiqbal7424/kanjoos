@@ -210,7 +210,7 @@ async function reply(text) {
   }
   const n = st.chat.length, r = await replyLocal(text);
   /* the record is already saved by the app; the AI only words the answer */
-  if (r && r !== 'talk' && st.chat.length > n && st.chat[n].ask) { const m = st.chat[n]; delete m.ask; if (!canAI()) return; if (AI && st.ai && !asked && navigator.onLine) { m.wait = 1; save(); render(true); } const a = await askAI(text, m.text); delete m.wait; if (a && a.reply) { m.text = a.reply; picked = []; } }
+  if (r && r !== 'talk' && st.chat.length > n && st.chat[n].ask) { const m = st.chat[n]; delete m.ask; if (!canAI()) return; if (AI && st.ai && !asked && navigator.onLine) { m.wait = 1; save(); render(true); } const a = await askAI(text, m.text); delete m.wait; if (a && noAsk(a.reply)) { m.text = noAsk(a.reply); picked = []; } }
 }
 /* ---------- start again, with a way back ---------- */
 function askReset(only) {
@@ -284,11 +284,34 @@ function askPlace(x) { const m = last(); m.text += ' ' + L('Where did you eat?',
 function setMeal(id, meal) { const x = find(id); if (!x) return; x.name = meal; x.cat = 'Food'; say(L(meal + ', nice.', 'Acha, ' + meal.toLowerCase() + '.'), { rows: [x.id] }); askPlace(x); }
 function setPlace(id, place) { const x = find(id); if (!x) return; place = place.replace(/\b[bcdfghjklmnpqrstvwxz]{2,4}\b/gi, (w) => w.toUpperCase()); x.name = (K.plainFood(x.name) ? 'Khana' : x.name.split(',')[0]) + ', ' + place; st.ctx = null; say(place === 'Ghar' ? L('Home food, my favourite. Cheap!', 'Ghar ka khana, sab se acha aur sasta!') : L('OK, ' + place + '. ', 'Theek hai, ' + place + '. ') + leftLine(), { rows: [x.id] }); }
 const TALK = ['say', 'hello', 'top', 'advice', 'forecast', 'average', 'compare', 'summary', 'savings', 'earned', 'plan'];
+/* the newest answer that wrote something, and how long ago */
+function lastBatch() { for (let i = st.chat.length - 1, n = 0; i >= 0 && n < 16; i--, n++) { const m = st.chat[i]; if (!m.k) continue; const rows = (m.rows || []).filter((id) => find(id)); if (rows.length && !m.list) return { rows, ago: n }; if (m.bl && st.bills.some((b) => b.id === m.bl)) return { rows: [], bill: m.bl, ago: n }; } return { rows: [], ago: 99 }; }
+/* out of the records, with one tap to bring it back */
+function dropRows(ids, joke) {
+  const l = st.tx.filter((x) => ids.includes(x.id)); if (!l.length) return false; st.tx = st.tx.filter((x) => !l.includes(x)); const sum = l.reduce((a, x) => a + x.amt, 0), what = l.length === 1 ? l[0].name + ', ' + K.fmt(sum) : '';
+  say((joke ? L('Ha ha. My zip nearly broke. ', 'Ha ha, meri to zip hi kaanp gayi thi. ') : '') + (l.length === 1 ? L('Removed ' + what + '. ', what + ', hata diya. ') : L('Removed all ' + l.length + ', ' + K.fmt(sum) + ' together. ', l.length + ' cheezein hata di, kul ' + K.fmt(sum) + '. ')) + leftLine(), { acts: [[L('Bring it back', 'Wapas lao'), 'putback', { tx: l }]] }); return true;
+}
+function dropBill(b) { st.bills = st.bills.filter((x) => x !== b); say(L('Removed ' + b.name + ' from your bills. ', b.name + ' bills se hata diya. ') + leftLine(), { acts: [[L('Bring it back', 'Wapas lao'), 'putback', { tx: [], bill: b }]] }); }
+/* "mazak tha", "isko hata do", "these 400 200 are not bills" */
+function takenBack(text, r) {
+  const b = lastBatch(), mine = st.chat.filter((m) => !m.k && m.text).slice(-4, -1), joking = b.ago <= 9 && mine.some((m) => st.chat.length - 1 - st.chat.indexOf(m) < b.ago && Brain.joked(m.text)), q = Brain.takeBack(text, r, st, b.rows, b.ago, joking);
+  if (q && q.none) { say(L('I cannot find ' + K.fmt(q.none) + ' in your records. Here are the newest ones, tap one to change or delete it.', K.fmt(q.none) + ' wala kuch nahi mila. Yeh aakhri wale hain, jis ko hatana ho us par tap karo.'), { rows: st.tx.slice(-5).reverse().map((x) => x.id), list: 1 }); return true; }
+  if (q && q.ask) { const n = q.ids.length, v = K.fmt(st.tx.filter((x) => q.ids.includes(x.id)).reduce((a, x) => a + x.amt, 0)), yes = [n > 1 ? L('Remove these ' + n, 'Yeh ' + n + ' hata do') : L('Remove it', 'Hata do'), 'drop', { ids: q.ids }];
+    if (q.ask === 'kind') say(L('Should I remove ' + (n > 1 ? 'these ' + n : 'it') + ', ' + v + ', or is only the category wrong?', (n > 1 ? 'Yeh ' + n + ' cheezein' : 'Yeh') + ', ' + v + ', hata doon, ya sirf category galat hai?'), { rows: q.ids, acts: [yes, [L('Only the category', 'Sirf category'), 'cathelp']] });
+    else if (q.ask === 'many') say(L('There are ' + n + ' of these, ' + v + ' together. All of them?', 'Yeh ' + n + ' hain, kul ' + v + '. Sab hata doon?'), { acts: [yes, [L('Only the last one', 'Sirf aakhri'), 'drop', { ids: q.ids.slice(-1) }]] });
+    else say(L('Only what we just wrote, ' + v + ', or your whole record?', 'Sirf jo abhi likha, ' + v + ', ya poora record?'), { acts: [yes, [L('The whole record', 'Poora record'), 'askall']] });
+    return true; }
+  if (q) return dropRows(q.ids, /\b(maza+[kq]|jok|kidding)/i.test(text));
+  /* a bill that was just added, or one named here */
+  if (b.bill && b.ago <= 8 && !/\?/.test(text) && Brain.joked(text) && !(r.do === 'delete' && r.id)) { dropBill(st.bills.find((x) => x.id === b.bill)); return true; }
+  if (r.do === 'delete' && !r.id) { const t = ' ' + K.clean(text) + ' ', hit = st.bills.filter((x) => K.clean(x.name).split(' ').some((w) => w.length > 2 && w !== 'bill' && t.includes(' ' + w + ' ')) || K.kindsIn(t).includes(x.name)); if (hit.length === 1) { dropBill(hit[0]); return true; } }
+  return false;
+}
 async function replyLocal(text) {
   text = Brain.swap(text, st.words);
   if (Brain.danger(text)) { st.ctx = null; say(Brain.talk(text, null, st, today(), mind()).text); keepMind(); return 'talk'; }
   if (!(st.ctx && /^(amount|bill|billday|bills|salary|name|place|meal)$/.test(st.ctx.ask)) && !Brain.worried(st) && memory(text)) { st.ctx = null; return 'talk'; }
-  const ctx = st.ctx; let r = K.parse(text, st, today()); const s = K.summary(st, today(), 0), seed = st.chat.length + st.tx.length; st.ctx = null;
+  const ctx = st.ctx; let r = K.parse(text, st, today()); if (takenBack(text, r)) { st.ctx = null; return 'talk'; } const s = K.summary(st, today(), 0), seed = st.chat.length + st.tx.length; st.ctx = null;
   /* something bigger than this month's money needs months of saving, not a yes or no for today */
   if (r.do === 'plan' && ((ctx && ctx.year) || r.amt > Math.max(s.left, (st.income + K.extra(st)) * 0.6))) r = { do: 'coach', target: r.amt, months: Math.round(r.months || 0), thisYear: !!(ctx && ctx.year), name: r.name };
   if (r.do === 'askplan') r.name = K.cap(r.name.replace(/\b(is|this|saal|sal|year)\b/gi, '').replace(/\s+/g, ' ').trim()) || r.name;
@@ -307,8 +330,8 @@ async function replyLocal(text) {
   else if (r.do === 'incomeplan') { incomePlan(r); if (ctx && ctx.ask === 'salary') { if (!st.bills.length && !st.asked) { askBills([], true, ctx.plan, st.chat.pop().text.replace(/ (Do not spend it all|Sab kharch mat kar dena)\.$/, '') + ' '); return 'talk'; } if (ctx.plan) return replyLocal(ctx.plan); } }
   else if (r.do === 'rename') { const x = find(r.id); if (x) { x.name = r.name; x.cat = K.category(r.name, st.learn); say(L('Got it, ' + r.name + '. ', 'Acha, ' + r.name + '. ') + leftLine(), { rows: [x.id] }); follow(x); } }
   else if (r.do === 'edit') { const x = find(r.id), was = x.amt; x.amt = r.amt; say(L('Fixed. ' + x.name + ' is now ' + K.fmt(r.amt) + ', not ' + K.fmt(was) + '. ', 'Theek kar diya. ' + x.name + ' ab ' + K.fmt(r.amt) + ' hai, pehle ' + K.fmt(was) + ' tha. ') + leftLine(), { rows: [x.id] }); }
-  else if (r.do === 'delete') { const x = r.id && find(r.id); if (x) { st.tx = st.tx.filter((y) => y !== x); say(L('Gone. ' + x.name + ', ' + K.fmt(x.amt) + ' is removed. ', 'Hata diya, ' + x.name + ' ' + K.fmt(x.amt) + '. ') + leftLine()); } else say(L('I cannot find ' + r.name + ' in your records.', r.name + ' mujhe record mein nahi mila.')); }
-  else if (r.do === 'list') { const l = st.tx.slice(-5).reverse(); say(l.length ? L('Here are the last ' + l.length + '. Tap one to change it.', 'Yeh lo, aakhri ' + l.length + '. Badalna ho to us par tap karo.') : L('Nothing written yet.', 'Abhi kuch nahi likha.'), { rows: l.map((x) => x.id) }); }
+  else if (r.do === 'delete') { if (!(r.id && dropRows([r.id]))) say(L('I cannot find ' + r.name + '. Here are the newest ones, tap one to change or delete it.', r.name + ' mujhe nahi mila. Yeh aakhri wale hain, jis ko hatana ho us par tap karo.'), { rows: st.tx.slice(-5).reverse().map((x) => x.id), list: 1 }); }
+  else if (r.do === 'list') { const l = st.tx.slice(-5).reverse(); say(l.length ? L('Here are the last ' + l.length + '. Tap one to change it.', 'Yeh lo, aakhri ' + l.length + '. Badalna ho to us par tap karo.') : L('Nothing written yet.', 'Abhi kuch nahi likha.'), { rows: l.map((x) => x.id), list: 1 }); }
   else if (r.do === 'alert') { const u = st.chat[st.chat.length - 1]; if (!u.k) u.secret = 1; onAlert(r.a, ''); return ''; }
   else if (r.do === 'goal') { st.goal = Math.min(r.amt, st.income + K.extra(st)); say(L('Savings goal is now ' + K.fmt(st.goal) + ' a month. ', 'Bachat ka goal ab ' + K.fmt(st.goal) + ' mahina hai. ') + leftLine()); }
   else if (r.do === 'payday') { st.payday = r.day; say(L('OK, salary on the ' + nth(r.day) + '. Your month still counts from the 1st. ', 'Theek hai, salary ' + r.day + ' tareekh ko. Mahina 1 tareekh se hi ginunga. ') + leftLine(), r.day > 1 && !st.byPay ? { acts: [[L('Count my month from payday', 'Mahina salary se ginno'), 'bypay', { on: 1 }], [L('Keep the 1st', 'Nahi, 1 tareekh theek hai'), 'hide']] } : null); }
@@ -323,7 +346,7 @@ async function replyLocal(text) {
   else if (r.do === 'billpay') { const x = payBill(r.id, r.amt); if (x) say(billLine(x, st.bills.find((b) => b.id === r.id)), { rows: [x.id] }); }
   else if (r.do === 'income') income(r);
   else if (r.do === 'save') { const x = addTx({ t: 'save', amt: r.amt, name: 'Saved', d: r.d }); say(L('Well done! ' + K.fmt(r.amt) + ' is safe in savings. ', 'Shabash! ' + K.fmt(r.amt) + ' bachat mein chale gaye. ') + leftLine() + Brain.tail(st, 'save', mind()), { rows: [x.id] }); }
-  else if (r.do === 'undo') { const x = st.tx.pop(); say(x ? L('Removed ' + x.name + ', ' + K.fmt(x.amt) + '. ', x.name + ' ' + K.fmt(x.amt) + ' hata diya. ') + leftLine() : L('There is nothing to remove.', 'Hatane ko kuch nahi hai.')); }
+  else if (r.do === 'undo') { const b = lastBatch(), x = st.tx[st.tx.length - 1]; if (b.bill && b.ago <= 8) dropBill(st.bills.find((y) => y.id === b.bill)); else if (!dropRows(b.rows.length && b.ago <= 14 ? b.rows : x ? [x.id] : [])) say(L('There is nothing to remove.', 'Hatane ko kuch nahi hai.')); }
   else {
     const local = r.do === 'left' ? (s.left < 0 ? L('Nothing. You are ' + K.fmt(-s.left) + ' over.', 'Kuch nahi. Tum ' + K.fmt(-s.left) + ' upar ho.') : L('You have ' + K.fmt(s.left) + ' until ' + niceDay(s.c.end) + '. ', niceDay(s.c.end) + ' tak ' + K.fmt(s.left) + ' hain. ') + (s.leftToday >= 0 ? L(K.fmt(s.leftToday) + ' of it is for today.', 'Us mein se aaj ke ' + K.fmt(s.leftToday) + '.') : L('But today you went ' + K.fmt(-s.leftToday) + ' over, so stop now.', 'Lekin aaj ' + K.fmt(-s.leftToday) + ' zyada ho gaye, ab bas karo.')))
       : r.do === 'askplan' ? L(r.name + '? Fancy. How much will it cost?', r.name + '? Bari baat hai. Kitne ka plan hai?') : r.do === 'plan' ? planText(r, s) : r.do === 'afford' ? afford(r, s) : r.do === 'total' ? total(r, s) : ['top', 'summary', 'average', 'forecast'].includes(r.do) && !s.tx.some((x) => x.t === 'out' && x.src !== 'setup') && st.tx.length > 3 ? L('Nothing written this month yet. ', 'Is mahine abhi kuch nahi likha. ') + Brain.news(st, today(), Object.assign(mind(), { first: 'n-last' })) : TALK.includes(r.do) ? K.answer(r, st, today(), seed) : '';
@@ -380,14 +403,17 @@ function putBill(r) {
 function billIn(r) {
   const [b, done] = putBill(r);
   say(L(b.name + ', ' + K.fmt(b.amt) + ' every month. ' + (done ? 'You already paid it this month. ' : b.from ? 'Its date has passed, so I start next month. ' : b.dup ? 'I will remind you, and not count your card shopping twice. ' : 'I am hiding that money from you now. '), b.name + ', har mahine ' + K.fmt(b.amt) + '. ' + (done ? 'Is mahine ka de chuke ho. ' : b.from ? 'Is mahine ki tareekh guzar gayi, agle mahine se shuru. ' : b.dup ? 'Yaad dilaunga, aur card ki shopping dobara nahi ginunga. ' : 'Yeh paise abhi se chupa diye, tumhari nazar se door. ')) + (b.day ? leftLine() : L('Which date is it due?', 'Kis tareekh ko dena hota hai?'))); if (!b.day) st.ctx = { ask: 'billday', id: b.id };
+  st.chat[st.chat.length - 1].bl = b.id;
 }
 /* ---------- optional online AI ---------- */
 const AI = window.KANJOOS_AI || '';
 /* words that say something was changed; only allowed when the app really changed it */
-const CLAIM = /\b(mita|hata|saaf kar|delete kar|zero kar|reset kar|badal|change kar|update kar|set kar|note kar|likh|save kar|add kar|jama kar|wapas kar) ?(diya|diye|di|liya|liye|li|deta|dunga|doonga|raha)\b|\b(deleted|removed|erased|cleared|updated|have (changed|added|saved|set|reset)|is now set|written (it )?down)\b/i;
+const CLAIM = /\b(mita|hata|saaf kar|delete kar|zero kar|reset kar|badal|change kar|update kar|set kar|note kar|likh|save kar|add kar|jama kar|wapas kar) ?(diya|diye|di|liya|liye|li|deta|dunga|doonga|raha)\b|\b(deleted|removed|erased|cleared|updated|have (changed|added|saved|set|reset)|is now set|written (it )?down|(did not|didn'?t|haven'?t|have not) (record|write|save|add|log)\w*)\b|\b(record|likha|save|note|add) (kuch )?nahi (kiya|hua|tha|ki)\b|\bkuch (bhi )?(record |note |save )?nahi (likha|kiya)\b/i;
 const tidy = (n) => K.cap(String(n || '').replace(/[^\p{L}\p{N} ,&'-]/gu, '').trim().slice(0, 40));
 /* longer or mixed messages: the AI reads them, the app checks that the amounts add up */
 const planActs = (amt, name) => [[L('I did it, write it', 'Kar liya, likh do'), 'did', { amt, name }], [L('I will skip it', 'Rehne diya'), 'nope', { amt }]];
+/* it is written already, so a question like "sab record kar loon?" would be wrong */
+const noAsk = (t) => String(t || '').replace(/[^.!?\n]*\b(record|likh|note|save|add|likhna|darj)( kar)? ?(loon|lun|lu|doon|dun|karoon|karun|karna hai)\b[^.!?\n]*\?/gi, '').replace(/[^.!?\n]*\b(should i|shall i|want me to|do you want me to) (record|save|add|write|note|log)\b[^.!?\n]*\?/gi, '').replace(/ {2,}/g, ' ').trim();
 async function readSpend(text, items) {
   if (items.length < 2 && text.trim().split(/\s+/).length < 5) return false;
   const a = await askAI(text, '', items), said = K.amounts(text), l = a && a.actions.filter((y) => y.type === 'expense').map((y) => ({ amt: Number(y.amount), name: tidy(y.name), cat: y.category, d: items[0].d }));
@@ -401,8 +427,8 @@ async function readSpend(text, items) {
   if (odd.length > 1 || (odd.length && sum !== top) || (sum !== top && sum !== items.reduce((q, y) => q + y.amt, 0))) return false;
   l.forEach((y) => { if (!K.CATS.includes(y.cat)) y.cat = K.category(y.name, st.learn); });
   const ids = l.map((y) => addTx({ t: 'out', amt: y.amt, name: y.name, cat: y.cat, d: y.d, src: 'chat' }).id);
-  const same = sum === items.reduce((q, y) => q + y.amt, 0) && a.reply;
-  say(same ? a.reply : L('Got it. ', 'Likh liya. ') + leftLine() + tease(l), { rows: ids });
+  const own = sum === items.reduce((q, y) => q + y.amt, 0) && noAsk(a.reply);
+  say(own ? own : L('Got it. ', 'Likh liya. ') + leftLine() + tease(l), { rows: ids });
   if (ids.length === 1) follow(find(ids[0])); return true;
 }
 /* some amounts are fine to say even if they are not in the records: years, and simple sums from the plan */
@@ -425,7 +451,7 @@ async function askAI(text, local, guess, plan) {
   const g = guess ? K.summary(Object.assign({}, st, { tx: st.tx.concat(guess.map((y) => { const b = K.billFor(st, today(), y.name, y.amt); return { t: b && b.dup ? 'pay' : 'out', amt: y.amt, cat: y.cat, name: y.name, d: y.d || today(), bill: b ? b.id : undefined }; })) }), today(), 0) : null, later = (left) => s.daysLeft > 1 ? Math.max(0, Math.floor(left / (s.daysLeft - 1) / 10) * 10) : 0, often = {};
   st.tx.forEach((x) => { if (x.t === 'out' && x.d >= K.addDays(today(), -30)) { const k = x.name, o = often[k] = often[k] || [0, 0]; o[0]++; o[1] += x.amt; } });
   const habits = Object.keys(often).filter((k) => often[k][0] > 1).sort((x, y) => often[y][0] - often[x][0]).slice(0, 5).map((k) => k + ': ' + often[k][0] + ' times, ' + often[k][1]);
-  const facts = { name: first() || undefined, remember: st.know.length ? st.know.slice(-8).map((x) => x.text) : undefined, today: today(), newMonthStarts: s.c.end, perDayFromTomorrow: later(s.left), habits, afterGuess: g ? { leftToday: g.leftToday, leftThisMonth: g.left, perDayFromTomorrow: later(g.left) } : undefined, billsSetAside: s.reserved, mostExpensiveDay: (() => { const b = K.byDay(st, today(), 0); return b.top ? { date: longDay(b.top), amount: b.amt } : null; })(), bills: s.bills.map((b) => ({ name: b.name, amount: b.amt, due: b.due, paid: !!b.paid, startsNextMonth: b.later })), dailyLimitIsMine: s.mine, income: s.income, savingsGoal: st.goal, spent: s.spent, saved: s.saved, leftThisMonth: s.left, leftToday: s.leftToday, dailyLimit: Math.round(s.perDay), daysLeft: s.daysLeft, byCategory: s.cats, yearPlan: plan || undefined, recent: s.tx.slice(-10).map((x) => [x.d, x.t === 'out' ? x.cat : x.t === 'in' ? 'Income' : x.t === 'pay' ? 'Card payment' : 'Saved', x.name, x.amt]) };
+  const facts = { name: first() || undefined, alreadySaved: lastBatch().ago < 12 && lastBatch().rows.length ? lastBatch().rows.map((id) => find(id)).map((x) => x.name + ' ' + K.fmt(x.amt)) : undefined, remember: st.know.length ? st.know.slice(-8).map((x) => x.text) : undefined, today: today(), newMonthStarts: s.c.end, perDayFromTomorrow: later(s.left), habits, afterGuess: g ? { leftToday: g.leftToday, leftThisMonth: g.left, perDayFromTomorrow: later(g.left) } : undefined, billsSetAside: s.reserved, mostExpensiveDay: (() => { const b = K.byDay(st, today(), 0); return b.top ? { date: longDay(b.top), amount: b.amt } : null; })(), bills: s.bills.map((b) => ({ name: b.name, amount: b.amt, due: b.due, paid: !!b.paid, startsNextMonth: b.later })), dailyLimitIsMine: s.mine, income: s.income, savingsGoal: st.goal, spent: s.spent, saved: s.saved, leftThisMonth: s.left, leftToday: s.leftToday, dailyLimit: Math.round(s.perDay), daysLeft: s.daysLeft, byCategory: s.cats, yearPlan: plan || undefined, recent: s.tx.slice(-10).map((x) => [x.d, x.t === 'out' ? x.cat : x.t === 'in' ? 'Income' : x.t === 'pay' ? 'Card payment' : 'Saved', x.name, x.amt]) };
   const chat = st.chat.filter((m) => m.text && !m.secret && !SLOW.test(m.text)).slice(-14).filter((m) => m.text !== text && m.text !== local).slice(-8).map((m) => [m.k ? 1 : 0, m.text.slice(0, 240)]);
   try {
     const a = await fetch(AI, { method: 'POST', headers: { 'content-type': 'application/json' }, signal: stop.signal, body: JSON.stringify({ text: text.slice(0, 400), lang: st.lang, local, facts, chat, stream: 1, coach: plan ? 1 : undefined, guess: guess ? guess.map((y) => [y.amt, y.name, y.cat]) : undefined }) });
@@ -460,6 +486,7 @@ function runActions(list, text, m) {
       if (/salary|income/.test(what)) { st.income = amt; st.goal = Math.min(st.goal, amt + K.extra(st)); did++; } else if (/goal|sav/.test(what)) { st.goal = Math.min(amt, st.income + K.extra(st)); did++; } else if (/limit/.test(what)) { st.limit = amt; did++; } else if (/pay ?day/.test(what) && amt >= 1 && amt <= 31) { st.payday = Math.round(amt); did++; }
     }
     else if (a.type === 'bill' && ok && name) { const d = Math.round(Number(a.day)) || 0; /* the AI likes to make up a date */ putBill({ name, amt, day: d >= 1 && d <= 31 && new RegExp('\\b' + d + '(?!\\d)').test(near.join(' ')) ? d : 0 }); did++; }
+    else if (a.type === 'delete' && /^(last|these|this|it|all|jus\w* written)$/i.test(name) && lastBatch().rows.length) { const ids = lastBatch().rows; acts.push([ids.length > 1 ? L('Yes, remove these ' + ids.length, 'Haan, yeh ' + ids.length + ' hata do') : L('Yes, remove it', 'Haan, hata do'), 'drop', { ids }], [L('No', 'Nahi'), 'hide']); did++; }
     else if (a.type === 'delete') { const x = by(name); if (x) { acts.push([L('Yes, delete ' + x.name, 'Haan, ' + x.name + ' hatao'), 'del', { id: x.id }], [L('No', 'Nahi'), 'hide']); m.text = L('Delete ' + x.name + ', ' + K.fmt(x.amt) + '?', x.name + ', ' + K.fmt(x.amt) + ', hata doon?'); did++; } }
     else if (a.type === 'reset') { st.chat.splice(st.chat.indexOf(m), 1); askReset(false); return 1; }
   }
@@ -511,6 +538,10 @@ function act(m, a, p) {
   if (a === 'unteach') { delete st.words[p.a]; say(L('OK, forgotten.', 'Theek hai, bhool gaya.')); }
   if (a === 'bypay') { st.byPay = true; say(L('OK. Your month now runs from payday to payday. ', 'Theek hai. Ab mahina salary se salary tak. ') + leftLine()); }
   if (a === 'duebill') addDue(p);
+  if (a === 'drop') dropRows(p.ids);
+  if (a === 'askall') askReset(false);
+  if (a === 'cathelp') say(L('Tap the one that is wrong and pick its category.', 'Jo galat hai us par tap karo aur category chun lo.'));
+  if (a === 'putback') { p.tx.forEach((y) => { if (!find(y.id)) st.tx.push(y); }); if (p.bill && !st.bills.some((y) => y.id === p.bill.id)) st.bills.push(p.bill); say(L('Back in the record. ', 'Wapas likh diya. ') + leftLine(), p.tx.length ? { rows: p.tx.map((y) => y.id) } : { bl: p.bill.id }); }
   if (a === 'hide') st.ctx = null;
   if (a === 'ai') { st.ai = st.see = !!p; say(p ? L('Done. Now ask me anything about your money.', 'Ho gaya. Ab paison ke bare mein kuch bhi pucho.') : L('Fine, everything stays on this phone.', 'Theek hai, sab kuch isi phone par rahega.')); }
   if (a === 'skip') say('OK, not counted.');
@@ -574,7 +605,7 @@ function addDue(p, quiet) {
   /* the date on the bill decides the month, also when it is already late */
   b.from = p.due && p.due >= c.end ? c.end : ''; const paid = K.summary(st, today(), 0).bills.find((x) => x.id === b.id).paid; if (quiet) return b;
   say(L(b.name + ', ' + K.fmt(b.amt) + ', is in your bills' + (p.due ? ', due ' + niceDay(p.due) + '. I will remind you 2 days before. ' : '. ') + (paid ? '' : 'I have hidden that money from you. ') + 'If next month is a different amount, just tell me. ', b.name + ', ' + K.fmt(b.amt) + ', bills mein daal diya' + (p.due ? ', ' + niceDay(p.due) + ' tak dena hai. 2 din pehle yaad dilaunga. ' : '. ') + (paid ? '' : 'Yeh paise abhi se chupa diye. ') + 'Agle mahine alag aaye to bata dena. ') + leftLine());
-  if (!b.day) { st.chat[st.chat.length - 1].text += ' ' + L('Which date is it due?', 'Kis tareekh ko dena hota hai?'); st.ctx = { ask: 'billday', id: b.id }; } return b;
+  st.chat[st.chat.length - 1].bl = b.id; if (!b.day) { st.chat[st.chat.length - 1].text += ' ' + L('Which date is it due?', 'Kis tareekh ko dena hota hai?'); st.ctx = { ask: 'billday', id: b.id }; } return b;
 }
 /* before this was fixed, an unpaid bill was written as spent on a day that has not come yet */
 function repairDue() {

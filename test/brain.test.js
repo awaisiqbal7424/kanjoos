@@ -48,3 +48,13 @@ test('learning: it is used, kept, synced, and jokes can be rated', () => {
   const v = K.valid(JSON.parse(JSON.stringify(s))); eq([v.know.length, v.words.dhuan, v.taste['p-chai0']], [1, 'cigarette', -1]); eq(K.valid(Object.assign({}, s, { know: 'x', words: [1], taste: { a: 7 } })).know, []);
   const a = K.strip(s), b = K.strip(s); a.words.x = 'chai'; b.know = []; const m = K.merge(K.strip(s), a, b); eq([m.words.x, m.know.length], ['chai', 0]);
 });
+
+test('taking back: it knows what "this" is, and never touches anything else', () => {
+  const mk = () => Object.assign(K.fresh(), { setup: true, tx: [['o1', 400, 'Lunch'], ['o2', 90, 'Chai'], ['s0', 400, 'Saman'], ['s1', 200, 'Saman'], ['s2', 400, 'Saman']].map(([id, amt, name]) => ({ id, t: 'out', amt, name, cat: 'Other', d: T, src: 'chat' })) });
+  const s = mk(), B3 = ['s0', 's1', 's2'], q = (t, o = {}) => B.takeBack(t, K.parse(t, s, T), s, o.b || B3, o.ago === undefined ? 1 : o.ago, !!o.j), ids = (t, o) => { const r = q(t, o); return r && (r.ask ? [r.ask].concat(r.ids.slice().sort()) : r.none ? ['none', r.none] : r.ids.slice().sort()); };
+  for (const t of ['yaar main mazak kar raha tha ye hamara extension list hai to isko remove kar do usko achchha', 'actually this not a bill i was joking', 'isko hata do', 'remove it', 'remove them all', 'delete these', 'yeh kharcha nahi tha', 'mazak tha', 'just kidding', 'ghalti se likh diya', 'undo', 'teeno hata do', 'i did not buy this', 'cancel karo', 'remove all 3', 'in sab ko hata do', 'remove 400 200 400', 'delete karo', 'galat hai yeh', 'yeh nahi khareeda']) eq(ids(t), B3, t);
+  eq(ids('all the 400 200 400 are not bills', { ago: 5, j: 1 }), B3); eq(ids('all the 400 200 400 are not bills'), ['kind', ...B3]); eq(ids('ye bill nahi hai'), ['kind', ...B3]); eq(ids('sab hata do'), ['all', ...B3]); eq(ids('delete saman'), ['many', ...B3]);
+  eq(ids('delete 200'), ['s1']); eq(ids('delete 90'), ['o2']); eq(ids('delete 777'), ['none', 777]); eq(ids('delete last 2'), ['s1', 's2']); eq(ids('last wala delete karo'), ['s2']);
+  for (const t of ['sab kuch delete kar do', 'joke sunao', 'tell me a joke', 'chai 50', 'delete chai', 'isko kaise hataun?', 'mazak mat karo', 'salam', '500 nahi 300 tha', 'burger 900 aur chai 50', 'kitna bacha', 'mazak chhoro 300 ki coffee li', 'petrol nahi liya', 'bijli ka bill abhi nahi diya']) eq(ids(t), null, t);
+  for (const t of ['mazak tha', 'yeh kharcha nahi tha']) eq(ids(t, { ago: 12 }), null, t); eq(ids('mazak tha', { b: [] }), null); eq(ids('mazak tha', { ago: 4 }), ['kind', ...B3]); eq(ids('isko hata do', { ago: 8 }), B3);
+});

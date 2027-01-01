@@ -39,6 +39,38 @@ function taught(text) {
   const m = /^(.{2,40}?) (?:ka |ki |ke )?(?:matlab|means|mtlb)(?: hai| hy| hota hai| ye hai| yeh hai)?[:,]? (.{2,100})$/i.exec(String(text).replace(/["“”']/g, '').replace(/\s+/g, ' ').trim()); if (!m || /\?/.test(text)) return null;
   const a = plain(m[1]), b = m[2].replace(/ (hai|hy|hota hai)[.!]*$/i, '').trim(); if (!a || /\d/.test(a) || a.split(' ').length > 4 || /^(is|iska|is ka|us|uska|us ka|kya|what|that|it|this|yeh|ye|mera|matlab|acha|haan|nahi|i|jis|jiska)\b/.test(a) || /^(kya|what|samajh|pata)\b/i.test(b) || a === plain(b)) return null; return [a, b];
 }
+/* ---------- taking back what was just written ---------- */
+const REMOVE = /\b(delete|remove|removed|erase|undo|cancel|hata|hatao|hatado|hatana|hatani|hata dein|mita|mitao|mitado|nikal do|nikaal do|nikalo|khatam kar|saaf kar)\b/, JOKE = /\b(maza+[kq]|mzak|mazaaq|joke|joking|jokes|kidding|prank)\b/, NOJOKE = /\b(sunao|suna|sunaiye|tell|another|ek aur|mat|na karo|batao|acha tha|acha hai|funny)\b/;
+const WRONG = /\b(gh?alti|galati|mistake|mistakenly|accident\w*|gh?alat (likh|hai|ho|entry|add|tha)|test (kar|tha|hai)|testing)\b|\b(bill|bills|kharcha|kharch|kharche|expense|expenses|spending|aisa kuch) (hi )?nahi\b|\b(not|isn t|wasn t|aren t|weren t|never)( a| an| my| really)* (bill|bills|expense|expenses|spending|purchase)\b|\b(did not|didn t|never|haven t) (buy|bought|spend|spent|pay|paid|purchase)\b/, UNBOUGHT = /\bnahi (khareed\w*|liya|li|liye|kharch\w*|kiya|kiye|diya|diye)\b/;
+const THIS = /\b(isko|isse|ise|usko|use|usay|isay|inko|inhe\w*|unko|unhe\w*|yeh|ye|woh|wo|in|un|it|this|that|these|those|them|last|aakhri|akhri|pichla|pichli|upar|above|dono|teeno|charo|both|all)\b/;
+/* what should go: {ids} sure, {ids, ask} when it could mean two things, {none} when the amount is not there, null when the message is about something else.
+   batch = ids written by the newest answer, ago = how many messages back, joking = they said so a moment ago */
+function takeBack(text, r, st, batch, ago, joking) {
+  const t = plain(text), rm = REMOVE.test(t), jk = JOKE.test(t) && !NOJOKE.test(t), wr = WRONG.test(t), un = UNBOUGHT.test(t); if (!(rm || jk || wr || un) || /\?/.test(text) || /^(kaise|how|kya|agar|if)\b/.test(t) || ['edit', 'rename', 'restore', 'limit', 'goal'].includes(r.do)) return null;
+  const now = st.tx.filter((x) => batch.includes(x.id)), fresh = now.length && ago <= (rm ? 14 : 9) ? now : [], ws = t.split(' ').filter((w) => w.length > 2), pick = (l) => ({ ids: l.map((x) => x.id) });
+  /* everything, in so many words, stays the big question */
+  if (r.do === 'reset' && (/\b(sab kuch|saara|saari|record|records|data|history|everything|from start|shuru se)\b/.test(t) || !fresh.length)) return null;
+  const cnt = /\b(?:last|aakhri|akhri|pichl[aei]|all|sab|ye|yeh|these|the) (\d{1,2}|two|three|four|do|teen|char)\b/.exec(t), C = { two: 2, three: 3, four: 4, do: 2, teen: 3, char: 4 }, k = cnt ? C[cnt[1]] || Number(cnt[1]) : /\b(dono|both)\b/.test(t) ? 2 : /\bteeno\b/.test(t) ? 3 : /\bcharo\b/.test(t) ? 4 : 0;
+  const ns = K.amounts(text).filter((n) => !(k && n === k));
+  if (ns.length) { /* by amount: what was just written first, then the newest */
+    const pool = fresh.slice().reverse().concat(st.tx.filter((x) => !fresh.includes(x) && x.src !== 'setup').slice(-40).reverse()), got = []; for (const n of ns) { const x = pool.find((y) => y.amt === n && !got.includes(y)); if (x) got.push(x); }
+    if (got.length === ns.length) return (rm || jk || joking) ? pick(got) : Object.assign(pick(got), { ask: 'kind' }); return rm && ns.length === 1 && t.split(' ').length <= 5 ? { none: ns[0] } : null;
+  }
+  const named = (l) => l.filter((x) => K.clean(x.name).split(' ').some((w) => w.length > 2 && (ws.includes(w) || ws.map(K.spell).includes(w)))), nb = named(fresh);
+  if (un && !rm && !jk && !wr) return nb.length || (fresh.length && THIS.test(t)) ? pick(nb.length ? nb : fresh) : null;
+  if (k > 1) { const l = fresh.length >= k && !/\b(last|aakhri|akhri)\b/.test(t) ? fresh.slice(-k) : st.tx.filter((x) => x.src !== 'setup').slice(-k); return l.length ? pick(l) : null; }
+  if (nb.length && nb.length < fresh.length) return pick(nb);
+  if (nb.length > 1 && !/\b(sab|all|in|un|these|them|saare|inko|unko)\b/.test(t) && !jk) return Object.assign(pick(nb), { ask: 'many' });
+  if (nb.length) return pick(nb);
+  /* a name that is somewhere else in the records: the usual delete finds it */
+  if (rm && r.do === 'delete' && r.id) return null;
+  if (!fresh.length) return null;
+  if (r.do === 'reset' && !/\b(in|un|inko|unko|these|them|those|ye|yeh)\b/.test(t)) return Object.assign(pick(fresh), { ask: 'all' });
+  if (/\b(last|aakhri|akhri)\b/.test(t) && fresh.length > 1) return pick(fresh.slice(-1));
+  if (rm) return THIS.test(t) || t.split(' ').length <= 4 && r.do !== 'delete' || jk || wr || joking ? pick(fresh) : null;
+  if (jk) return ago > 2 && !THIS.test(t) ? Object.assign(pick(fresh), { ask: 'kind' }) : pick(fresh); return joking ? pick(fresh) : /\b(bill|bills)\b/.test(t) ? Object.assign(pick(fresh), { ask: 'kind' }) : pick(fresh);
+}
+const joked = (t) => { const p = plain(t); return (JOKE.test(p) && !NOJOKE.test(p)) || (REMOVE.test(p) && THIS.test(p)); };
 /* own words are changed to what they mean before anything else reads the message */
 function swap(text, words) {
   const ks = Object.keys(words || {}); if (!ks.length) return text; const t = plain(text); if (words[t]) return words[t];
@@ -290,6 +322,6 @@ function simple(text, items, st) {
   if (ODD.test(t) || t.split(' ').length > 6 + items.length * 6) return false; return items.every((x) => x.name !== 'Expense' ? K.clean(x.name).split(' ').length <= 3 && known(x) : items.length === 1);
 }
 const danger = (t) => DANGER.test(K.clean(t)) || DANGER.test(plain(t));
-root.Brain = { remember, recall, forgetWhat, taught, swap, mask, danger, worried, spend, talk, news, miss, tail, simple, facts, plain, packOf, notices };
+root.Brain = { takeBack, joked, remember, recall, forgetWhat, taught, swap, mask, danger, worried, spend, talk, news, miss, tail, simple, facts, plain, packOf, notices };
 if (typeof module !== 'undefined') module.exports = root.Brain;
 })(typeof window !== 'undefined' ? window : globalThis);
