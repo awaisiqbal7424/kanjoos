@@ -5,3 +5,6 @@ android/local.properties
 *.jks
 play.keystore
 .DS_Store
+play/.gradle/
+play/build/
+play/app/build/

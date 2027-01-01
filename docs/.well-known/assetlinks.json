@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "com.kanjoosai.app",
+    "sha256_cert_fingerprints": ["58:92:C5:D7:40:75:12:83:72:68:9B:B1:9C:5B:E4:0A:01:5A:F1:74:DF:D6:6C:D0:E7:AC:25:BD:7C:4A:A2:F3"]
+  }
+}]

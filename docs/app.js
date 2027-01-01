@@ -38,7 +38,7 @@ const P = {
   cam: '<path d="M4 8.5A2.5 2.5 0 0 1 6.5 6H8l1.3-2h5.4L16 6h1.5A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.5"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v1.5M12 19.5V21M3 12h1.5M19.5 12H21M5.6 5.6l1 1M17.4 17.4l1 1M18.4 5.6l-1 1M6.6 17.4l-1 1"/>', moon: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>',
   dots: '<path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="3.6"/>', more: '<path d="M12 5.5v.01M12 12v.01M12 18.5v.01" stroke-width="3.6"/>', lines: '<path d="M4.5 7h15M4.5 12h15M4.5 17h15"/>', page: '<path d="M4.5 7h15M4.5 12h15M4.5 17h9"/>', add: '<rect x="4.5" y="4.5" width="15" height="15" rx="4"/><path d="M12 8.5v7M8.5 12h7"/>', home: '<path d="M5 11l7-6 7 6v7a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 18z"/>', globe: '<circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c2.6 2.4 3.6 5 3.6 8s-1 5.6-3.6 8c-2.6-2.4-3.6-5-3.6-8s1-5.6 3.6-8z"/>', copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="3"/><path d="M15.5 8.5V7a2.5 2.5 0 0 0-2.5-2.5H7A2.5 2.5 0 0 0 4.5 7v6A2.5 2.5 0 0 0 7 15.5h1.5"/>',
-  turn: '<path d="M19.5 12a7.5 7.5 0 1 1-2.6-5.7"/><path d="M19.5 4v4.5H15"/>', left: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>', send: '<path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/>', share: '<path d="M12 15V4M8 7.5L12 4l4 3.5M7 11H5.5v9h13v-9H17"/>'
+  turn: '<path d="M19.5 12a7.5 7.5 0 1 1-2.6-5.7"/><path d="M19.5 4v4.5H15"/>', left: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>', flag: '<path d="M6 20.5V4.5M6 5c4-2 7 2 12 0v9c-5 2-8-2-12 0"/>', send: '<path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/>', share: '<path d="M12 15V4M8 7.5L12 4l4 3.5M7 11H5.5v9h13v-9H17"/>'
 };
 function svg(inner, size, box) { const t = document.createElement('template'); t.innerHTML = '<svg aria-hidden="true" width="' + size + '" height="' + size + '" viewBox="0 0 ' + (box || 24) + ' ' + (box || 24) + '" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">' + inner + '</svg>'; return t.content.firstChild; }
 const ic = (n, s) => svg(P[n], s || 24);
@@ -71,11 +71,11 @@ function tease(list) {
 const JABS = { Food: [['Is the kitchen at home broken?', 'Ghar ka chulha kharab hai kya?'], ['Tomorrow, eat at home.', 'Kal ghar ka khana, theek hai?']], Transport: [['Walking is still free, you know.', 'Paidal chalna abhi bhi free hai.'], ['Where next, Dubai?', 'Agla stop kahan, Dubai?']], Shopping: [['Is there still space in your cupboard?', 'Almari mein jagah bachi hai?'], ['No more shopping this week.', 'Is hafte ab koi shopping nahi.']], Personal: [['Money well burned.', 'Wah, paison ko aag laga di.'], ['What is next, a yacht?', 'Agla plan kya hai, yacht?']], Other: [['Was that really needed?', 'Yeh waqai zaroori tha?']] };
 function jab(x) { const l = JABS[x.cat]; return l && x.name !== 'Expense' ? ' ' + L(l.map((y) => y[0]), l.map((y) => y[1])) : ''; }
 /* the phone's own replies (brain.js): which lines were used lately, and the hour of the day */
-let usedLines = null, picked = [], said = [];
+let usedLines = null, picked = [], said = [], aiSaid = false;
 const mind = () => { if (!usedLines) { usedLines = kept('-said'); if (!Array.isArray(usedLines)) usedLines = []; } picked = []; said = []; return { used: usedLines, hour: new Date().getHours(), picked, said }; };
 /* the last reply remembers which lines it was made of, for the thumbs */
 const keepMind = () => { kept('-said', usedLines); };
-const thumbs = () => { const m = st.chat[st.chat.length - 1]; if (m && m.k && picked.length) { m.l = picked.slice(0, 4); const j = roastOf(m); if (j) m.j = j; } picked = []; said = []; };
+const thumbs = () => { const m = st.chat[st.chat.length - 1]; if (m && m.k && picked.length) { m.l = picked.slice(0, 4); const j = roastOf(m); if (j) m.j = j; } if (m && m.k && aiSaid) m.ai = 1; aiSaid = false; picked = []; said = []; };
 /* the punch line of this answer, if it is one to laugh about */
 function roastOf(m) {
   const t = Brain.shareable(said), x = (m.rows || []).map((id) => st.tx.find((y) => y.id === id)).filter(Boolean).sort((a, b) => b.amt - a.amt)[0]; if (!t || Brain.worried(st) || (x && /^(Health|Family)$/.test(x.cat))) return null;
@@ -117,8 +117,8 @@ function knowSheet() {
 }
 /* only for the maker, inside Kanjoos stats: what it did not understand */
 function lessons() {
-  const w = h('div', {}, h('div', { class: 'b' }, 'What it did not understand'), h('div', { class: 'mut sm' }, 'Loading...')); let l = [];
-  const draw = () => w.replaceChildren(...[h('div', { class: 'b' }, 'What it did not understand'), l.length ? null : h('div', { class: 'mut sm' }, 'Nothing yet. It fills up when people turn on "Kanjoos ko sikhao".'), ...l.map((x) => h('div', { class: 'line', style: 'min-height:60px' }, h('span', { style: 'overflow-wrap:anywhere;min-width:0' }, x.text, x.means || x.n > 1 ? [h('br'), h('span', { class: 'mut sm' }, (x.means ? 'means: ' + x.means : '') + (x.n > 1 ? (x.means ? ', ' : '') + x.n + ' times' : ''))] : null), h('button', { class: 'pill', 'aria-label': 'Remove ' + x.text, onclick: async () => { const q = await api('lessondone', { token: me.token, k: x.k }); if (q.s !== 200) return toast('Could not remove it. Try again.'); l = l.filter((y) => y !== x); draw(); } }, 'Remove')))].filter(Boolean));
+  const w = h('div', {}, h('div', { class: 'b' }, 'Not understood, and reported replies'), h('div', { class: 'mut sm' }, 'Loading...')); let l = [];
+  const draw = () => w.replaceChildren(...[h('div', { class: 'b' }, 'Not understood, and reported replies'), l.length ? null : h('div', { class: 'mut sm' }, 'Nothing yet. It fills up when people turn on "Kanjoos ko sikhao".'), ...l.map((x) => h('div', { class: 'line', style: 'min-height:60px' }, h('span', { style: 'overflow-wrap:anywhere;min-width:0' }, x.text, x.means || x.n > 1 ? [h('br'), h('span', { class: 'mut sm' }, (x.means ? 'means: ' + x.means : '') + (x.n > 1 ? (x.means ? ', ' : '') + x.n + ' times' : ''))] : null), h('button', { class: 'pill', 'aria-label': 'Remove ' + x.text, onclick: async () => { const q = await api('lessondone', { token: me.token, k: x.k }); if (q.s !== 200) return toast('Could not remove it. Try again.'); l = l.filter((y) => y !== x); draw(); } }, 'Remove')))].filter(Boolean));
   api('lessons', { token: me.token }).then((r) => { l = r.s === 200 ? r.j.list : []; draw(); if (r.s !== 200) w.lastChild.textContent = 'Could not load this. Check your internet.'; }); return w;
 }
 function spend(list, src, lead) {
@@ -203,7 +203,7 @@ let spokeIn = '', watch = null, thinking = 0, asked = false, halt = null;
 function send(text) {
   text = K.roman(text).trim(); if (!text) return;
   st.lang = K.lang(text) || spokeIn || st.lang; st.voice = st.lang === 'en' ? 'en-PK' : 'ur-PK'; spokeIn = ''; mine(text); thinking++; asked = false; save(); render(true);
-  setTimeout(async () => { picked = []; said = []; try { await reply(text); } finally { thumbs(); thinking--; save(); render(true); } }, AI && st.ai ? 30 : 380);
+  setTimeout(async () => { picked = []; said = []; aiSaid = false; try { await reply(text); } finally { thumbs(); thinking--; save(); render(true); } }, AI && st.ai ? 30 : 380);
 }
 const YES = /^(yes|yep|yeah|ok|okay|sure|do it|han|haan|haa|ha|hanji|haanji|han ji|haan ji|ji|ji haan|ji han|theek hai|kar do|kardo|kar de|confirm|pakka|bilkul)\b[ .!]*(kar do|kardo|kar de|ji|please|delete|hatao)?[.! ]*$/i, NO = /^(no|nope|nah|nahi|nahin|nai|na|rehne do|cancel|mat karo|chhoro|choro)\b[ .!]*(rehne do|mat karo)?[.! ]*$/i;
 async function reply(text) {
@@ -471,7 +471,7 @@ async function askAI(text, local, guess, plan) {
   const chat = st.chat.filter((m) => m.text && !m.secret && !SLOW.test(m.text)).slice(-14).filter((m) => m.text !== text && m.text !== local).slice(-8).map((m) => [m.k ? 1 : 0, m.text.slice(0, 240)]);
   try {
     const a = await fetch(AI, { method: 'POST', headers: { 'content-type': 'application/json' }, signal: stop.signal, body: JSON.stringify({ text: text.slice(0, 400), lang: st.lang, local, facts, chat, stream: 1, coach: plan ? 1 : undefined, guess: guess ? guess.map((y) => [y.amt, y.name, y.cat]) : undefined }) });
-    if (!a.ok) { const why = await a.json().catch(() => ({})); if (why.error === 'limit') kept('-dry', { d: utc(), at: Date.now() }); return null; } const nums = (x) => (String(x).replace(/(\d),(?=\d{3})/g, '$1').match(/\d+(\.\d+)?/g) || []).map(Number);
+    if (!a.ok) { const why = await a.json().catch(() => ({})); if (why.error === 'limit') kept('-dry', { d: utc(), at: Date.now() }); return null; } aiSaid = true; const nums = (x) => (String(x).replace(/(\d),(?=\d{3})/g, '$1').match(/\d+(\.\d+)?/g) || []).map(Number);
     /* a reply with a money figure the app does not know is thrown away */
     const known = new Set(nums(JSON.stringify(facts) + ' ' + local + ' ' + text + ' ' + chat.map((m) => m[1]).join(' '))); K.items(text, st, today()).forEach((x) => known.add(x.amt));
     if (plan) planNums(plan).forEach((n) => known.add(n)); for (let y = 2024; y < 2040; y++) known.add(y); known.delete(NaN); const fine = (x) => !nums(x).some((n) => n >= 100 && !known.has(n));
@@ -799,12 +799,19 @@ function kbubble(m) {
     rows.map((x) => h('button', { class: 'row', 'aria-label': 'Edit ' + x.name, onclick: () => edit(x) }, h('span', {}, x.name + ' ', x.t === 'out' ? h('span', { class: 'mut' }, x.cat) : null), h('span', {}, x.amt.toLocaleString('en-US')))),
     m.bill ? billCard(m.bill) : null,
     (m.show || []).map((g) => h('div', { class: 'row' }, h('span', {}, g[0] + ' ', h('span', { class: 'mut' }, g[1])), h('span', {}, g[2].toLocaleString('en-US')))),
-    m.acts ? h('div', { class: 'wrap' }, m.acts.map((a, i) => h('button', { class: 'pill' + (i === 0 && m.acts.length < 4 ? ' dk' : ''), onclick: () => act(m, a[1], a[2]) }, a[0]))) : null, m.l && m === st.chat[st.chat.length - 1] && !thinking ? rate(m) : null));
+    m.acts ? h('div', { class: 'wrap' }, m.acts.map((a, i) => h('button', { class: 'pill' + (i === 0 && m.acts.length < 4 ? ' dk' : ''), onclick: () => act(m, a[1], a[2]) }, a[0]))) : null, m.l && m === st.chat[st.chat.length - 1] && !thinking ? rate(m) : m.ai && !m.wait ? h('div', { class: 'ths' }, flag(m)) : null));
+}
+/* every reply of the online AI can be reported, without leaving the app */
+const flag = (m) => h('button', { class: 'th', 'aria-label': 'Report this AI reply', onclick: () => reportSheet(m) }, ic('flag', 18));
+function reportSheet(m) {
+  sheet('Report this AI reply', (close) => [h('div', { class: 'mut sm' }, 'The reply goes to the maker of Kanjoos, without your name and numbers, and disappears from your chat.'), ...[['offensive', 'Offensive or rude'], ['harmful', 'Harmful or unsafe'], ['wrong', 'Wrong information'], ['other', 'Something else']].map((w) => h('button', { class: 'bigb soft', onclick: async (e) => {
+    const b = e.target; b.disabled = true; b.textContent = 'Sending...'; const r = await api('report', { text: Brain.mask(m.text, myNames(), 400), why: w[0], lang: st.lang }); if (r.s !== 200) { b.disabled = false; b.textContent = w[1]; return toast('Could not send it. Check your internet and try again.'); }
+    close(); m.text = L('You reported this reply, so I removed it.', 'Tumne is jawab ki shikayat ki, is liye hata diya.'); delete m.ai; delete m.j; delete m.l; save(); render(); toast('Reported. Thank you.'); } }, w[1]))]);
 }
 /* thumbs: more jokes like this, or never this one again */
 function rate(m) {
   const v = st.taste[m.l[0]] || 0, b = (n, label) => h('button', { class: 'th' + (v === n ? ' on' : ''), 'aria-label': label, 'aria-pressed': String(v === n), onclick: () => { m.l.forEach((k) => { if (v === n) delete st.taste[k]; else { delete st.taste[k]; st.taste[k] = n; } }); save(); render(); if (v !== n) toast(n > 0 ? L('More like this, then.', 'Theek hai, aise aur sunaunga.') : L('OK, not that one again.', 'Theek hai, yeh wali ab nahi.')); } }, ic(n > 0 ? 'up1' : 'dn1', 18));
-  return h('div', { class: 'ths' }, b(1, 'I like this reply'), b(-1, 'I do not like this reply'));
+  return h('div', { class: 'ths' }, b(1, 'I like this reply'), b(-1, 'I do not like this reply'), m.ai ? flag(m) : null);
 }
 /* ---------- the picture for friends (card.js draws it) ---------- */
 function shareSheet(j, rep) {
@@ -1289,7 +1296,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if
 addEventListener('storage', (e) => { if (e.key === KEY) { st = load(); shot = K.snap(st); render(); } });
 setInterval(() => { if (!document.hidden && reminder() && tab === 'chat' && !$('#layer').firstChild && document.activeElement.id !== 'say') render(true); }, 30000);
 window.goBack = () => { if (shutDrawer) { shutDrawer(); return true; } if ($('#layer').firstChild) { $('#layer').replaceChildren(); return true; } if (st.setup && (tab === 'data' || tab === 'priv')) { tab = 'set'; render(); return true; } if (st.setup && tab === 'month' && pick) { pick = ''; render(); return true; } if (st.setup && tab !== 'chat') { tab = 'chat'; back = 0; pick = ''; render(true); return true; } return false; };
-try { if (st.setup) repairDue(); shot = st.setup ? K.snap(st) : null; reminder(); if ([nudge(), monthly()].some(Boolean)) save(); render(true); pull(); moved(); landed().catch(() => { logging = false; render(); toast('That login did not finish. Please try again.'); }); sync(); ping(); nameOnce(); offerOnce(); } catch (e) {
+try { if (st.setup) repairDue(); shot = st.setup ? K.snap(st) : null; reminder(); if ([nudge(), monthly()].some(Boolean)) save(); if (st.setup && location.hash === '#delete') { tab = 'data'; window.history.replaceState(null, '', location.pathname); } render(true); pull(); moved(); landed().catch(() => { logging = false; render(); toast('That login did not finish. Please try again.'); }); sync(); ping(); nameOnce(); offerOnce(); } catch (e) {
   /* never leave a blank screen */
   $('#app').replaceChildren(h('div', { class: 'body', style: 'justify-content:center;text-align:center;padding:24px' }, h('div', {}, 'Kanjoos could not open this screen. Your records are safe.'), h('button', { class: 'bigb', onclick: () => location.reload() }, 'Open again')));
 }

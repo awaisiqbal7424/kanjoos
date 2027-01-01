@@ -78,7 +78,7 @@ function swap(text, words) {
   return o.trim();
 }
 /* what may be sent to the maker: no numbers, links, addresses or own name */
-const mask = (t, name) => { let o = String(t).replace(/\S+@\S+|(https?:\/\/|www\.)\S+/gi, '').replace(/[\d\u0660-\u0669\u06f0-\u06f9][\d\u0660-\u0669\u06f0-\u06f9.,\-]*/g, '#'); for (const n of String(name || '').split(/\s+/)) if (n.length > 1) o = o.replace(new RegExp(n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), '...'); return o.replace(/\s+/g, ' ').trim().slice(0, 120); };
+const mask = (t, name, n) => { let o = String(t).replace(/\S+@\S+|(https?:\/\/|www\.)\S+/gi, '').replace(/[\d\u0660-\u0669\u06f0-\u06f9][\d\u0660-\u0669\u06f0-\u06f9.,\-]*/g, '#'); for (const n of String(name || '').split(/\s+/)) if (n.length > 1) o = o.replace(new RegExp(n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), '...'); return o.replace(/\s+/g, ' ').trim().slice(0, n || 120); };
 
 /* ---------- what was bought ---------- */
 /* kind: 1 = no jokes at all, 2 = praise. Everything else gets roasted, the thing and never the person */
