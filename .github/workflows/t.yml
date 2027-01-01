@@ -8,12 +8,21 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 8.14.3 }
       - run: |
-          mkdir out; cp kanjoos.apk out/a.apk; BT=$(ls -d $ANDROID_HOME/build-tools/* | tail -1); $BT/apksigner verify --print-certs -v out/a.apk | tee out/sig.txt; $BT/zipalign -c -v 4 out/a.apk | tail -1
+          mkdir out; set -o pipefail
+          gradle --no-daemon -p play assembleRelease bundleRelease lintDebug 2>&1 | tee out/build.txt | tail -60
+          cp play/app/build/reports/lint-results-debug.txt out/ 2>/dev/null || true
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | tail -1)
+          cp play/app/build/outputs/bundle/release/app-release.aab out/u.aab
+          $BT/zipalign -f 4 play/app/build/outputs/apk/release/app-release-unsigned.apk out/u.apk
+          $BT/apksigner sign --ks android/app/test.keystore --ks-pass pass:kanjoos-test --out out/t.apk out/u.apk; rm -f out/*.idsig; ls -l out
+          pip install -q websocket-client
       - run: echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules && sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with: { api-level: 34, target: google_apis, arch: x86_64, profile: pixel_6, disable-animations: true, script: bash emu.sh }
       - if: always()
         env: { T: '${{ github.token }}' }
         run: |
-          cd out && git init -q && git config user.name t && git config user.email t@t && git add -A && git commit -qm out && git push -qf https://x:$T@github.com/awaisiqbal7424/kanjoos HEAD:refs/heads/voice-test
+          cd out && rm -f t.apk && git init -q && git config user.name t && git config user.email t@t && git add -A && git commit -qm out && git push -qf https://x:$T@github.com/awaisiqbal7424/kanjoos HEAD:refs/heads/voice-test
