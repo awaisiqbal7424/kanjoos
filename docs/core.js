@@ -227,7 +227,7 @@ const onlyMeal = (name) => clean(name).split(' ').every((w) => MEALS[w]);
 function incomePlan(t, n, it, st) {
   if (!n || /\b(paid|spent|diye|diya|kharch|kharcha)\b/.test(t)) return null;
   const sal = /\b(salary|tankhwa|tankha|pagaar|income|aamdani|amdani|kamai)\b/.test(t);
-  if (/\b(har mahin\w*|every month|monthly|per month|mahana|a month)\b/.test(t) && !/\b(save|bachat|salary|tankhwa)\b/.test(t) && (sal || /\b(aat[aei]|aatay|milt[aei]|miltay|earn\w*|kamat[aei]|receive|get|freelanc\w*)\b/.test(t))) { const nm = it[0].name.split(' ').filter((w) => !/^(har|mahin\w*|every|month|monthly|per|mahana|income|milt\w*|aat\w*|earn\w*|kamat\w*|receive|get|expense)$/i.test(w)).join(' '); return { do: 'incomeplan', mode: 'monthly', amt: n, name: cap(nm) || 'Other income' }; }
+  if (/\b(ha?r (mahin\w*|month|maah|mah)|every month|monthly|per month|mahana|a month)\b/.test(t) && !/\b(save|bachat|salary|tankhwa)\b/.test(t) && (sal || /\b(aat[aei]|aatay|milt[aei]|miltay|earn\w*|kamat[aei]|receive|get|freelanc\w*)\b/.test(t))) { const nm = it[0].name.split(' ').filter((w) => !/^(har|mahin\w*|every|month|monthly|per|mahana|income|milt\w*|aat\w*|earn\w*|kamat\w*|receive|get|expense)$/i.test(w)).join(' '); return { do: 'incomeplan', mode: 'monthly', amt: n, name: cap(nm) || 'Other income' }; }
   if (!sal) return null;
   const up = /\b(barh\w*|badh\w*|increase\w*|raise\w*|increment|zyada ho\w*|up)\b/.test(t), down = /\b(kam ho\w*|kam kar\w*|decrease\w*|ghat\w*|cut|reduce\w*|down)\b/.test(t);
   if (up || down) return n >= st.income * 0.6 || /\b(to|tak)\b/.test(t) && n > 1000 ? { do: 'incomeplan', mode: 'set', amt: n } : { do: 'incomeplan', mode: up ? 'up' : 'down', amt: n };
@@ -376,7 +376,7 @@ function answer(r, st, today, seed) {
   return L(fmt(s.income) + ' came in, ' + fmt(s.spent) + ' went out, and ' + fmt(s.saved) + ' is saved. ', fmt(s.income) + ' aaye, ' + fmt(s.spent) + ' gaye, aur ' + fmt(s.saved) + ' bachat mein hain. ') + (s.left >= 0 ? L('You have ' + fmt(s.left) + ' for ' + day(s.daysLeft) + '. ', 'Ab ' + fmt(s.left) + ' hain ' + day(s.daysLeft) + ' ke liye. ') : L('You are ' + fmt(-s.left) + ' over. ', 'Tum ' + fmt(-s.left) + ' upar ho. ')) + L('Most of it went on ' + cat[0][0].toLowerCase() + '.', 'Zyada tar ' + cat[0][0].toLowerCase() + ' par gaya.');
 }
 const PLAN = /\b(ka?rn[iaey]|len[iae]|den[iae]|kh?aree?dn[iae]|jan[ae]|\w+wan[iae]) (hai|hain|hy|hay|he|h)\b|\b(want to|wanna|going to|gonna|planning|plan to|soch rah[aie]|(ka?rn[iae]|len[iae]|jana) chaht[aie])\b/;
-const MONTHLY = /\b(har mahin\w*|every month|monthly|per month|mahana|each month)\b/;
+const MONTHLY = /\b(ha?r (mahin\w*|month|maah|mah|mahe?ene?y?)|every month|monthly|per month|mahana|each month)\b/;
 const dayIn = (t) => { const m = /\b(\d{1,2}) ?(?:st|nd|rd|th|tareekh|tarikh|tareek|tarik|date)\b|\b(?:day|on the|date) (\d{1,2})\b/.exec(t), n = m ? Number(m[1] || m[2]) : 0; return n >= 1 && n <= 31 ? n : 0; };
 /* spending per day in one month, without monthly bills, and the highest day */
 function byDay(st, today, offset) {
@@ -395,7 +395,7 @@ function dateIn(t, today) {
 /* monthly bills and the daily limit */
 const ALL = /\b(sab|sabhi|saara|saare|sare|sari|saari|all|everything|every thing|poora|pura|poori|puri)\b/, WIPE = /\b(zero|delete|mita\w*|hata\w*|saaf|clear|reset|remove|erase|wipe|naye sire|(dobara|dubara|phir) se|(dobara|dubara) set)\b/;
 /* "rent and bills deyny hy": the fixed bills of a month, asked for one after the other until all have an amount */
-const KINDS = [['Rent', /\b(rent|kiray\w*|kiraa?ya|karaya|kraya)\b/], ['Bijli bill', /\b(bijl\w*|bijly|electric\w*|light)\b/], ['Gas bill', /\bgas\b/], ['Internet bill', /\b(net|internet|wifi|wi-fi|ptcl)\b/], ['Paani bill', /\b(paani|pani|water)\b/], ['Phone bill', /\b(phone|mobile)\b/], ['School fees', /\b(fees?|school|tuition)\b/], ['Committee', /\b(committee|comm?ittee|kameti|comiti|kamiti)\b/], ['Installment', /\b(qist\w*|kist|installments?|emi)\b/]];
+const KINDS = [['Rent', /\b(rent|kiray\w*|kiraa?ya|karaya|kraya)\b/], ['Bijli bill', /\b(bijl\w*|bijly|electric\w*|light)\b/], ['Gas bill', /\bgas\b/], ['Internet bill', /\b(net|internet|wifi|wi-fi|ptcl)\b/], ['Paani bill', /\b(paani|pani|water)\b/], ['Phone bill', /\b(phone|mobile)\b/], ['School fees', /\b(fees?|school|tuition)\b/], ['Committee', /\b(com+[aei]t+(ee|e|i|y)|kamm?[aei]*t[iy]|kamm?[aei]*tee)\b/], ['Installment', /\b(qist\w*|kist|installments?|emi)\b/]];
 const kindsIn = (t) => KINDS.filter((k) => k[1].test(t)).map((k) => k[0]), OWE = /\b(d[aei]+[iy]*n[iyae]+|dainy|bharn\w*|bhart\w*|pay|payable|due|owe|have to|need to|har mahin\w*|every month|monthly)\b/, PAID = /\b(paid|diya|diye|dia|dediya|dedia|de di\w*|bhar di\w*|bhara|ada|kar diy?a|ho gay?[aei]+|jama)\b/;
 /* which amount belongs to which bill: "rent 45000 bijli 12000 aur gas bhi" and also "45000 rent, 12000 bijli" */
 function billPairs(t, st, today) {
@@ -455,7 +455,8 @@ function plans(text, t, st, today) {
   if (/\blimit\b/.test(t) && !/\b(credit|card)\b/.test(t)) return /\b(auto|automatic|hata\w*|remove|khatam|off)\b/.test(t) ? { do: 'limit', amt: 0 } : n ? { do: 'limit', amt: n } : { do: 'limit?' };
   const billy = /\b(bills?|bijli|gas|internet|wifi|electricity)\b/.test(t);
   if (n && it.length === 1 && MONTHLY.test(t) && (billy || !/\b(aat[aei]|aatay|milt[aei]|miltay|earn\w*|kamat[aei]|receive|get|freelanc\w*|income|salary|tankhwa|save|bachat|bachan\w*)\b/.test(t))) {
-    const nm = cap(it[0].name.toLowerCase().split(' ').filter((w) => !/^(har|mahin\w*|every|month|monthly|per|mahana|each|jata|jati|jate|hota|hoti|hote|aata|aati|aate|deta|deti|dete|bharta|bharna|bharni|pay|due|bill|bills)$/.test(w)).join(' ')) || 'Bill';
+    const nm = cap(it[0].name.toLowerCase().split(' ').filter((w) => !/^(ha?r|mahin\w*|maah|mah|every|month|monthly|per|mahana|each|ya+r|bhai|main|mein|me|mai|my|i|hun|hoon|hu|hon|hai|hy|h|ko|ki|ka|ke|dey?ta|dey?ti|dena|deni|deyna|jata|jati|jate|hota|hoti|hote|aata|aati|aate|deta|deti|dete|bharta|bharna|bharni|pay|due|bill|bills)$/.test(w)).join(' ')) || 'Bill', own = kindsIn(t).filter((k) => k === 'Rent' || k === 'Committee');
+    if (own.length === 1 && kindsIn(t).length === 1) return { do: 'billadd', name: own[0], amt: n, day: d };
     return { do: 'billadd', name: billy && !/\brent|kiraya\b/i.test(nm) && nm !== 'Bill' ? nm + ' bill' : nm, amt: n, day: d };
   }
   if (!n && st.bills.length) {
@@ -564,6 +565,9 @@ function parseReceipt(text, learn) {
 function future(m, years, rate) { const i = Math.pow(1 + rate / 100, 1 / 12) - 1; return i ? m * (Math.pow(1 + i, years * 12) - 1) / i : m * years * 12; }
 function big(n) { return n >= 1e7 ? 'Rs ' + (n / 1e7).toFixed(2) + ' crore' : 'Rs ' + (Math.round(n / 100) * 100).toLocaleString('en-US'); }
 function csv(st) { const q = (s) => { s = String(s == null ? '' : s); if (/^[=+\-@]/.test(s)) s = "'" + s; return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }; return 'Date,Type,Name,Category,Amount,Items\n' + st.tx.slice().sort((a, b) => a.d < b.d ? -1 : 1).map((x) => [x.d, { out: 'Spent', in: 'Income', save: 'Saved', pay: 'Card payment' }[x.t], q(x.name), x.cat || '', x.amt, q((x.items || []).map((i) => i[0] + (i[1] && i[1] !== 1 ? ' x' + i[1] : '') + ' ' + i[2]).join('; '))].join(',')).join('\n'); }
+/* the AI sometimes talks first and then adds its form with { }. People must only ever see the words */
+const wordsOnly = (t) => String(t).split(/```|\{|"(?:intent|reply|actions)"\s*:/)[0].trim();
+const tidyChat = (l) => l.map((m) => { if (!m || !m.k || typeof m.text !== 'string' || !/\{\s*"|"(intent|reply|actions)"\s*:/.test(m.text)) return m; const f = /"reply"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(m.text), w = wordsOnly(m.text) || (f ? f[1].replace(/\\n/g, '\n').replace(/\\(.)/g, '$1') : ''); return w ? Object.assign({}, m, { text: w }) : null; }).filter(Boolean);
 function valid(o) {
   if (!o || typeof o !== 'object' || !Array.isArray(o.tx)) return null;
   const s = Object.assign(fresh(), o); const N = (v, d, a, b) => { v = Number(v); return isFinite(v) ? Math.min(b, Math.max(a, v)) : d; };
@@ -576,7 +580,7 @@ function valid(o) {
   s.old = A(o.old).filter((x) => x && Array.isArray(x.m)).slice(-40).map((x) => ({ at: Number(x.at) || 0, title: String(x.title || 'Chat').slice(0, 60), m: x.m.filter((y) => y && typeof y.text === 'string').slice(-60).map((y) => ({ k: y.k ? 1 : undefined, secret: y.secret ? 1 : undefined, text: y.text.slice(0, 2000), d: String(y.d || ''), rows: Array.isArray(y.rows) ? y.rows.map(String).slice(0, 12) : undefined })) }));
   if (o.trash && o.trash.data && Array.isArray(o.trash.data.tx)) s.trash = { at: Number(o.trash.at) || 0, data: o.trash.data }; else delete s.trash;
   s.log = A(o.log).filter((x) => x && isFinite(x.at)).slice(-1000).map((x) => ({ at: Number(x.at), what: String(x.what || '').slice(0, 80), from: String(x.from || '').slice(0, 40), to: String(x.to || '').slice(0, 40) }));
-  s.chat = Array.isArray(o.chat) ? o.chat.slice(-200) : []; for (const k of ['plans', 'learn', 'apps']) if (!s[k] || typeof s[k] !== 'object') s[k] = {};
+  s.chat = Array.isArray(o.chat) ? tidyChat(o.chat.slice(-200)) : []; s.old.forEach((x) => { x.m = tidyChat(x.m); }); for (const k of ['plans', 'learn', 'apps']) if (!s[k] || typeof s[k] !== 'object') s[k] = {};
   s.remind = Object.assign(fresh().remind, o.remind); s.calc = Object.assign(fresh().calc, o.calc); return s;
 }
 /* ---------- one account on two phones ---------- */
@@ -643,6 +647,6 @@ function where(ua, touch, mac) {
   else { o.app = 'Chrome'; o.steps = [['Tap the three dots at the top right', 'more'], ['Tap "Add to Home screen", then "Install"', 'add'], OPEN]; }
   return o;
 }
-root.K = { strip, merge, same, CATS, byDay, billFor, startsWhen, snap, changes, note, fresh, cycle, summary, keepPlan, parse, items, category, looksLikeAlert, parseAlert, parseReceipt, photoReceipt, billGroups, where, kinds: KINDS.map((k) => k[0]), kindsIn, yearPlan, planWords, tipWords, answer, lang, pick, amounts, plainFood, onlyMeal, mealIn, extra, roman, spell, future, big, fmt, cap, day, toDate, addDays, diff, uid, csv, valid, clean };
+root.K = { strip, merge, same, CATS, byDay, billFor, startsWhen, snap, changes, note, fresh, cycle, summary, keepPlan, parse, items, category, looksLikeAlert, parseAlert, parseReceipt, photoReceipt, billGroups, where, kinds: KINDS.map((k) => k[0]), kindsIn, yearPlan, planWords, tipWords, answer, lang, pick, amounts, plainFood, onlyMeal, mealIn, extra, roman, spell, future, big, fmt, cap, day, toDate, addDays, diff, uid, csv, valid, wordsOnly, clean };
 if (typeof module !== 'undefined') module.exports = root.K;
 })(typeof window !== 'undefined' ? window : globalThis);

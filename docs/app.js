@@ -267,10 +267,7 @@ async function replyLocal(text) {
   else if (r.do === 'limit') { st.limit = r.amt; say(limitSay()); }
   else if (r.do === 'limit?') say(limitSay());
   else if (r.do === 'bills') { const no = s.bills.filter((b) => !b.paid && !b.later); say(billsSay(), no.length === 1 ? { acts: billActs(no[0]) } : null); }
-  else if (r.do === 'billadd') {
-    const old = st.bills.find((b) => K.clean(b.name) === K.clean(r.name)), b = old || { id: K.uid(), name: r.name, amt: r.amt, day: r.day }; if (old) Object.assign(old, { amt: r.amt, day: r.day || old.day }); else { if (/\bcard\b/i.test(b.name)) b.dup = true; st.bills.push(b); } const done = billAdded(b);
-    say(L(b.name + ', ' + K.fmt(b.amt) + ' every month. ' + (done ? 'You already paid it this month. ' : b.from ? 'Its date has passed, so I start next month. ' : b.dup ? 'I will remind you, and not count your card shopping twice. ' : 'I am hiding that money from you now. '), b.name + ', har mahine ' + K.fmt(b.amt) + '. ' + (done ? 'Is mahine ka de chuke ho. ' : b.from ? 'Is mahine ki tareekh guzar gayi, agle mahine se shuru. ' : b.dup ? 'Yaad dilaunga, aur card ki shopping dobara nahi ginunga. ' : 'Yeh paise abhi se chupa diye, tumhari nazar se door. ')) + (b.day ? leftLine() : L('Which date is it due?', 'Kis tareekh ko dena hota hai?'))); if (!b.day) st.ctx = { ask: 'billday', id: b.id };
-  }
+  else if (r.do === 'billadd') billIn(r);
   else if (r.do === 'billday') { const b = st.bills.find((x) => x.id === r.id); if (b) { b.day = r.day; billAdded(b); say(L('Got it, ' + b.name + ' on the ' + nth(r.day) + '. I will remind you 2 days before. ', 'Theek hai, ' + b.name + ' har ' + r.day + ' tareekh ko. 2 din pehle yaad dilaunga. ') + leftLine()); } }
   else if (r.do === 'billpaid') { const b = st.bills.find((x) => x.id === r.id); say(L('Finally! Was it ' + K.fmt(b.amt) + '?', 'Shukar hai! ' + K.fmt(b.amt) + ' hi tha?'), { acts: billActs(b).slice(0, 2) }); st.ctx = { ask: 'bill', id: b.id }; }
   else if (r.do === 'billpay') { const x = payBill(r.id, r.amt); if (x) say(billLine(x, st.bills.find((b) => b.id === r.id)), { rows: [x.id] }); }
@@ -323,6 +320,14 @@ function total(r, s) {
   if (!l.length) return L('Nothing' + (what ? ' on ' + what : '') + ' ' + eu[0] + '. I like that.', eu[1] + (what ? ' ' + what + ' par' : '') + ' kuch nahi. Yeh hui na baat!');
   return L('You spent ' + K.fmt(sum) + (what ? ' on ' + what : '') + ' ' + eu[0] + (l.length > 1 ? ', in ' + l.length + ' goes.' : '.'), eu[1] + (what ? ' ' + what + ' par ' : ' ') + K.fmt(sum) + ' gaye' + (l.length > 1 ? ', ' + l.length + ' dafa mein.' : '.'));
 }
+/* a bill that comes every month: a new one, or a new amount for one that is already there */
+function putBill(r) {
+  const old = st.bills.find((b) => K.clean(b.name) === K.clean(r.name)), b = old || { id: K.uid(), name: r.name, amt: r.amt, day: r.day }; if (old) Object.assign(old, { amt: r.amt, day: r.day || old.day }); else { if (/\bcard\b/i.test(b.name)) b.dup = true; st.bills.push(b); } return [b, billAdded(b)];
+}
+function billIn(r) {
+  const [b, done] = putBill(r);
+  say(L(b.name + ', ' + K.fmt(b.amt) + ' every month. ' + (done ? 'You already paid it this month. ' : b.from ? 'Its date has passed, so I start next month. ' : b.dup ? 'I will remind you, and not count your card shopping twice. ' : 'I am hiding that money from you now. '), b.name + ', har mahine ' + K.fmt(b.amt) + '. ' + (done ? 'Is mahine ka de chuke ho. ' : b.from ? 'Is mahine ki tareekh guzar gayi, agle mahine se shuru. ' : b.dup ? 'Yaad dilaunga, aur card ki shopping dobara nahi ginunga. ' : 'Yeh paise abhi se chupa diye, tumhari nazar se door. ')) + (b.day ? leftLine() : L('Which date is it due?', 'Kis tareekh ko dena hota hai?'))); if (!b.day) st.ctx = { ask: 'billday', id: b.id };
+}
 /* ---------- optional online AI ---------- */
 const AI = window.KANJOOS_AI || '';
 /* words that say something was changed; only allowed when the app really changed it */
@@ -334,6 +339,8 @@ async function readSpend(text, items) {
   if (items.length < 2 && text.trim().split(/\s+/).length < 5) return false;
   const a = await askAI(text, '', items), said = K.amounts(text), l = a && a.actions.filter((y) => y.type === 'expense').map((y) => ({ amt: Number(y.amount), name: tidy(y.name), cat: y.category, d: items[0].d }));
   const p = a && a.actions.find((y) => y.type === 'plan' && said.includes(Number(y.amount)));
+  const mb = a && !l.length && !p && a.intent !== 'spent' && a.actions.find((y) => y.type === 'bill' && said.includes(Number(y.amount)) && tidy(y.name));
+  if (mb) { billIn({ name: tidy(mb.name), amt: Number(mb.amount), day: 0 }); return true; }
   if (a && a.reply && !l.length && CLAIM.test(a.reply)) return false;
   if (a && a.reply && !l.length && (p || a.intent === 'plan' || a.intent === 'unclear' || a.intent === 'chat')) { say(a.reply, p ? { acts: planActs(Number(p.amount), tidy(p.name) || items[0].name) } : null); return true; }
   if (!l || !l.length || l.some((y) => !(y.amt > 0) || !y.name)) return false;
@@ -370,10 +377,10 @@ async function askAI(text, local, guess, plan) {
     /* show the words as they come, but only while every amount in them is known and nothing false is claimed */
     let all = ''; const plain = () => !/^\s*(```\w*\s*)?\{/.test(all);
     /* the AI is asked for a fixed form, but in a long chat it may simply talk. That is an answer too */
-    const part = () => { if (plain()) return lines(all.replace(/^\s*["`]+/, '')); const m = /"reply"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(all); return m ? lines(m[1]).replace(/\\(.)/g, '$1') : ''; };
+    const part = () => { if (plain()) return lines(K.wordsOnly(all.replace(/^\s*["`]+/, ''))); const m = /"reply"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(all); return m ? lines(m[1]).replace(/\\(.)/g, '$1') : ''; };
     const read = a.body.getReader(), dec = new TextDecoder(); clearTimeout(t); t = setTimeout(() => stop.abort(), 9000);
     for (;;) { const c = await read.read(); if (c.done) break; all += dec.decode(c.value, { stream: true }); const p = part().replace(/\s*\S*$/, ''); if (p && (local || plan || !CLAIM.test(p))) { const q = fine(p) ? p : honest(p, fine); if (q) paint(q); } }
-    const x0 = all.indexOf('{'), x1 = all.lastIndexOf('}'); let j; if (plain()) j = { reply: all.replace(/^[\s"`]+|[\s"`]+$/g, ''), intent: 'chat' }; else try { j = JSON.parse(all.slice(x0, x1 + 1)); } catch (e) { const p = part().trim(); if (!p || !/[.!?]$/.test(p)) return null; j = { reply: p }; }
+    const x0 = all.indexOf('{'), x1 = all.lastIndexOf('}'); let j; if (plain()) { let f = null; try { f = JSON.parse(all.slice(x0, x1 + 1)); } catch (e) { /* only words */ } j = { reply: K.wordsOnly(all.replace(/^[\s"`]+/, '')).replace(/[\s"`]+$/, ''), intent: (f && f.intent) || 'chat', actions: f && f.actions }; } else try { j = JSON.parse(all.slice(x0, x1 + 1)); } catch (e) { const p = part().trim(); if (!p || !/[.!?]$/.test(p)) return null; j = { reply: p }; }
     if (typeof j.reply !== 'string' || !j.reply.trim()) return null; const reply = lines(j.reply).replace(/[*#`]/g, '').trim().slice(0, plan ? 1500 : 700); const bad = !fine(reply);
     if (bad && !guess) { const kept = honest(reply, fine); return kept.length > (plan ? 140 : 35) ? { reply: kept, intent: j.intent, actions: [] } : null; }
     return { reply: bad ? '' : reply, intent: j.intent, actions: Array.isArray(j.actions) ? j.actions.filter((x) => x && typeof x.type === 'string').slice(0, 4) : [] };
@@ -393,7 +400,7 @@ function runActions(list, text, m) {
     else if (a.type === 'set' && has) {
       if (/salary|income/.test(what)) { st.income = amt; st.goal = Math.min(st.goal, amt + K.extra(st)); did++; } else if (/goal|sav/.test(what)) { st.goal = Math.min(amt, st.income + K.extra(st)); did++; } else if (/limit/.test(what)) { st.limit = amt; did++; } else if (/pay ?day/.test(what) && amt >= 1 && amt <= 31) { st.payday = Math.round(amt); did++; }
     }
-    else if (a.type === 'bill' && ok && name) { const d = Number(a.day) || 0, b = { id: K.uid(), name, amt, day: d >= 1 && d <= 31 ? Math.round(d) : 0, dup: /\bcard\b/i.test(name) }; st.bills.push(b); billAdded(b); did++; }
+    else if (a.type === 'bill' && ok && name) { const d = Math.round(Number(a.day)) || 0; /* the AI likes to make up a date */ putBill({ name, amt, day: d >= 1 && d <= 31 && new RegExp('\\b' + d + '(?!\\d)').test(near.join(' ')) ? d : 0 }); did++; }
     else if (a.type === 'delete') { const x = by(name); if (x) { acts.push([L('Yes, delete ' + x.name, 'Haan, ' + x.name + ' hatao'), 'del', { id: x.id }], [L('No', 'Nahi'), 'hide']); m.text = L('Delete ' + x.name + ', ' + K.fmt(x.amt) + '?', x.name + ', ' + K.fmt(x.amt) + ', hata doon?'); did++; } }
     else if (a.type === 'reset') { st.chat.splice(st.chat.indexOf(m), 1); askReset(false); return 1; }
   }

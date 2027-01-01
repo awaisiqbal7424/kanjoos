@@ -257,3 +257,13 @@ test('salary, rent and bills in one message', () => {
   /* paid today, one bill only, or already known: as before */
   eq(p('rent 30000 aur bijli 8000 de diye').do, 'spend'); eq(p('rent 30000').do, 'spend'); eq(p('bijli 8000 gas 2000', null, [{ id: 'a', name: 'Bijli bill', amt: 8000, day: 5 }]).do, 'spend'); eq(p('salary 100000').do, 'income'); eq(p('salary aa gayi 100000').do, 'income'); eq(p('burger 900 aur petrol 500').do, 'spend');
 });
+
+test('a committee every month, and no code in the chat', () => {
+  const s = Object.assign(K.fresh(), { setup: true }), p = (t) => K.parse(t, s, '2027-01-01'), f = (r) => [r.do, r.name, r.amt];
+  for (const t of ['yar commette 20000 deyta har month', 'main 20000 committee deta hun har month', 'committee 20000 har mahine', 'kameti 20000 monthly', 'har mah 20000 ki comittee deta hoon']) eq(f(p(t)), ['billadd', 'Committee', 20000], t);
+  eq(f(p('gym 3000 har month')), ['billadd', 'Gym', 3000]); eq(f(p('school van 5000 har mahine')), ['billadd', 'School van', 5000]); eq(p('committee 20000').do, 'spend'); eq(p('freelance se 20000 har month aate hain').do, 'incomeplan');
+  const bad = 'Rs 20,000 ki committee? Wah.\n{"intent": "plan", "reply": "Rs 20,000", "actions": [{"type": "bill"}]}';
+  eq(K.wordsOnly(bad), 'Rs 20,000 ki committee? Wah.'); eq(K.wordsOnly('Acha\n```json\n{"a"'), 'Acha'); eq(K.wordsOnly('Chai 50, theek hai?'), 'Chai 50, theek hai?');
+  const v = K.valid(Object.assign({}, s, { chat: [{ text: 'hi {"reply": "x"}' }, { k: 1, text: bad }, { k: 1, text: '{"intent": "chat", "reply": "Salam\\nji"}' }], old: [{ at: 1, title: 'a', m: [{ k: 1, text: bad }] }] }));
+  eq(v.chat.map((m) => m.text), ['hi {"reply": "x"}', 'Rs 20,000 ki committee? Wah.', 'Salam\nji']); eq(v.old[0].m[0].text, 'Rs 20,000 ki committee? Wah.');
+});
