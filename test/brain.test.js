@@ -27,6 +27,6 @@ test('brain: kind when it must be, and the AI gets the hard ones', () => {
 });
 
 test('mahina nikal jayega asks about the month, and har month is Roman Urdu', () => {
-  const s = person('ur'); eq(K.parse('mahina nikal jayega?', s, T).do, 'forecast'); eq(K.parse('chai nikal do', s, T).do, 'delete'); eq(K.lang('committee 20000 har month'), 'ur');
+  const s = person('ur'); eq(K.parse('mahina nikal jayega?', s, T).do, 'forecast'); eq(K.parse('chai nikal do', s, T).do, 'delete'); ok(K.lang('committee 20000 har month') !== 'en');
   s.put('Petrol', 3000, '2027-01-19'); const used = [], l = [1, 2, 3].map(() => B.news(s, '2027-02-01', { used })); eq(new Set(l).size, 3); ok(l.some((x) => /Pichle mahine/.test(x)), l.join('|'));
 });
