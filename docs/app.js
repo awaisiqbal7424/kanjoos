@@ -1,7 +1,7 @@
 /* Kanjoos: the screens. Money logic is in core.js. Everything is saved on this device, and in the person's account if they log in. */
 (function () {
 'use strict';
-const K = window.K, N = window.KanjoosNative || null, KEY = 'kanjoos', $ = (s) => document.querySelector(s);
+const K = window.K, N = window.KanjoosNative || null, NA = N && N.takeAlerts ? N : null, KEY = 'kanjoos', $ = (s) => document.querySelector(s);
 const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 const BG = { Food: '#FFD02E', Transport: '#BFE3FF', Bills: '#0B6B4F', Shopping: '#FFB199', Family: '#E3D7FF', Health: '#BDEBD3', Personal: '#FFC2D9', Other: '#D9DCE3' };
@@ -38,7 +38,7 @@ const P = {
   cam: '<path d="M4 8.5A2.5 2.5 0 0 1 6.5 6H8l1.3-2h5.4L16 6h1.5A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.5"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v1.5M12 19.5V21M3 12h1.5M19.5 12H21M5.6 5.6l1 1M17.4 17.4l1 1M18.4 5.6l-1 1M6.6 17.4l-1 1"/>', moon: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>',
   dots: '<path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="3.6"/>', more: '<path d="M12 5.5v.01M12 12v.01M12 18.5v.01" stroke-width="3.6"/>', lines: '<path d="M4.5 7h15M4.5 12h15M4.5 17h15"/>', page: '<path d="M4.5 7h15M4.5 12h15M4.5 17h9"/>', add: '<rect x="4.5" y="4.5" width="15" height="15" rx="4"/><path d="M12 8.5v7M8.5 12h7"/>', home: '<path d="M5 11l7-6 7 6v7a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 18z"/>', globe: '<circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c2.6 2.4 3.6 5 3.6 8s-1 5.6-3.6 8c-2.6-2.4-3.6-5-3.6-8s1-5.6 3.6-8z"/>', copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="3"/><path d="M15.5 8.5V7a2.5 2.5 0 0 0-2.5-2.5H7A2.5 2.5 0 0 0 4.5 7v6A2.5 2.5 0 0 0 7 15.5h1.5"/>',
-  turn: '<path d="M19.5 12a7.5 7.5 0 1 1-2.6-5.7"/><path d="M19.5 4v4.5H15"/>', left: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>', send: '<path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/>', share: '<path d="M12 15V4M8 7.5L12 4l4 3.5M7 11H5.5v9h13v-9H17"/>'
+  turn: '<path d="M19.5 12a7.5 7.5 0 1 1-2.6-5.7"/><path d="M19.5 4v4.5H15"/>', left: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>', flag: '<path d="M6 20.5V4.5M6 5c4-2 7 2 12 0v9c-5 2-8-2-12 0"/>', send: '<path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/>', share: '<path d="M12 15V4M8 7.5L12 4l4 3.5M7 11H5.5v9h13v-9H17"/>'
 };
 function svg(inner, size, box) { const t = document.createElement('template'); t.innerHTML = '<svg aria-hidden="true" width="' + size + '" height="' + size + '" viewBox="0 0 ' + (box || 24) + ' ' + (box || 24) + '" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">' + inner + '</svg>'; return t.content.firstChild; }
 const ic = (n, s) => svg(P[n], s || 24);
@@ -71,11 +71,11 @@ function tease(list) {
 const JABS = { Food: [['Is the kitchen at home broken?', 'Ghar ka chulha kharab hai kya?'], ['Tomorrow, eat at home.', 'Kal ghar ka khana, theek hai?']], Transport: [['Walking is still free, you know.', 'Paidal chalna abhi bhi free hai.'], ['Where next, Dubai?', 'Agla stop kahan, Dubai?']], Shopping: [['Is there still space in your cupboard?', 'Almari mein jagah bachi hai?'], ['No more shopping this week.', 'Is hafte ab koi shopping nahi.']], Personal: [['Money well burned.', 'Wah, paison ko aag laga di.'], ['What is next, a yacht?', 'Agla plan kya hai, yacht?']], Other: [['Was that really needed?', 'Yeh waqai zaroori tha?']] };
 function jab(x) { const l = JABS[x.cat]; return l && x.name !== 'Expense' ? ' ' + L(l.map((y) => y[0]), l.map((y) => y[1])) : ''; }
 /* the phone's own replies (brain.js): which lines were used lately, and the hour of the day */
-let usedLines = null, picked = [], said = [];
+let usedLines = null, picked = [], said = [], aiSaid = false;
 const mind = () => { if (!usedLines) { usedLines = kept('-said'); if (!Array.isArray(usedLines)) usedLines = []; } picked = []; said = []; return { used: usedLines, hour: new Date().getHours(), picked, said }; };
 /* the last reply remembers which lines it was made of, for the thumbs */
 const keepMind = () => { kept('-said', usedLines); };
-const thumbs = () => { const m = st.chat[st.chat.length - 1]; if (m && m.k && picked.length) { m.l = picked.slice(0, 4); const j = roastOf(m); if (j) m.j = j; } picked = []; said = []; };
+const thumbs = () => { const m = st.chat[st.chat.length - 1]; if (m && m.k && picked.length) { m.l = picked.slice(0, 4); const j = roastOf(m); if (j) m.j = j; } if (m && m.k && aiSaid) m.ai = 1; aiSaid = false; picked = []; said = []; };
 /* the punch line of this answer, if it is one to laugh about */
 function roastOf(m) {
   const t = Brain.shareable(said), x = (m.rows || []).map((id) => st.tx.find((y) => y.id === id)).filter(Boolean).sort((a, b) => b.amt - a.amt)[0]; if (!t || Brain.worried(st) || (x && /^(Health|Family)$/.test(x.cat))) return null;
@@ -117,8 +117,8 @@ function knowSheet() {
 }
 /* only for the maker, inside Kanjoos stats: what it did not understand */
 function lessons() {
-  const w = h('div', {}, h('div', { class: 'b' }, 'What it did not understand'), h('div', { class: 'mut sm' }, 'Loading...')); let l = [];
-  const draw = () => w.replaceChildren(...[h('div', { class: 'b' }, 'What it did not understand'), l.length ? null : h('div', { class: 'mut sm' }, 'Nothing yet. It fills up when people turn on "Kanjoos ko sikhao".'), ...l.map((x) => h('div', { class: 'line', style: 'min-height:60px' }, h('span', { style: 'overflow-wrap:anywhere;min-width:0' }, x.text, x.means || x.n > 1 ? [h('br'), h('span', { class: 'mut sm' }, (x.means ? 'means: ' + x.means : '') + (x.n > 1 ? (x.means ? ', ' : '') + x.n + ' times' : ''))] : null), h('button', { class: 'pill', 'aria-label': 'Remove ' + x.text, onclick: async () => { const q = await api('lessondone', { token: me.token, k: x.k }); if (q.s !== 200) return toast('Could not remove it. Try again.'); l = l.filter((y) => y !== x); draw(); } }, 'Remove')))].filter(Boolean));
+  const w = h('div', {}, h('div', { class: 'b' }, 'Not understood, and reported replies'), h('div', { class: 'mut sm' }, 'Loading...')); let l = [];
+  const draw = () => w.replaceChildren(...[h('div', { class: 'b' }, 'Not understood, and reported replies'), l.length ? null : h('div', { class: 'mut sm' }, 'Nothing yet. It fills up when people turn on "Kanjoos ko sikhao".'), ...l.map((x) => h('div', { class: 'line', style: 'min-height:60px' }, h('span', { style: 'overflow-wrap:anywhere;min-width:0' }, x.text, x.means || x.n > 1 ? [h('br'), h('span', { class: 'mut sm' }, (x.means ? 'means: ' + x.means : '') + (x.n > 1 ? (x.means ? ', ' : '') + x.n + ' times' : ''))] : null), h('button', { class: 'pill', 'aria-label': 'Remove ' + x.text, onclick: async () => { const q = await api('lessondone', { token: me.token, k: x.k }); if (q.s !== 200) return toast('Could not remove it. Try again.'); l = l.filter((y) => y !== x); draw(); } }, 'Remove')))].filter(Boolean));
   api('lessons', { token: me.token }).then((r) => { l = r.s === 200 ? r.j.list : []; draw(); if (r.s !== 200) w.lastChild.textContent = 'Could not load this. Check your internet.'; }); return w;
 }
 function spend(list, src, lead) {
@@ -203,7 +203,7 @@ let spokeIn = '', watch = null, thinking = 0, asked = false, halt = null;
 function send(text) {
   text = K.roman(text).trim(); if (!text) return;
   st.lang = K.lang(text) || spokeIn || st.lang; st.voice = st.lang === 'en' ? 'en-PK' : 'ur-PK'; spokeIn = ''; mine(text); thinking++; asked = false; save(); render(true);
-  setTimeout(async () => { picked = []; said = []; try { await reply(text); } finally { thumbs(); thinking--; save(); render(true); } }, AI && st.ai ? 30 : 380);
+  setTimeout(async () => { picked = []; said = []; aiSaid = false; try { await reply(text); } finally { thumbs(); thinking--; save(); render(true); } }, AI && st.ai ? 30 : 380);
 }
 const YES = /^(yes|yep|yeah|ok|okay|sure|do it|han|haan|haa|ha|hanji|haanji|han ji|haan ji|ji|ji haan|ji han|theek hai|kar do|kardo|kar de|confirm|pakka|bilkul)\b[ .!]*(kar do|kardo|kar de|ji|please|delete|hatao)?[.! ]*$/i, NO = /^(no|nope|nah|nahi|nahin|nai|na|rehne do|cancel|mat karo|chhoro|choro)\b[ .!]*(rehne do|mat karo)?[.! ]*$/i;
 async function reply(text) {
@@ -313,17 +313,33 @@ function takenBack(text, r) {
   if (r.do === 'delete' && !r.id) { const t = ' ' + K.clean(text) + ' ', hit = st.bills.filter((x) => K.clean(x.name).split(' ').some((w) => w.length > 2 && w !== 'bill' && t.includes(' ' + w + ' ')) || K.kindsIn(t).includes(x.name)); if (hit.length === 1) { dropBill(hit[0]); return true; } }
   return false;
 }
+/* questions about the records, corrections, and money that came from or went to somebody: the phone answers, with or without AI */
+function own(text, busyAsk) {
+  const q = /^(bills|billday|salary)$/.test(busyAsk || '') ? null : Mind.record(text, st, today(), st.lang === 'en'); if (q) { st.ctx = null; say(q.text, q.rows ? { rows: q.rows, list: 1 } : null); return true; } if (busyAsk) return false;
+  if (/\b(aaj|today)\b/i.test(text) && /\b(kuch (bhi )?nahi|koi kharcha nahi|nothing|no spending|zero)\b/i.test(text) && /\b(kharch\w*|spen[dt]\w*|liya|kiya|khareeda)\b/i.test(text) && !K.amounts(text).length) { const s = K.summary(st, today(), 0); st.ctx = null; say(s.spentToday ? L('Really? I have ' + K.fmt(s.spentToday) + ' written for today. If something is wrong, say "delete chai".', 'Sach? Mere paas aaj ke ' + K.fmt(s.spentToday) + ' likhe hain. Kuch ghalat hai to kaho "chai hata do".') : L('A zero day! Frame it. ' + K.fmt(Math.max(0, s.left)) + ' is still yours this month.', 'Zero wala din! Frame karwa lo. Mahine ke ' + K.fmt(Math.max(0, s.left)) + ' abhi bhi tumhare hain.')); return true; }
+  const x = Mind.fixed(text, st), y = x && find(x.id);
+  if (x && x.none) { st.ctx = null; say(L('I cannot find ' + K.fmt(x.none) + ' anywhere, so I changed nothing. Tap the one to fix.', K.fmt(x.none) + ' mujhe kahin nahi mila, is liye kuch nahi badla. Jo theek karna hai us par tap karo.'), { rows: st.tx.slice(-5).reverse().map((z) => z.id), list: 1 }); return true; }
+  if (y) { st.ctx = null; y.amt = x.now; say(L('Fixed. ' + y.name + ' is now ' + K.fmt(x.now) + ', not ' + K.fmt(x.was) + '. ', 'Theek kar diya. ' + y.name + ' ab ' + K.fmt(x.now) + ' hai, ' + K.fmt(x.was) + ' nahi. ') + leftLine(), { rows: [y.id] }); return true; }
+  const m = Mind.money(text, st); if (!m) return false; st.ctx = null;
+  if (m.do === 'currency') { say(L('I only count in rupees. How much was it in rupees?', 'Main sirf rupay ginta hoon. Yeh rupay mein kitne bane?')); st.ctx = { ask: 'amount', name: m.name }; return true; }
+  if (m.do === 'have') { const d = Math.max(1, K.summary(st, today(), 0).daysLeft), per = K.fmt(Math.floor(m.amt / d / 10) * 10), meal = K.fmt(Math.max(50, Math.min(800, Math.floor(m.amt * 0.01) * 10))); say(m.food ? L('With ' + K.fmt(m.amt) + ' in hand, keep the meal under ' + meal + '. Anda paratha at home costs less than the ride to the restaurant.', K.fmt(m.amt) + ' hain to khana ' + meal + ' se neeche rakho. Ghar ka anda paratha restaurant ke rickshaw se bhi sasta hai.') : L(K.fmt(m.amt) + ' for ' + d + ' days is about ' + per + ' a day. Bills first, food second, wishes last. I have not written it anywhere.', K.fmt(m.amt) + ', ' + d + ' din ke liye, yani roz ke taqreeban ' + per + '. Pehle bills, phir khana, shauq sab se aakhir mein. Maine yeh kahin likha nahi hai.')); return true; }
+  if (m.do === 'lent') { const z = addTx({ t: 'out', amt: m.amt, name: m.name, cat: 'Other' }); say(L('Written. ' + K.fmt(m.amt) + ' is with ' + m.who + ' now, and I am not sleeping until it is back. When it comes, say "' + m.who + ' returned ' + m.amt + '". ', 'Likh liya. ' + K.fmt(m.amt) + ' ab ' + m.who + ' ke paas hain, wapas aane tak mujhe neend nahi aayegi. Mil jayen to kehna "' + m.who + ' ne ' + m.amt + ' wapas kiye". ') + leftLine(), { rows: [z.id] }); return true; }
+  const z = addTx({ t: 'in', kind: 'extra', use: 'spend', amt: m.amt, name: m.name });
+  say(m.debt ? L(K.fmt(m.amt) + ' from ' + m.who + ', written. This is not income, it goes back one day.', m.who + ' se ' + K.fmt(m.amt) + ', likh liya. Yeh kamai nahi, ek din wapas jayegi.') : m.back ? L('It came back! ' + K.fmt(m.amt) + ' from ' + m.who + '. Save it or spend it?', 'Wapas aa gaye! ' + m.who + ' se ' + K.fmt(m.amt) + '. Bachayen ya kharch karen?') : L(K.fmt(m.amt) + ' from ' + m.who + '. Very nice. Save it or spend it?', m.who + ' ne ' + K.fmt(m.amt) + ' diye. Kya baat hai. Bachayen ya kharch karen?'), { rows: [z.id], acts: m.debt ? undefined : [[L('Save it', 'Bachao'), 'use', { id: z.id, u: 'save' }], [L('Spend it', 'Kharch karo'), 'use', { id: z.id, u: 'spend' }]] }); return true;
+}
 async function replyLocal(text) {
-  text = Brain.swap(text, st.words);
+  text = Brain.swap(Mind.urdu(text), st.words);
   if (/^(meri |mera |my |monthly |kanjoos |last month |pichle mahine ki )*(report|wrapped)( dikhao| dikha do| do| share karo)?$/.test(K.clean(text))) { const off = !/last|pichl/.test(K.clean(text)) && reportOf(0) ? 0 : reportOf(-1) ? -1 : null; if (off !== null) { const q = reportOf(off); st.ctx = null; say(L(q.month + ': ' + q.n + ' times ' + q.name + '. Make a picture of it?', q.month + ': ' + q.n + ' dafa ' + q.name + '. Tasveer bana dun?'), { acts: [[L('Show my report', 'Report dikhao'), 'report', { d: K.cycle(st, today(), off).start }]] }); return 'talk'; } }
   if (Brain.danger(text)) { st.ctx = null; say(Brain.talk(text, null, st, today(), mind()).text); keepMind(); return 'talk'; }
   if (!(st.ctx && /^(amount|bill|billday|bills|salary|name|place|meal)$/.test(st.ctx.ask)) && !Brain.worried(st) && memory(text)) { st.ctx = null; return 'talk'; }
+  if (!Brain.worried(st) && own(text, st.ctx && st.ctx.ask)) return 'talk';
   const ctx = st.ctx;
   if (ctx && ctx.ask === 'when') { const n = /^\D{0,14}?(\d{1,2})(?:st|nd|rd|th)?\D{0,16}$/.exec(K.clean(text)), d = n && +n[1] >= 1 && text.trim().split(/\s+/).length < 5 ? K.addDays(ctx.start, +n[1] - K.toDate(ctx.start).getDate()) : ''; if (d && d >= ctx.start && d < ctx.end && d <= today()) { st.ctx = null; const l = ctx.ids.map(find).filter(Boolean); l.forEach((x) => { x.d = d; }); if (l.length) { say(L('Got it, ' + longDay(d) + '.', 'Theek hai, ' + longDay(d) + '.'), { rows: l.map((x) => x.id) }); return 'talk'; } } if (/^(yaad nahi|pata nahi|nahi pata|no idea|don t know|do not know|i do not remember|nahi yaad)\b/.test(Brain.plain(text))) { st.ctx = null; say(L('No problem, the month is right.', 'Koi baat nahi, mahina to theek hai.')); return 'talk'; } }
   let r = K.parse(text, st, today()); if (takenBack(text, r)) { st.ctx = null; return 'talk'; } const s = K.summary(st, today(), 0), seed = st.chat.length + st.tx.length; st.ctx = null;
   /* something bigger than this month's money needs months of saving, not a yes or no for today */
   if (r.do === 'plan' && ((ctx && ctx.year) || r.amt > Math.max(s.left, (st.income + K.extra(st)) * 0.6))) r = { do: 'coach', target: r.amt, months: Math.round(r.months || 0), thisYear: !!(ctx && ctx.year), name: r.name };
   if (r.do === 'askplan') r.name = K.cap(r.name.replace(/\b(is|this|saal|sal|year)\b/gi, '').replace(/\s+/g, ' ').trim()) || r.name;
+  if (r.name && /^(mujhe|mujhay|maine|main|mein|hamein) \S/i.test(r.name)) r.name = K.cap(r.name.replace(/^\S+ /, ''));
   if (r.do === 'reset') { askReset(r.only); return 'talk'; }
   if (r.do === 'restore') { restore(); return 'talk'; }
   if (r.do === 'billask') { askBills(r.want, r.any, ctx && ctx.plan, L('Right, fixed costs first. ', 'Acha, pehle pakke kharche. ')); return 'talk'; }
@@ -333,6 +349,7 @@ async function replyLocal(text) {
   /* far more than a month's income: ask before writing it down */
   if (r.do === 'spend' && r.items.length === 1 && r.items[0].amt > Math.max(50000, st.income + K.extra(st)) * 1.5 && !/\b(paid|spent|bought|diye|diya|liye|liya|kharch|khareed\w*|gaye|gaya)\b/i.test(text)) { const x = r.items[0], nm = x.name === 'Expense' ? '' : x.name; say(L(K.fmt(x.amt) + '? Is it already spent, or are you saving for it?', K.fmt(x.amt) + '? Kharch ho gaye, ya is ke liye bachana hai?'), { acts: [[L('Saving for it', 'Bachana hai'), 'ask', L('i want to save ' + x.amt + (nm ? ' for ' + nm : '') + ', how', (nm ? nm + ' ke liye ' : '') + x.amt + ' jama karne hain, kaise')], [L('Already spent', 'Kharch ho gaye'), 'did', { amt: x.amt, name: nm || 'Expense' }]] }); return 'talk'; }
   if (r.rest) text = r.rest;
+  if (r.items) r.items.forEach((x) => { const n = x.name.replace(/^(kilo|kg|litre|liter|packet|dozen|darjan|plate|cup) (?=\S{3})/i, ''); if (n !== x.name) { x.name = K.cap(n); x.cat = K.category(n, st.learn); } });
   /* written for a month that is over: say where it went, and ask the day when only the month was named */
   if ((r.do === 'spend' || r.do === 'income') && r.d && r.d < K.cycle(st, today(), 0).start) {
     const c = K.cycle(st, r.d, 0), where = c.name + ' ' + c.year, rows = (r.do === 'income' ? [{ t: 'in', kind: r.kind, use: 'spend', amt: r.amt, name: r.name || 'Income', d: r.d }] : r.items.map((x) => ({ t: 'out', amt: x.amt, name: x.name, cat: x.cat, d: r.d }))).map((x) => addTx(x)), v = K.fmt(rows.reduce((a, x) => a + x.amt, 0)), sp = K.summary(st, r.d, 0).spent;
@@ -367,8 +384,11 @@ async function replyLocal(text) {
     const local = r.do === 'left' ? (s.left < 0 ? L('Nothing. You are ' + K.fmt(-s.left) + ' over.', 'Kuch nahi. Tum ' + K.fmt(-s.left) + ' upar ho.') : L('You have ' + K.fmt(s.left) + ' until ' + niceDay(s.c.end) + '. ', niceDay(s.c.end) + ' tak ' + K.fmt(s.left) + ' hain. ') + (s.leftToday >= 0 ? L(K.fmt(s.leftToday) + ' of it is for today.', 'Us mein se aaj ke ' + K.fmt(s.leftToday) + '.') : L('But today you went ' + K.fmt(-s.leftToday) + ' over, so stop now.', 'Lekin aaj ' + K.fmt(-s.leftToday) + ' zyada ho gaye, ab bas karo.')))
       : r.do === 'askplan' ? L(r.name + '? Fancy. How much will it cost?', r.name + '? Bari baat hai. Kitne ka plan hai?') : r.do === 'plan' ? planText(r, s) : r.do === 'afford' ? afford(r, s) : r.do === 'total' ? total(r, s) : ['top', 'summary', 'average', 'forecast'].includes(r.do) && !s.tx.some((x) => x.t === 'out' && x.src !== 'setup') && st.tx.length > 3 ? L('Nothing written this month yet. ', 'Is mahine abhi kuch nahi likha. ') + Brain.news(st, today(), Object.assign(mind(), { first: 'n-last' })) : TALK.includes(r.do) ? K.answer(r, st, today(), seed) : '';
     /* small talk, "why only that much?" and "what if I stop chai?" need no AI. While a plan is discussed, a short yes or what belongs to the plan */
-    const chat = ['unsure', 'say', 'hello', 'forecast'].includes(r.do), b0 = (ctx && ctx.ask === 'bills' && r.do === 'unsure') ? null : Brain.talk(text, r, st, today(), mind()), deep = st.chat.filter((x) => x.k && x.text).slice(-1).some((x) => x.coach);
+    const tp = (ctx && ctx.ask) || Brain.worried(st) ? null : Mind.topic(text, st, today(), mind()), tpSaid = [said, picked], chat = ['unsure', 'say', 'hello', 'forecast'].includes(r.do), b0 = (tp && !/^(agar|if|what if)\b/.test(Brain.plain(text))) || (ctx && ctx.ask === 'bills' && r.do === 'unsure') ? null : Brain.talk(text, r, st, today(), mind()), deep = st.chat.filter((x) => x.k && x.text).slice(-1).some((x) => x.coach);
     if (b0 && (chat ? !(deep && /^(yes|no|ok|what|sure|listen|nothing|fine)$/.test(b0.kind)) : /^(why|if|care|news)$/.test(b0.kind))) { keepMind(); say(b0.text, b0.kind === 'who' || b0.kind === 'miss' ? { acts: ASK() } : null); return 'talk'; }
+    /* topics the phone knows by heart. Asked twice in a row, the online AI may say it in its own way */
+    const lastTopic = st.chat.slice(-5).some((x) => x.k && tp && x.tp === tp.id);
+    if (tp) { [said, picked] = tpSaid; const a = (tp.hard || lastTopic) && !tp.roast ? await askAI(text, tp.text) : null; keepMind(); if (a && a.reply && !(a.actions || []).length) { say(a.reply, { tp: tp.id }); picked = []; said = []; } else say(tp.text, { tp: tp.id }); return 'talk'; }
     /* planning: also while the talk about the plan goes on */
     const talking = st.chat.filter((x) => x.k && x.text).slice(-1).some((x) => x.coach), plan = r.do === 'coach' || r.do === 'advice' || (talking && ['unsure', 'savings', 'hello', 'left'].includes(r.do)) ? K.yearPlan(st, today(), r) : null;
     if (r.do === 'coach' && !plan.income) { say(K.planWords(plan, st.lang)); st.ctx = { ask: 'salary', plan: text }; return 'talk'; }
@@ -471,7 +491,7 @@ async function askAI(text, local, guess, plan) {
   const chat = st.chat.filter((m) => m.text && !m.secret && !SLOW.test(m.text)).slice(-14).filter((m) => m.text !== text && m.text !== local).slice(-8).map((m) => [m.k ? 1 : 0, m.text.slice(0, 240)]);
   try {
     const a = await fetch(AI, { method: 'POST', headers: { 'content-type': 'application/json' }, signal: stop.signal, body: JSON.stringify({ text: text.slice(0, 400), lang: st.lang, local, facts, chat, stream: 1, coach: plan ? 1 : undefined, guess: guess ? guess.map((y) => [y.amt, y.name, y.cat]) : undefined }) });
-    if (!a.ok) { const why = await a.json().catch(() => ({})); if (why.error === 'limit') kept('-dry', { d: utc(), at: Date.now() }); return null; } const nums = (x) => (String(x).replace(/(\d),(?=\d{3})/g, '$1').match(/\d+(\.\d+)?/g) || []).map(Number);
+    if (!a.ok) { const why = await a.json().catch(() => ({})); if (why.error === 'limit') kept('-dry', { d: utc(), at: Date.now() }); return null; } aiSaid = true; const nums = (x) => (String(x).replace(/(\d),(?=\d{3})/g, '$1').match(/\d+(\.\d+)?/g) || []).map(Number);
     /* a reply with a money figure the app does not know is thrown away */
     const known = new Set(nums(JSON.stringify(facts) + ' ' + local + ' ' + text + ' ' + chat.map((m) => m[1]).join(' '))); K.items(text, st, today()).forEach((x) => known.add(x.amt));
     if (plan) planNums(plan).forEach((n) => known.add(n)); for (let y = 2024; y < 2040; y++) known.add(y); known.delete(NaN); const fine = (x) => !nums(x).some((n) => n >= 100 && !known.has(n));
@@ -564,7 +584,7 @@ function act(m, a, p) {
   if (a === 'skip') say('OK, not counted.');
   if (a === 'rec') { if (p.lines) saveBill(p); else spend(p.groups, 'receipt'); }
   if (a === 'fix') { m.acts = acts; return fixReceipt(p.lines ? p : { shop: p.shop, lines: (p.groups || []).map((g) => ({ n: g.name, q: 1, a: g.amt, c: g.cat })) }, m); }
-  if (a === 'app') { st.apps[p.pkg] = p.on ? 1 : 0; if (N) N.setAlertApp(p.pkg, p.on); say(p.on ? 'OK. I will read payment alerts from ' + p.label + ' from now on.' : 'OK. I will ignore ' + p.label + '.'); }
+  if (a === 'app') { st.apps[p.pkg] = p.on ? 1 : 0; if (NA) N.setAlertApp(p.pkg, p.on); say(p.on ? 'OK. I will read payment alerts from ' + p.label + ' from now on.' : 'OK. I will ignore ' + p.label + '.'); }
   save(); render(true);
 }
 function learn(name, c) { K.clean(name).split(' ').forEach((w) => { if (w.length > 2) st.learn[w] = c; }); }
@@ -653,10 +673,10 @@ function voiceHelp() {
     h('button', { class: 'bigb', onclick: () => { close(); const i = $('#say'); if (i) i.focus({ preventScroll: true }); } }, 'Open the keyboard')]);
 }
 function voice() {
-  if (N) return N.startVoice(st.voice);
   if (rec) return stopVoice('keep');
   /* the better listener is chosen by itself: the speech AI when there is internet, the phone's own voice reader otherwise */
   if (AI && navigator.onLine && navigator.mediaDevices && navigator.mediaDevices.getUserMedia && !noMic) { if (st.see === undefined) return offerAI(voice); if (st.ai && st.see) return record2(); }
+  if (N) return N.startVoice(st.voice);
   const R = window.SpeechRecognition || window.webkitSpeechRecognition; if (!R) return voiceHelp();
   typed = draft.trim();
   /* iPhone has no Urdu voice, but its Hindi voice understands spoken Urdu */
@@ -795,16 +815,23 @@ function slider(label, val, min, max, step, show, set, hard) {
 }
 function kbubble(m) {
   const rows = (m.rows || []).map((id) => st.tx.find((t) => t.id === id)).filter(Boolean);
-  return h('div', { class: 'k' }, face(34), h('div', {}, (m.wait === 1 && (thinking || busy || !m.text)) ? live ? h('div', { class: 'live' }, live) : h('div', { class: 'live dots', 'aria-label': 'Kanjoos is thinking' }, h('i'), h('i'), h('i')) : m.j && !N && m === st.chat[st.chat.length - 1] && !thinking ? h('div', { class: 'joke' }, h('div', {}, m.text), h('button', { class: 'shr', 'aria-label': 'Share this insult', onclick: () => shareSheet(m.j) }, h('span', {}, ic('send', 19)))) : h('div', {}, m.text),
+  return h('div', { class: 'k' }, face(34), h('div', {}, (m.wait === 1 && (thinking || busy || !m.text)) ? live ? h('div', { class: 'live' }, live) : h('div', { class: 'live dots', 'aria-label': 'Kanjoos is thinking' }, h('i'), h('i'), h('i')) : m.j && m === st.chat[st.chat.length - 1] && !thinking ? h('div', { class: 'joke' }, h('div', {}, m.text), h('button', { class: 'shr', 'aria-label': 'Share this insult', onclick: () => shareSheet(m.j) }, h('span', {}, ic('send', 19)))) : h('div', {}, m.text),
     rows.map((x) => h('button', { class: 'row', 'aria-label': 'Edit ' + x.name, onclick: () => edit(x) }, h('span', {}, x.name + ' ', x.t === 'out' ? h('span', { class: 'mut' }, x.cat) : null), h('span', {}, x.amt.toLocaleString('en-US')))),
     m.bill ? billCard(m.bill) : null,
     (m.show || []).map((g) => h('div', { class: 'row' }, h('span', {}, g[0] + ' ', h('span', { class: 'mut' }, g[1])), h('span', {}, g[2].toLocaleString('en-US')))),
-    m.acts ? h('div', { class: 'wrap' }, m.acts.map((a, i) => h('button', { class: 'pill' + (i === 0 && m.acts.length < 4 ? ' dk' : ''), onclick: () => act(m, a[1], a[2]) }, a[0]))) : null, m.l && m === st.chat[st.chat.length - 1] && !thinking ? rate(m) : null));
+    m.acts ? h('div', { class: 'wrap' }, m.acts.map((a, i) => h('button', { class: 'pill' + (i === 0 && m.acts.length < 4 ? ' dk' : ''), onclick: () => act(m, a[1], a[2]) }, a[0]))) : null, m.l && m === st.chat[st.chat.length - 1] && !thinking ? rate(m) : m.ai && !m.wait ? h('div', { class: 'ths' }, flag(m)) : null));
+}
+/* every reply of the online AI can be reported, without leaving the app */
+const flag = (m) => h('button', { class: 'th', 'aria-label': 'Report this AI reply', onclick: () => reportSheet(m) }, ic('flag', 18));
+function reportSheet(m) {
+  sheet('Report this AI reply', (close) => [h('div', { class: 'mut sm' }, 'The reply goes to the maker of Kanjoos, without your name and numbers, and disappears from your chat.'), ...[['offensive', 'Offensive or rude'], ['harmful', 'Harmful or unsafe'], ['wrong', 'Wrong information'], ['other', 'Something else']].map((w) => h('button', { class: 'bigb soft', onclick: async (e) => {
+    const b = e.target; b.disabled = true; b.textContent = 'Sending...'; const r = await api('report', { text: Brain.mask(m.text, myNames(), 400), why: w[0], lang: st.lang }); if (r.s !== 200) { b.disabled = false; b.textContent = w[1]; return toast('Could not send it. Check your internet and try again.'); }
+    close(); m.text = L('You reported this reply, so I removed it.', 'Tumne is jawab ki shikayat ki, is liye hata diya.'); delete m.ai; delete m.j; delete m.l; save(); render(); toast('Reported. Thank you.'); } }, w[1]))]);
 }
 /* thumbs: more jokes like this, or never this one again */
 function rate(m) {
   const v = st.taste[m.l[0]] || 0, b = (n, label) => h('button', { class: 'th' + (v === n ? ' on' : ''), 'aria-label': label, 'aria-pressed': String(v === n), onclick: () => { m.l.forEach((k) => { if (v === n) delete st.taste[k]; else { delete st.taste[k]; st.taste[k] = n; } }); save(); render(); if (v !== n) toast(n > 0 ? L('More like this, then.', 'Theek hai, aise aur sunaunga.') : L('OK, not that one again.', 'Theek hai, yeh wali ab nahi.')); } }, ic(n > 0 ? 'up1' : 'dn1', 18));
-  return h('div', { class: 'ths' }, b(1, 'I like this reply'), b(-1, 'I do not like this reply'));
+  return h('div', { class: 'ths' }, b(1, 'I like this reply'), b(-1, 'I do not like this reply'), m.ai ? flag(m) : null);
 }
 /* ---------- the picture for friends (card.js draws it) ---------- */
 function shareSheet(j, rep) {
@@ -812,16 +839,17 @@ function shareSheet(j, rep) {
   const c = h('canvas', { class: 'pic', width: '1080', height: '1920', role: 'img', 'aria-label': rep ? 'Your monthly report' : Brain.hide(j.t) }), go = h('button', { class: 'bigb shg', disabled: true, onclick: () => sendPic(file, rep) }, ic('send', 20), 'Share');
   const draw = async () => { const me1 = ++turn; go.disabled = true; try { const b = await Card.draw(c, rep ? { skin, rep } : { skin, text: show ? j.t : Brain.hide(j.t), tag: show ? j.a : j.n }, WALLET); if (me1 !== turn || !b) return; file = new File([b], 'kanjoos.png', { type: 'image/png' }); go.disabled = false; } catch (e) { toast('The picture could not be made. Please try again.'); } };
   const dots = h('div', { class: 'skins' }), dot = () => dots.replaceChildren(...[['y', 'Yellow', '#FFD02E'], ['k', 'Black', '#15171C'], ['w', 'White', '#FFFFFF']].map((x) => h('button', { class: skin === x[0] ? 'on' : '', 'aria-label': x[1], 'aria-pressed': String(skin === x[0]), onclick: () => { skin = x[0]; kept('-card', skin); dot(); draw(); } }, h('i', { style: 'background:' + x[2] })))); dot(); draw();
-  sheet(rep ? 'Share your report' : 'Share this insult', () => [c, h('div', { class: 'skrow' }, dots, h('button', { class: 'pill shb', onclick: () => { const ok = () => toast('Link copied. In an Instagram story, add it with the Link sticker.'), no = () => toast('Could not copy. The link is ' + Card.LINK); try { navigator.clipboard.writeText('https://' + Card.LINK).then(ok, no); } catch (e) { no(); } } }, ic('copy', 18), 'Copy link')), amt ? h('label', { class: 'amtsw' }, h('span', {}, 'Show the amount'), swI('Show the amount', false, (v) => { show = v; draw(); })) : null, go], 'Close');
+  sheet(rep ? 'Share your report' : 'Share this insult', () => [c, h('div', { class: 'skrow' }, dots, h('button', { class: 'pill shb', onclick: () => { const ok = () => toast('Link copied. In an Instagram story, add it with the Link sticker.'), no = () => toast('Could not copy. The link is ' + Card.LINK); if (N && N.copy) { N.copy('https://' + Card.LINK); return ok(); } try { navigator.clipboard.writeText('https://' + Card.LINK).then(ok, no); } catch (e) { no(); } } }, ic('copy', 18), 'Copy link')), amt ? h('label', { class: 'amtsw' }, h('span', {}, 'Show the amount'), swI('Show the amount', false, (v) => { show = v; draw(); })) : null, go], 'Close');
 }
 async function sendPic(f, rep) {
   if (!f) return; const link = 'https://' + Card.LINK, d = { files: [f] };
   /* the link always goes along; it is also written inside the picture, for apps that drop the words */
   d.text = (rep ? L('My Kanjoos report.', 'Meri Kanjoos report.') : L('My expense app insults me.', 'Yeh app meri be-izzati karti hai.')) + ' ' + link;
+  if (N) { if (!N.shareImage) return toast('Please update Kanjoos to share pictures.'); const r = new FileReader(); r.onload = () => N.shareImage(r.result, d.text); r.readAsDataURL(f); return; }
   if (navigator.canShare && navigator.canShare(d)) { try { await navigator.share(d); return; } catch (e) { if (e.name === 'AbortError') return; } }
   const u = URL.createObjectURL(f), a = h('a', { href: u, download: f.name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000); toast('Saved as a picture. Post it from your photos or downloads.');
 }
-const reportOf = (off) => { const r = N ? null : Brain.report(st, today(), off, st.lang === 'en'); return r && Object.assign(r, { title: st.lang === 'en' ? 'My ' + r.month + ' Kanjoos report' : r.month + ' ki Kanjoos report' }); };
+const reportOf = (off) => { const r = Brain.report(st, today(), off, st.lang === 'en'); return r && Object.assign(r, { title: st.lang === 'en' ? 'My ' + r.month + ' Kanjoos report' : r.month + ' ki Kanjoos report' }); };
 function openReport(off) { const r = reportOf(off); if (!r) return toast('Not enough written in that month yet.'); shareSheet(null, r); }
 /* in the first week of a month, offer the report of the month that ended, once */
 function monthly() {
@@ -1036,7 +1064,7 @@ function setTab() {
       AI ? setRow('spark', 'Kanjoos AI', 'Chat, voice and receipts', swI('Kanjoos AI', st.ai && st.see, ai)) : null,
       AI ? setRow('chat', 'Kanjoos ko sikhao', st.teach ? 'On. Thank you for helping' : 'Help it understand people better', swI('Kanjoos ko sikhao', !!st.teach, teachSwitch)) : null),
     canAdd && !added ? setCard(setRow('home', 'Add to Home Screen', 'Opens like an app, full screen', 'go', { tap: offer ? install : addSheet })) : null,
-    N ? h('div', { class: 'sc', style: 'padding-top:14px;padding-bottom:14px' }, nativeAlerts()) : null,
+    NA ? h('div', { class: 'sc', style: 'padding-top:14px;padding-bottom:14px' }, nativeAlerts()) : null,
     setCard(setRow('folder', 'My data', 'History, backup, Excel, delete', 'go', { tap: page('data') }), setRow('spark', 'What Kanjoos learned', 'See it or delete it', 'go', { tap: knowSheet }), setRow('lock', 'Privacy', 'What is saved and who sees it', 'go', { tap: page('priv') }),
       me && me.owner ? setRow('month', 'Kanjoos stats', 'Only you can see this', 'go', { tap: stats }) : null, me ? setRow('out', 'Log out', '', '', { tap: logout }) : null));
 }
@@ -1055,7 +1083,7 @@ function privTab() {
     AI ? t('Kanjoos AI', st.ai && st.see ? 'On. Your first name, the messages the phone cannot answer itself, things you asked it to remember, voice, receipt photos, totals and recent expenses go to a free online AI run by Cloudflare. Pasted bank messages never do.' : 'Off. Nothing goes to the AI.') : null,
     t('What it learns', 'Your words, facts and taste in jokes are saved with your own records, only for you. If you turn on "Kanjoos ko sikhao", messages it does not understand also go to the maker, without your name and numbers.'),
     canCount ? t('Counting users', 'The maker sees your name, the day you started and the days you used Kanjoos. Never what you spend.') : null),
-    setCard(canCount ? setRow('chat', 'Share my name and days used', '', swI('Share my name and days used', !st.uncount, (v) => { st.uncount = !v; save(); if (v) ping(); else forget(); })) : null, setRow('lock', 'Full privacy policy', '', 'go', { tap: () => open('privacy.html', '_blank', 'noopener') })));
+    setCard(canCount ? setRow('chat', 'Share my name and days used', '', swI('Share my name and days used', !st.uncount, (v) => { st.uncount = !v; save(); if (v) ping(); else forget(); })) : null, setRow('lock', 'Full privacy policy', '', 'go', { tap: () => N && N.openTab ? N.openTab('https://' + HOME + '/privacy') : open('privacy.html', '_blank', 'noopener') })));
 }
 async function share(name, type, text) {
   if (N) return N.shareFile(name, type, text);
@@ -1066,7 +1094,7 @@ async function share(name, type, text) {
 function calendar() { const t = st.remind.time.replace(':', '') + '00', d = today().replace(/-/g, ''); share('kanjoos-reminder.ics', 'text/calendar', ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Kanjoos//EN', 'BEGIN:VEVENT', 'UID:kanjoos-daily', 'DTSTAMP:' + d + 'T000000Z', 'DTSTART:' + d + 'T' + t, 'DURATION:PT5M', 'RRULE:FREQ=DAILY', 'SUMMARY:Kanjoos: what did you spend today?', 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:What did you spend today?', 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n')); }
 
 /* ---------- login: records also live in the person's own account ---------- */
-const HOME = 'kanjoosai.pages.dev', GOOG = window.KANJOOS_GOOGLE || '', canLogin = !N && !!AI && !!GOOG && (location.host === HOME || location.hostname === 'localhost');
+const HOME = 'kanjoosai.pages.dev', GOOG = window.KANJOOS_GOOGLE || '', canLogin = (!N || !!N.openTab) && !!AI && !!GOOG && (location.host === HOME || location.hostname === 'localhost');
 const kept = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem(KEY + k)); if (v === null) localStorage.removeItem(KEY + k); else localStorage.setItem(KEY + k, JSON.stringify(v)); } catch (e) { } return null; };
 let me = canLogin ? kept('-me') : null, logging = false, syncing = false, soon = 0, sent = 0;
 const first = () => st.name || me ? ((String(st.name || me.name || '').match(/[\p{L}\p{M}'-]+/u) || [''])[0]).slice(0, 20) : '';
@@ -1076,14 +1104,22 @@ async function api(op, b, ms) {
 }
 function login() {
   if (!navigator.onLine) return toast('You need the internet to log in.');
-  const r = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) => x.toString(16).padStart(2, '0')).join(''), go = { state: r(), nonce: r(), at: Date.now() }; kept('-go', go);
-  location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: GOOG, redirect_uri: location.origin + '/', response_type: 'id_token', scope: 'openid email profile', nonce: go.nonce, state: go.state, prompt: 'select_account' });
+  const r = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) => x.toString(16).padStart(2, '0')).join(''), go = { state: (N ? 'app.' : '') + r(), nonce: r(), at: Date.now() }; kept('-go', go);
+  const url = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: GOOG, redirect_uri: location.origin + '/', response_type: 'id_token', scope: 'openid email profile', nonce: go.nonce, state: go.state, prompt: 'select_account' });
+  if (!N) { location.href = url; return; }
+  /* in the app: the phone's own account window when the maker has set it up with Google, a browser tab otherwise */
+  window.onGoogle = (t) => t ? window.onLogin(new URLSearchParams({ id_token: t, state: go.state }).toString()) : toast('Login was cancelled. You can try again.');
+  logging = true; render(); api('cfg', {}, 6000).then((a) => { logging = false; render(); if (a.j.google && N.googleLogin) N.googleLogin(GOOG, go.nonce); else N.openTab(url); });
 }
-const googB = () => h('button', { class: 'bigb goog', disabled: logging, onclick: login }, h('span', {}, h('img', { src: 'https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg', alt: '' })), logging ? 'Logging in...' : 'Continue with Google');
+window.onLogin = (q) => { landed(q).catch(() => { logging = false; render(); toast('That login did not finish. Please try again.'); }); };
+const googB = () => h('button', { class: 'bigb goog', disabled: logging, onclick: login }, h('span', {}, h('img', { src: 'https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg', alt: '', onerror: (e) => e.target.remove() })), logging ? 'Logging in...' : 'Continue with Google');
 /* Google sends the person back here with the answer after the # */
-async function landed() {
-  const q = new URLSearchParams(location.hash.slice(1)); if (!q.get('id_token') && !q.get('error')) return;
-  window.history.replaceState(null, '', location.pathname); const go = kept('-go'); kept('-go', null); if (!canLogin) return;
+async function landed(back) {
+  const raw = back || location.hash.slice(1), q = new URLSearchParams(raw); if (!q.get('id_token') && !q.get('error')) return;
+  if (!back) window.history.replaceState(null, '', location.pathname);
+  /* this login was started in the Android app: hand the answer over */
+  if (!N && /^app\./.test(q.get('state') || '')) { const to = 'intent://login?' + raw + '#Intent;scheme=kanjoos;package=com.kanjoosai.app;end'; sheet('Go back to the app', () => [h('div', {}, 'You are almost logged in.'), h('a', { class: 'bigb', href: to, style: 'display:flex;align-items:center;justify-content:center;text-decoration:none' }, 'Open Kanjoos')], 'Close'); return; }
+  const go = kept('-go'); kept('-go', null); if (!canLogin) return;
   if (q.get('error')) return toast('Login was cancelled. You can try again.');
   if (!go || go.state !== q.get('state') || Date.now() - go.at > 900000) return toast('That login did not finish. Please try again.');
   logging = true; render(); const r = await api('in', { google: q.get('id_token'), nonce: go.nonce }); logging = false;
@@ -1181,14 +1217,14 @@ function restoreFile() {
 }
 
 /* ---------- Android only ---------- */
-function pushRemind() { if (N) N.setReminder(st.remind.on, ...st.remind.time.split(':').map(Number)); }
+function pushRemind() { if (N && st.remind.on && N.askNotifications) N.askNotifications(); if (N) N.setReminder(st.remind.on, ...st.remind.time.split(':').map(Number)); }
 function nativeAlerts() {
   const on = N.alertsAllowed(), apps = JSON.parse(N.alertApps() || '[]');
   return h('div', {}, h('div', { class: 'b' }, 'Payment alerts'), on ? null : h('div', { class: 'mut sm', style: 'padding-bottom:8px' }, 'Kanjoos can write down payments from your bank and wallet alerts.'), on ? null : h('button', { class: 'pill dk', onclick: () => { tab = 'allow'; render(); } }, 'Turn on'),
     on && !apps.length ? h('div', { class: 'mut sm' }, 'On. When a bank or wallet app sends a payment alert, I will ask you in the chat before I read that app.') : null, apps.map((a) => sw(a.label, '', a.on, (v) => N.setAlertApp(a.pkg, v))), on ? lineB('Turn off alert reading', () => N.openAlertSettings()) : null);
 }
 function pull() {
-  if (!N || !st.setup) return; let any = false;
+  if (!NA || !st.setup) return; let any = false;
   try { JSON.parse(N.newApps() || '[]').forEach((a) => { any = true; say(a.label + ' just sent a payment alert. Should I read payment alerts from it?', { acts: [['Yes, read them', 'app', { pkg: a.pkg, label: a.label, on: true }], ['No', 'app', { pkg: a.pkg, label: a.label, on: false }]] }); });
     JSON.parse(N.takeAlerts() || '[]').forEach((a) => { const p = K.parseAlert(a.text); if (p) { any = true; onAlert(p, a.label, K.day(new Date(a.time))); } }); } catch (e) { }
   if (any) { save(); if (!$('#layer').firstChild) render(true); }
@@ -1289,7 +1325,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if
 addEventListener('storage', (e) => { if (e.key === KEY) { st = load(); shot = K.snap(st); render(); } });
 setInterval(() => { if (!document.hidden && reminder() && tab === 'chat' && !$('#layer').firstChild && document.activeElement.id !== 'say') render(true); }, 30000);
 window.goBack = () => { if (shutDrawer) { shutDrawer(); return true; } if ($('#layer').firstChild) { $('#layer').replaceChildren(); return true; } if (st.setup && (tab === 'data' || tab === 'priv')) { tab = 'set'; render(); return true; } if (st.setup && tab === 'month' && pick) { pick = ''; render(); return true; } if (st.setup && tab !== 'chat') { tab = 'chat'; back = 0; pick = ''; render(true); return true; } return false; };
-try { if (st.setup) repairDue(); shot = st.setup ? K.snap(st) : null; reminder(); if ([nudge(), monthly()].some(Boolean)) save(); render(true); pull(); moved(); landed().catch(() => { logging = false; render(); toast('That login did not finish. Please try again.'); }); sync(); ping(); nameOnce(); offerOnce(); } catch (e) {
+try { if (st.setup) repairDue(); shot = st.setup ? K.snap(st) : null; reminder(); if ([nudge(), monthly()].some(Boolean)) save(); if (st.setup && location.hash === '#delete') { tab = 'data'; window.history.replaceState(null, '', location.pathname); } render(true); pull(); moved(); landed().catch(() => { logging = false; render(); toast('That login did not finish. Please try again.'); }); sync(); ping(); nameOnce(); offerOnce(); } catch (e) {
   /* never leave a blank screen */
   $('#app').replaceChildren(h('div', { class: 'body', style: 'justify-content:center;text-align:center;padding:24px' }, h('div', {}, 'Kanjoos could not open this screen. Your records are safe.'), h('button', { class: 'bigb', onclick: () => location.reload() }, 'Open again')));
 }

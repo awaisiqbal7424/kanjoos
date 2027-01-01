@@ -1,5 +1,5 @@
-/* The Google Play app. It shows kanjoosai.pages.dev full screen with Chrome (a Trusted Web Activity),
-   so every change on the site reaches the app without a new upload. */
+/* The Android app for Google Play. Every screen is inside the app, copied from /docs, so it opens without internet.
+   A change in /docs reaches this app only with a new build and upload. */
 plugins { id 'com.android.application' }
 
 android {
@@ -10,12 +10,38 @@ android {
         minSdk 26
         targetSdk 36
         // Google Play needs a higher number for every new upload
-        versionCode 1
-        versionName '1.0'
+        versionCode 2
+        versionName '2.0'
     }
-    buildTypes { release { minifyEnabled true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt') } }
+    androidResources { noCompress 'woff2', 'png', 'bin' }
+    buildTypes { release { minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'rules.pro' } }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     lint { abortOnError true; checkReleaseBuilds false; disable 'GradleDependency', 'NewerVersionAvailable', 'AndroidGradlePluginVersion' }
 }
 
-dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.7.2' }
+abstract class CopyWeb extends DefaultTask {
+    @InputDirectory abstract DirectoryProperty getWebDir()
+    @OutputDirectory abstract DirectoryProperty getOutDir()
+    @javax.inject.Inject abstract FileSystemOperations getFiles()
+    @TaskAction void copyWeb() {
+        def source = webDir, target = outDir.dir('web')
+        files.sync { spec ->
+            spec.from(source)
+            spec.into(target)
+            spec.exclude('sw.js', 'manifest.webmanifest', 'privacy.html', 'terms.html', 'delete.html', '.nojekyll', '.well-known/**', 'icons/share.png')
+            // Android unpacks .gz files by itself, so this one gets another name. MainActivity gives it back under the old one
+            spec.rename('eng.traineddata.gz', 'eng.traineddata.bin')
+        }
+    }
+}
+def copyWeb = tasks.register('copyWeb', CopyWeb) { webDir = rootProject.file('../docs') }
+androidComponents { onVariants(selector().all()) { v -> v.sources.assets.addGeneratedSourceDirectory(copyWeb) { it.outDir } } }
+
+dependencies {
+    implementation 'androidx.core:core:1.16.0'
+    implementation 'androidx.core:core-splashscreen:1.0.1'
+    implementation 'androidx.browser:browser:1.8.0'
+    implementation 'androidx.credentials:credentials:1.6.0'
+    implementation 'androidx.credentials:credentials-play-services-auth:1.6.0'
+    implementation 'com.google.android.libraries.identity.googleid:googleid:1.2.0'
+}

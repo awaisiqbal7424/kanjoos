@@ -52,9 +52,12 @@ export async function person(jwt, nonce, id) {
   return { sub: String(p.sub), name: String(p.given_name || p.name || '').slice(0, 40), email: p.email_verified === true ? String(p.email || '').slice(0, 120) : '' };
 }
 
-const OPS = ['in', 'pull', 'push', 'out', 'gone', 'ping', 'forget', 'stats', 'teach', 'lessons', 'lessondone'];
+const OPS = ['in', 'pull', 'push', 'out', 'gone', 'ping', 'forget', 'stats', 'teach', 'report', 'cfg', 'lessons', 'lessondone'];
+/* true when com.kanjoosai.app is registered in Google Cloud, with the fingerprints of both keys. Then the app shows Android's own account window */
+const APP_LOGIN = false;
+const WHY = { offensive: 'Offensive', harmful: 'Harmful', wrong: 'Wrong', other: 'Other' };
 /* numbers, links and addresses are taken out here too, whatever the app sent */
-const bare = (t) => String(t || '').normalize('NFC').replace(/\S+@\S+|(https?:\/\/|www\.)\S+/gi, '').replace(/[\d\u0660-\u0669\u06f0-\u06f9][\d\u0660-\u0669\u06f0-\u06f9.,-]*/g, '#').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+const bare = (t, n) => String(t || '').normalize('NFC').replace(/\S+@\S+|(https?:\/\/|www\.)\S+/gi, '').replace(/[\d\u0660-\u0669\u06f0-\u06f9][\d\u0660-\u0669\u06f0-\u06f9.,-]*/g, '#').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n || 120);
 const owner = async (email, env) => { const o = env.OWNER_ID || OWNER; return !!o && !!email && (await sha('owner:' + email.toLowerCase())) === o; };
 export async function account(req, env, send, op) {
   if (!OPS.includes(op) || !env.ACCOUNT) return send({ error: 'not found' }, 404);
@@ -62,7 +65,10 @@ export async function account(req, env, send, op) {
   if (!b || typeof b !== 'object') return send({ error: 'bad request' }, 400);
   try {
     const ask = async (ns, name, m) => { const r = await ns.get(ns.idFromName(name)).fetch('https://account/', { method: 'POST', body: JSON.stringify(m) }); return [r.status, await r.json()]; };
+    if (op === 'cfg') return send({ google: APP_LOGIN });
     if (op === 'teach') { const text = bare(b.text); if (!env.STATS) return send({ error: 'not found' }, 404); if (text.length < 2) return send({ error: 'bad request' }, 400); return send((await ask(env.STATS, 'all', { op, text, means: bare(b.means), lang: b.lang === 'en' ? 'en' : 'ur' }))[1]); }
+    /* a reply of the AI that someone reported. Same rules: no ID, no numbers, only the owner reads it */
+    if (op === 'report') { const text = bare(b.text, 400); if (!env.STATS) return send({ error: 'not found' }, 404); if (text.length < 2) return send({ error: 'bad request' }, 400); return send((await ask(env.STATS, 'all', { op: 'teach', text: 'Reported, ' + (WHY[b.why] || WHY.other) + ': ' + text, means: '', lang: b.lang === 'en' ? 'en' : 'ur' }))[1]); }
     if (['ping', 'forget', 'stats', 'lessons', 'lessondone'].includes(op)) {
       if (!env.STATS) return send({ error: 'not found' }, 404);
       const dev = /^[0-9a-f]{32}$/.test(b.id || '') ? 'd' + b.id : '', t = /^([0-9a-f]{64})\.([0-9a-f]{64})$/.exec(b.token || ''); let who = null;

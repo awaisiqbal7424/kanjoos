@@ -102,7 +102,7 @@ input.sw:checked{background:radial-gradient(circle at 38px 16px,#fff 11.5px,tran
 #toast{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);max-width:90%;background:var(--btn);color:var(--btnfg);border-radius:22px;padding:11px 18px;font-size:15px;line-height:20px;visibility:hidden}#toast.on{visibility:visible}
 @media (prefers-reduced-motion:reduce){.dots i,.wave i{animation:none}}
 @media (max-width:350px){.cap{padding:10px 14px}}
-@media (min-width:600px){.sheet{border-radius:34px;margin-bottom:24px}}
+.sheet{clip-path:inset(0 round 34px 34px 0 0)}@media (min-width:600px){.sheet{border-radius:34px;margin-bottom:24px;clip-path:inset(0 round 34px)}}
 
 .stp{display:flex;align-items:center;gap:4px}.stp button{min-width:44px;height:44px;border-radius:22px;background:var(--soft);font-size:22px;line-height:44px}.stp .v{background:none;font-size:17px;min-width:84px}
 
@@ -159,7 +159,7 @@ div.drawer{position:absolute;left:0;top:0;bottom:0;width:min(88vw,400px);transfo
 
 /* sharing an insult or the monthly report */
 .shb{display:flex;align-items:center;justify-content:center;gap:8px;margin-left:auto}.shb.wide{margin:0;width:100%;min-height:50px;border-radius:25px;font-weight:600}
-.pic{display:block;align-self:center;width:auto;height:min(423px,46vh);aspect-ratio:9/16;border-radius:22px;box-shadow:0 0 0 1px var(--line)}
+.pic{display:block;align-self:center;width:auto;height:min(423px,42vh);aspect-ratio:9/16;border-radius:22px;box-shadow:0 0 0 1px var(--line)}
 .skins{display:flex;justify-content:center;gap:6px}.skins button{width:44px;height:44px;border-radius:22px;display:flex;align-items:center;justify-content:center}.skins .on{box-shadow:inset 0 0 0 2.5px var(--fg)}.skins i{width:32px;height:32px;border-radius:16px;box-shadow:inset 0 0 0 1px rgba(127,127,127,.35)}
 .amtsw{display:flex;align-items:center;justify-content:space-between;padding:0 4px;min-height:44px}.shg{display:flex;align-items:center;justify-content:center;gap:10px}.shg:disabled{opacity:.5}
 .k .joke{display:flex;align-items:flex-start;gap:6px}.k .joke>div{flex:1 1 0;min-width:0;white-space:pre-line;-webkit-user-select:text;user-select:text}.shr{flex:none;width:44px;height:44px;margin:-10px -2px 0 0;display:flex;align-items:center;justify-content:center}.shr span{width:40px;height:40px;border-radius:20px;background:var(--soft);display:flex;align-items:center;justify-content:center}

@@ -1,0 +1,2 @@
+-keep class androidx.credentials.playservices.** { *; }
+-keepclassmembers class * { @android.webkit.JavascriptInterface <methods>; }

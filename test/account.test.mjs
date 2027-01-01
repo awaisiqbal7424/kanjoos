@@ -30,6 +30,9 @@ test('counts people once, and only the owner can look', async () => {
   let s = (await go('stats', { token: own.token }))[1]; eq([s.total, s.today, s.login, s.days[13].slice(1), s.people.map((p) => p.name).sort()], [3, 3, 0, [3, 5], ['', 'Ali', 'سارہ']]); ok(!JSON.stringify(s).includes(id('a')));
   /* the same phone logs in: still one person */
   await go('ping', { id: id('a'), token: other.token, name: 'Ali' }); s = (await go('stats', { token: own.token }))[1]; eq([s.total, s.login, s.days[13][1]], [3, 1, 3]);
+  /* a reported AI reply: no numbers, no login needed, only the owner reads it */
+  eq((await go('report', { text: 'bad words 0300-1234567', why: 'offensive', lang: 'ur' }))[0], 200); eq((await go('report', { text: '' }))[0], 400);
+  { const l = (await go('lessons', { token: own.token }))[1].list; eq(l.map((x) => x.text), ['Reported, Offensive: bad words #']); await go('lessondone', { token: own.token, k: l[0].k }); }
   /* teaching: no numbers or links are kept, and only the owner can read or remove */
   eq((await go('teach', { text: 'scene on 0300-1234567 www.x.pk', means: 'kitne 500 bache', lang: 'ur' }))[0], 200); await go('teach', { text: 'scene on 99 ', means: 'kitne 7 bache' }); eq((await go('teach', { text: '' }))[0], 400); eq((await go('lessons', { token: other.token }))[0], 403); eq((await go('lessons', {}))[0], 403);
   let t = (await go('lessons', { token: own.token }))[1].list; eq(t.map((x) => [x.text, x.means, x.n]), [['scene on #', 'kitne # bache', 2]]); eq((await go('lessondone', { token: other.token, k: t[0].k }))[0], 403); await go('lessondone', { token: own.token, k: t[0].k }); eq((await go('lessons', { token: own.token }))[1].list, []);

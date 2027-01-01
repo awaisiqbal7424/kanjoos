@@ -78,7 +78,7 @@ function swap(text, words) {
   return o.trim();
 }
 /* what may be sent to the maker: no numbers, links, addresses or own name */
-const mask = (t, name) => { let o = String(t).replace(/\S+@\S+|(https?:\/\/|www\.)\S+/gi, '').replace(/[\d\u0660-\u0669\u06f0-\u06f9][\d\u0660-\u0669\u06f0-\u06f9.,\-]*/g, '#'); for (const n of String(name || '').split(/\s+/)) if (n.length > 1) o = o.replace(new RegExp(n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), '...'); return o.replace(/\s+/g, ' ').trim().slice(0, 120); };
+const mask = (t, name, n) => { let o = String(t).replace(/\S+@\S+|(https?:\/\/|www\.)\S+/gi, '').replace(/[\d\u0660-\u0669\u06f0-\u06f9][\d\u0660-\u0669\u06f0-\u06f9.,\-]*/g, '#'); for (const n of String(name || '').split(/\s+/)) if (n.length > 1) o = o.replace(new RegExp(n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), '...'); return o.replace(/\s+/g, ' ').trim().slice(0, n || 120); };
 
 /* ---------- what was bought ---------- */
 /* kind: 1 = no jokes at all, 2 = praise. Everything else gets roasted, the thing and never the person */
@@ -232,6 +232,7 @@ const say = {
   want: [['Wait until tomorrow. If you still want it in the morning, we will look at the price.', 'Kal tak ruko. Subah bhi dil kare to phir qeemat dekhenge.'], ['The heart wants many things. The heart does not pay. How much is it?', 'Dil to bohat kuch chahta hai, paise dil nahi deta. Kitne ka hai?']],
   love: [['I love you too, in a strictly financial way.', 'Main bhi, lekin sirf hisaab kitaab ki had tak.'], ['Careful, I am emotionally closed. It is a zip.', 'Sambhal ke, main jazbati tor pe band hoon. Zip lagi hui hai.']],
   rude: [['Insult me, that is free. Insulting your budget costs money.', 'Mujhe bura bolo, muft hai. Budget ka bura haal mehnga parta hai.'], ['I have heard worse from shopkeepers. {left}', 'Is se sakht baatein dukaan walon se suni hain. {left}'], ['Yes, I am a kanjoos. It is on the door.', 'Haan, kanjoos hoon. Naam hi yehi hai.']],
+  bye: [['Go, and touch nothing in the shops. I will be here, closed.', 'Jao, aur dukaan mein kisi cheez ko haath mat lagana. Main yahin hoon, band.'], ['Bye. Write it down if something leaves the pocket.', 'Allah hafiz. Jaib se kuch nikle to likh dena.']],
   sorry: [['Forgiven. Write it down and we move on.', 'Maaf kiya. Likh do aur aage barho.'], ['No need to be sorry. Just tell me the amount.', 'Maafi ki zaroorat nahi. Bas raqam bata do.']],
   haha: [['Laughing is free, do it more.', 'Hansna muft hai, zyada hanso.'], ['Glad you enjoy it. I was serious though.', 'Tumhe maza aaya, acha hai. Waise main serious tha.']],
   sure: [['I count, I do not guess. {left}', 'Main ginta hoon, andaza nahi lagata. {left}'], ['Yes. Every rupee in my answer comes from what you told me.', 'Haan. Mere jawab ka har rupaya tumhare apne bataye hue hisaab se hai.']],
@@ -257,7 +258,8 @@ const HEAR = [
   ['want', /\b(dil (kar|chah|hai)|man kar|tempt\w*|craving)\b/, 9],
   ['bored', /\b(bore|bored|boring|bor|kya karun|what should i do|time pass|farigh|free hoon)\b/, 8],
   ['happy', /\b(khush|happy|excited|maza aa|mazay|alhamdulillah|party time|good news|achi khabar)\b/, 8],
-  ['love', /\b(love you|i love|pyar|pyaar|shadi karoge|marry me|jaan)\b/, 7], ['rude', /\b(kanjoos ho|kamin\w*|bewaqoof|bakwas|bakwaas|stupid|idiot|useless|bekar|bekaar|faltu|ganda|gandi|pagal|chup|shut up|dumb|ghatiya|hate you|worst)\b/, 8],
+  ['love', /\b(love you|i love|pyar|pyaar|shadi karoge|marry me|jaan)\b/, 7], ['rude', /\b(kanjoos ho|kamin\w*|bewaqoof|bakwas|bakwaas|stupid|idiot|useless|bekar|bekaar|faltu|ganda|gandi|pagal|chup|shut up|dumb|jhoot\w*|jhut\w*|bure ho|bura ho|liar|bad app|ghatiya|hate you|worst)\b/, 8],
+  ['bye', /^(bye|goodbye|khuda hafiz|allah hafiz|khudahafiz|allahhafiz|see you|phir milte)\b/, 5],
   ['sorry', /\b(sorry|maaf|maafi|sry)\b/, 7], ['haha', /^((ha|he|hi){2,}\w*|lol|lmao|rofl|hahaha\w*|hehe\w*)( .*)?$|\b(funny|mazak tha|mazaq)\b/, 6],
   ['age', /\b(how old|umar|umr|age)\b/, 6], ['sure', /\b(sach|really|pakka|are you sure|confirm|sach mein|yaqeen)\b/, 6],
   ['fine', /\b(kaise ho|kaisa hai|kya haal|kya hal|how are you|how r u|theek ho|sahi ho|whats up|what s up|sup|kya chal raha|kya kar rahe|kya ho raha|tum sunao)\b/, 8],
@@ -284,13 +286,15 @@ function talk(text, r, st, today, opt) {
     const need = say[k].some((x) => x[0].includes('{news}')); return { left, news: need ? news(st, today, o) : '', month: f(s.left), mover: f(-s.left), over: f(-s.leftToday), d: s.daysLeft, per: f(r10(s.left / Math.max(1, s.daysLeft))), meal: f(Math.max(50, r10(Math.min(s.leftToday * 0.4, 1500)))), small: f(Math.max(100, r10(s.leftToday / 4))) };
   }
   /* "why only that much?" the sum behind today's number */
-  if (n <= 9 && /^(kyun|why|kaise|how come|itne kam kyun|itna kam kyun|only|sirf itne)\b|\b(kaise nikla|kaise aaya|itne kam|itna kam|why so (little|less|low)|hisaab samjhao|explain)\b/.test(t) && !/\b(bacha|save|use|chal)\w*/.test(t)) return { kind: 'why', text: why(st, F, o) };
+  if (n <= 9 && !/^kaise (ho|hain|hai|rahe|raha)\b/.test(t) && /^(kyun|why|kaise|how come|itne kam kyun|itna kam kyun|only|sirf itne)\b|\b(kaise nikla|kaise aaya|itne kam|itna kam|why so (little|less|low)|hisaab samjhao|explain)\b/.test(t) && !/\b(bacha|save|use|chal)\w*/.test(t)) return { kind: 'why', text: why(st, F, o) };
   /* "agar chai chor dun to kitna bachega" */
   const w = whatIf(raw, t, st, today, F, o); if (w) return { kind: 'if', text: w };
   if (n <= 7 && /^(aur|phir|aur batao|kuch aur|next|more|tell (me|main) more|aur kya|aur sunao|kuch batao|kuch naya batao|koi khaas baat|tell (me|main) something|interesting|mera kya haal hai)( (yaar|bhai|na|hai|batao|sunao))*$/.test(t)) return { kind: 'news', text: news(st, today, o) };
+  if (n <= 6 && /\b(i )?love (you|u)\b/.test(t)) return { kind: 'love', text: P('love') };
   if (r && r.do === 'say' && KIN[r.k] && n <= 8) return { kind: r.k, text: P(KIN[r.k]) };
   if (r && r.do === 'hello' && n <= 5 && !/\b(year|morning|night|kaise|haal)\b/.test(t)) { const d = (st.know || []).find((y) => y.k === 'day' && dayOf(y.text) === K.toDate(today).getDay()); return { kind: 'hello', text: P('hello') + (d && !o.used.slice(-20).includes('!kd') ? (o.used.push('!kd'), o.en ? ' And today is the day: "' + d.text + '".' : ' Aur aaj wohi din hai: "' + d.text + '".') : '') }; }
   for (const [k, re, max] of HEAR) if (n <= max && re.test(t)) {
+    if (k === 'fine' && /\b(mausam|weather)\b/.test(t)) continue;
     if (k === 'low' && /\b(nahi pareshan|not sad)\b/.test(t)) continue;
     const g = k === 'broke' && s.left < 0 ? 'over' : k === 'eat' && s.leftToday <= 50 ? 'noeat' : k === 'out' && s.leftToday <= 50 ? 'noout' : k; if ((g === 'noeat' || g === 'noout') && s.leftToday > 0) return { kind: k, text: P('ok') };
     return { kind: k, text: P(g) };
@@ -349,6 +353,6 @@ function simple(text, items, st) {
   if (ODD.test(t) || t.split(' ').length > 6 + items.length * 6) return false; return items.every((x) => x.name !== 'Expense' ? K.clean(x.name).split(' ').length <= 3 && known(x) : items.length === 1);
 }
 const danger = (t) => DANGER.test(K.clean(t)) || DANGER.test(plain(t));
-root.Brain = { shareable, short, hide, report, takeBack, joked, remember, recall, forgetWhat, taught, swap, mask, danger, worried, spend, talk, news, miss, tail, simple, facts, plain, packOf, notices };
+root.Brain = { line, opts, shareable, short, hide, report, takeBack, joked, remember, recall, forgetWhat, taught, swap, mask, danger, worried, spend, talk, news, miss, tail, simple, facts, plain, packOf, notices };
 if (typeof module !== 'undefined') module.exports = root.Brain;
 })(typeof window !== 'undefined' ? window : globalThis);
