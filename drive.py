@@ -10,9 +10,10 @@ def conn():
             return websocket.create_connection(t['webSocketDebuggerUrl'],suppress_origin=True,timeout=40)
         except Exception as e: err=e; time.sleep(1)
     print('no devtools',err)
-n=0
+n=0; W=None
 def js(w,c):
-    global n; n+=1; w.send(json.dumps({'id':n,'method':'Runtime.evaluate','params':{'expression':c,'awaitPromise':True,'returnByValue':True,'userGesture':True}}))
+    global n,W; n+=1; w=W or w
+    w.send(json.dumps({'id':n,'method':'Runtime.evaluate','params':{'expression':c,'awaitPromise':True,'returnByValue':True,'userGesture':True}}))
     while 1:
         m=json.loads(w.recv())
         if m.get('id')==n: return m['result'].get('result',{}).get('value',m['result'])
@@ -23,7 +24,7 @@ def say(w,t):
 time.sleep(4); shot('a1'); w=conn()
 print('ready ms',js(w,'Math.round(performance.timing.domContentLoadedEventEnd-performance.timing.navigationStart)'),'origin',js(w,'location.href'),'online',js(w,'navigator.onLine'))
 print('TEXT1',text(w)); print('native',js(w,"Object.keys(KanjoosNative).join()+typeof KanjoosNative.shareImage"))
-print('tap login offline',click(w,'Continue with Google')); time.sleep(1); print(js(w,"(document.querySelector('.toast')||{}).textContent"))
+print('tap login offline',click(w,'Continue with Google')); time.sleep(1); print(js(w,"document.querySelector('#toast').textContent"))
 print('skip',click(w,'Use without login')); time.sleep(1); shot('a2'); print('TEXT2',text(w))
 # finished setup, written straight into storage by the app's own shape
 js(w,"localStorage.setItem('kanjoos',JSON.stringify(Object.assign(K.fresh(),{setup:true,name:'Ali',income:80000,goal:10000})));location.reload()"); time.sleep(4)
@@ -49,5 +50,5 @@ js(w,"KanjoosNative.openTab('https://kanjoosai.pages.dev/privacy')"); time.sleep
 js(w,"(()=>{const s=JSON.parse(localStorage.getItem('kanjoos'));s.theme='dark';localStorage.setItem('kanjoos',JSON.stringify(s))})()")
 sh('adb shell am force-stop com.kanjoosai.app'); print(sh('adb shell am start -W -n com.kanjoosai.app/.MainActivity')); time.sleep(1.2); shot('b1'); time.sleep(3); w=conn(); print('kept',js(w,"JSON.parse(localStorage.getItem('kanjoos')).tx.length")); shot('b2')
 # login answers from outside: a wrong one must be refused
-sh("adb shell am start -a android.intent.action.VIEW -d 'kanjoos://login?id_token=x.y.z\\&state=app.bad' com.kanjoosai.app"); time.sleep(2); print('forged login',js(w,"(document.querySelector('.toast')||{}).textContent")); shot('b3')
+sh("adb shell am start -a android.intent.action.VIEW -d 'kanjoos://login?id_token=x.y.z\\&state=app.bad' com.kanjoosai.app"); time.sleep(2); print('forged login',js(w,"document.querySelector('#toast').textContent")); shot('b3')
 js(w,"document.querySelector('#say').focus()"); sh('adb shell input tap 400 2180'); time.sleep(3); shot('b4')

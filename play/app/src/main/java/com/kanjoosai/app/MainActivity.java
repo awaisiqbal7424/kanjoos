@@ -86,7 +86,7 @@ public class MainActivity extends Activity {
         ViewCompat.setOnApplyWindowInsetsListener(box, (v, in) -> {
             Insets i = in.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime());
             v.setPadding(i.left, i.top, i.right, i.bottom);
-            js("document.documentElement.classList.toggle('kb'," + in.isVisible(WindowInsetsCompat.Type.ime()) + ")");
+            js("document.documentElement&&document.documentElement.classList.toggle('kb'," + in.isVisible(WindowInsetsCompat.Type.ime()) + ")");
             return WindowInsetsCompat.CONSUMED;
         });
         if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0, this::back);
