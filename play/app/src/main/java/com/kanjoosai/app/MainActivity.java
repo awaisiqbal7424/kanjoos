@@ -240,7 +240,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void googleLogin(String client, String nonce) {
             runOnUiThread(() -> {
                 GetCredentialRequest q = new GetCredentialRequest.Builder().addCredentialOption(new GetSignInWithGoogleOption.Builder(client).setNonce(nonce).build()).build();
-                CredentialManager.create(MainActivity.this).getCredentialAsync(MainActivity.this, q, new CancellationSignal(), getMainExecutor(), new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
+                CredentialManager.create(MainActivity.this).getCredentialAsync(MainActivity.this, q, new CancellationSignal(), MainActivity.this::runOnUiThread, new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
                     @Override public void onResult(GetCredentialResponse r) {
                         try { js("onGoogle(" + JSONObject.quote(GoogleIdTokenCredential.createFrom(r.getCredential().getData()).getIdToken()) + ")"); } catch (RuntimeException e) { js("onGoogle('')"); }
                     }
