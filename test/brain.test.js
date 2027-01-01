@@ -61,14 +61,14 @@ test('taking back: it knows what "this" is, and never touches anything else', ()
 
 test('sharing: only the punch line, never private things, and no amounts unless asked', () => {
   const go = (name, amt) => { const s = person('ur'), said = [], r = B.spend(s, T, [s.put(name, amt)], { used: [], hour: 14, said }); return [B.shareable(said), r.text]; };
-  for (const n of ['Chai', 'Petrol', 'Burger', 'Shoes', 'Lunch', 'Bijli bill', 'Xyzabc']) { const [t, all] = go(n, 300); ok(t && all.includes(t.slice(1)), n + ': ' + t); ok(!/baqi hain|bache hain|left/.test(t), t); ok(!/Rs \d/.test(B.hide(t)), t); }
-  for (const n of ['Dawai', 'Hospital', 'Kafan', 'Zakat', 'Ammi', 'Cigarette']) eq(go(n, 300)[0], '', n);
+  for (const n of ['Chai', 'Petrol', 'Burger', 'Shoes', 'Lunch', 'Bijli bill', 'Xyzabc', 'Cigarette']) { const [t, all] = go(n, 300); ok(t && all.includes(t.slice(1)), n + ': ' + t); ok(!/baqi hain|bache hain|left/.test(t), t); ok(!/Rs \d/.test(B.hide(t)), t); }
+  for (const n of ['Dawai', 'Hospital', 'Kafan', 'Zakat', 'Ammi']) eq(go(n, 300)[0], '', n);
   eq(B.hide('Rs 1,200 ki chai, Rs 5.'), 'Rs \u2022\u2022\u2022\u2022 ki chai, Rs \u2022\u2022\u2022\u2022.');
   eq(B.shareable([['s-love', 'Aaj ke Rs 400 baqi hain.']]), ''); eq(B.shareable([['s-care', 'x']]), '');
 });
 test('monthly report: counts, no amounts, no private names, nothing when there is too little', () => {
   const s = person('ur'); s.tx = []; eq(B.report(s, T, 0), null);
-  for (let i = 0; i < 9; i++) s.put('Cigarette', 50); for (let i = 0; i < 8; i++) s.put('Dawai', 50); eq(B.report(s, T, 0), null);
+  for (let i = 0; i < 9; i++) s.put('Zakat', 50); for (let i = 0; i < 8; i++) s.put('Dawai', 50); eq(B.report(s, T, 0), null);
   for (let i = 0; i < 5; i++) s.put(i % 2 ? 'chai' : 'Chai', 50); s.put('Petrol', 500); s.put('Petrol', 700); s.put('Shoes', 700);
   const r = B.report(s, T, 0); eq([r.n, r.name, r.line, r.more, r.end], [5, 'chai', 'Tum insaan nahi, dhaba ho.', '2 dafa petrol,', '0 dafa sharam.']); eq(B.report(s, T, 0, true).more, '2 times petrol,');
   s.chat.push({ text: 'main marna chahta hoon', d: T }); eq(B.report(s, T, 0), null);

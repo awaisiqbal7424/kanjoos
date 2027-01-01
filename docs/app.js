@@ -795,7 +795,7 @@ function slider(label, val, min, max, step, show, set, hard) {
 }
 function kbubble(m) {
   const rows = (m.rows || []).map((id) => st.tx.find((t) => t.id === id)).filter(Boolean);
-  return h('div', { class: 'k' }, face(34), h('div', {}, (m.wait === 1 && (thinking || busy || !m.text)) ? live ? h('div', { class: 'live' }, live) : h('div', { class: 'live dots', 'aria-label': 'Kanjoos is thinking' }, h('i'), h('i'), h('i')) : h('div', {}, m.text),
+  return h('div', { class: 'k' }, face(34), h('div', {}, (m.wait === 1 && (thinking || busy || !m.text)) ? live ? h('div', { class: 'live' }, live) : h('div', { class: 'live dots', 'aria-label': 'Kanjoos is thinking' }, h('i'), h('i'), h('i')) : m.j && !N && m === st.chat[st.chat.length - 1] && !thinking ? h('div', { class: 'joke' }, h('div', {}, m.text), h('button', { class: 'shr', 'aria-label': 'Share this insult', onclick: () => shareSheet(m.j) }, h('span', {}, ic('send', 19)))) : h('div', {}, m.text),
     rows.map((x) => h('button', { class: 'row', 'aria-label': 'Edit ' + x.name, onclick: () => edit(x) }, h('span', {}, x.name + ' ', x.t === 'out' ? h('span', { class: 'mut' }, x.cat) : null), h('span', {}, x.amt.toLocaleString('en-US')))),
     m.bill ? billCard(m.bill) : null,
     (m.show || []).map((g) => h('div', { class: 'row' }, h('span', {}, g[0] + ' ', h('span', { class: 'mut' }, g[1])), h('span', {}, g[2].toLocaleString('en-US')))),
@@ -804,7 +804,7 @@ function kbubble(m) {
 /* thumbs: more jokes like this, or never this one again */
 function rate(m) {
   const v = st.taste[m.l[0]] || 0, b = (n, label) => h('button', { class: 'th' + (v === n ? ' on' : ''), 'aria-label': label, 'aria-pressed': String(v === n), onclick: () => { m.l.forEach((k) => { if (v === n) delete st.taste[k]; else { delete st.taste[k]; st.taste[k] = n; } }); save(); render(); if (v !== n) toast(n > 0 ? L('More like this, then.', 'Theek hai, aise aur sunaunga.') : L('OK, not that one again.', 'Theek hai, yeh wali ab nahi.')); } }, ic(n > 0 ? 'up1' : 'dn1', 18));
-  return h('div', { class: 'ths' }, b(1, 'I like this reply'), b(-1, 'I do not like this reply'), m.j && !N ? h('button', { class: 'pill shb', onclick: () => shareSheet(m.j) }, ic('send', 18), 'Share') : null);
+  return h('div', { class: 'ths' }, b(1, 'I like this reply'), b(-1, 'I do not like this reply'));
 }
 /* ---------- the picture for friends (card.js draws it) ---------- */
 function shareSheet(j, rep) {
@@ -812,13 +812,13 @@ function shareSheet(j, rep) {
   const c = h('canvas', { class: 'pic', width: '1080', height: '1920', role: 'img', 'aria-label': rep ? 'Your monthly report' : Brain.hide(j.t) }), go = h('button', { class: 'bigb shg', disabled: true, onclick: () => sendPic(file, rep) }, ic('send', 20), 'Share');
   const draw = async () => { const me1 = ++turn; go.disabled = true; try { const b = await Card.draw(c, rep ? { skin, rep } : { skin, text: show ? j.t : Brain.hide(j.t), tag: show ? j.a : j.n }, WALLET); if (me1 !== turn || !b) return; file = new File([b], 'kanjoos.png', { type: 'image/png' }); go.disabled = false; } catch (e) { toast('The picture could not be made. Please try again.'); } };
   const dots = h('div', { class: 'skins' }), dot = () => dots.replaceChildren(...[['y', 'Yellow', '#FFD02E'], ['k', 'Black', '#15171C'], ['w', 'White', '#FFFFFF']].map((x) => h('button', { class: skin === x[0] ? 'on' : '', 'aria-label': x[1], 'aria-pressed': String(skin === x[0]), onclick: () => { skin = x[0]; kept('-card', skin); dot(); draw(); } }, h('i', { style: 'background:' + x[2] })))); dot(); draw();
-  sheet(rep ? 'Share your report' : 'Share this insult', () => [c, dots, amt ? h('label', { class: 'amtsw' }, h('span', {}, 'Show the amount'), swI('Show the amount', false, (v) => { show = v; draw(); })) : null, go], 'Close');
+  sheet(rep ? 'Share your report' : 'Share this insult', () => [c, h('div', { class: 'skrow' }, dots, h('button', { class: 'pill shb', onclick: () => { const ok = () => toast('Link copied. In an Instagram story, add it with the Link sticker.'), no = () => toast('Could not copy. The link is ' + Card.LINK); try { navigator.clipboard.writeText('https://' + Card.LINK).then(ok, no); } catch (e) { no(); } } }, ic('copy', 18), 'Copy link')), amt ? h('label', { class: 'amtsw' }, h('span', {}, 'Show the amount'), swI('Show the amount', false, (v) => { show = v; draw(); })) : null, go], 'Close');
 }
 async function sendPic(f, rep) {
-  if (!f) return; const d = { files: [f] };
-  /* some iPhone apps drop the picture when words come with it, so there it goes alone */
-  if (!iOS) d.text = (rep ? L('My Kanjoos report.', 'Meri Kanjoos report.') : L('My expense app insults me.', 'Yeh app meri be-izzati karti hai.')) + ' https://' + Card.LINK;
-  if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share(d); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  if (!f) return; const link = 'https://' + Card.LINK, d = { files: [f] };
+  /* the link always goes along; it is also written inside the picture, for apps that drop the words */
+  d.text = (rep ? L('My Kanjoos report.', 'Meri Kanjoos report.') : L('My expense app insults me.', 'Yeh app meri be-izzati karti hai.')) + ' ' + link;
+  if (navigator.canShare && navigator.canShare(d)) { try { await navigator.share(d); return; } catch (e) { if (e.name === 'AbortError') return; } }
   const u = URL.createObjectURL(f), a = h('a', { href: u, download: f.name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000); toast('Saved as a picture. Post it from your photos or downloads.');
 }
 const reportOf = (off) => { const r = N ? null : Brain.report(st, today(), off, st.lang === 'en'); return r && Object.assign(r, { title: st.lang === 'en' ? 'My ' + r.month + ' Kanjoos report' : r.month + ' ki Kanjoos report' }); };

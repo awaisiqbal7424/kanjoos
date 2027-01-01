@@ -316,8 +316,8 @@ function whatIf(raw, t, st, today, F, o) {
 const miss = (st, today, opt) => { const o = opts(st, opt); return line(o, 's-miss', say.miss, { news: news(st, today, o) }); };
 
 /* ---------- what may go into a picture for friends ---------- */
-/* only the punch line, never health, a death, charity, family, cigarettes or how much money is left */
-const SHOW = /^(p-(?!sick|loss|give|fam|smoke)\w+|none|small|mid|big|s-(joke|rude|love|bored|want|age|haha))$/, PRIVATE = /^(sick|loss|give|fam|smoke)$/;
+/* only the punch line, never health, a death, charity, family or how much money is left */
+const SHOW = /^(p-(?!sick|loss|give|fam)\w+|none|small|mid|big|s-(joke|rude|love|bored|want|age|haha))$/, PRIVATE = /^(sick|loss|give|fam)$/;
 const shareable = (said) => { const x = (said || []).find((y) => SHOW.test(y[0]) && y[1].length <= 190 && !(/^s-/.test(y[0]) && /\d/.test(y[1]))); return x ? x[1] : ''; };
 /* a long name is cut between words */
 const short = (n, max) => { let t = String(n).split(',')[0].trim(); while (t.length > max && t.includes(' ')) t = t.slice(0, t.lastIndexOf(' ')); return t.slice(0, max); };
@@ -330,6 +330,7 @@ const VERDICT = {
   ride: ['The captain knows your life story.', 'Captain ko tumhari poori kahani pata hai.'], car: ['You are paying the mechanic\'s school fees.', 'Mechanic ke bachon ki fees tum de rahe ho.'],
   wear: ['The cupboard has asked for a second cupboard.', 'Almari ne apne liye almari maang li hai.'], tech: ['Your gadgets have gadgets.', 'Tumhare gadgets ke bhi gadgets hain.'],
   fun: ['Life is a picnic, and I am the one paying.', 'Zindagi picnic hai, aur paise main de raha hoon.'], groom: ['The mirror is happy. I am not.', 'Aaina khush hai, main nahi.'],
+  smoke: ['Even the chimney asks you to slow down.', 'Chimney bhi kehti hai, bhai bas kar.'],
   load: ['You talk, I suffer.', 'Baatein tumhari, nuqsan mera.'], home: ['At least somebody is cooking.', 'Chalo, koi to ghar pe paka raha hai.']
 };
 /* how many times things were bought in one month, for the report. No amounts at all. null = too little to laugh about */
