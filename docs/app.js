@@ -38,7 +38,7 @@ const P = {
   cam: '<path d="M4 8.5A2.5 2.5 0 0 1 6.5 6H8l1.3-2h5.4L16 6h1.5A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.5"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v1.5M12 19.5V21M3 12h1.5M19.5 12H21M5.6 5.6l1 1M17.4 17.4l1 1M18.4 5.6l-1 1M6.6 17.4l-1 1"/>', moon: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>',
   dots: '<path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="3.6"/>', more: '<path d="M12 5.5v.01M12 12v.01M12 18.5v.01" stroke-width="3.6"/>', lines: '<path d="M4.5 7h15M4.5 12h15M4.5 17h15"/>', page: '<path d="M4.5 7h15M4.5 12h15M4.5 17h9"/>', add: '<rect x="4.5" y="4.5" width="15" height="15" rx="4"/><path d="M12 8.5v7M8.5 12h7"/>', home: '<path d="M5 11l7-6 7 6v7a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 18z"/>', globe: '<circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c2.6 2.4 3.6 5 3.6 8s-1 5.6-3.6 8c-2.6-2.4-3.6-5-3.6-8s1-5.6 3.6-8z"/>', copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="3"/><path d="M15.5 8.5V7a2.5 2.5 0 0 0-2.5-2.5H7A2.5 2.5 0 0 0 4.5 7v6A2.5 2.5 0 0 0 7 15.5h1.5"/>',
-  turn: '<path d="M19.5 12a7.5 7.5 0 1 1-2.6-5.7"/><path d="M19.5 4v4.5H15"/>', left: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>', share: '<path d="M12 15V4M8 7.5L12 4l4 3.5M7 11H5.5v9h13v-9H17"/>'
+  turn: '<path d="M19.5 12a7.5 7.5 0 1 1-2.6-5.7"/><path d="M19.5 4v4.5H15"/>', left: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>', send: '<path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/>', share: '<path d="M12 15V4M8 7.5L12 4l4 3.5M7 11H5.5v9h13v-9H17"/>'
 };
 function svg(inner, size, box) { const t = document.createElement('template'); t.innerHTML = '<svg aria-hidden="true" width="' + size + '" height="' + size + '" viewBox="0 0 ' + (box || 24) + ' ' + (box || 24) + '" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">' + inner + '</svg>'; return t.content.firstChild; }
 const ic = (n, s) => svg(P[n], s || 24);
@@ -71,11 +71,17 @@ function tease(list) {
 const JABS = { Food: [['Is the kitchen at home broken?', 'Ghar ka chulha kharab hai kya?'], ['Tomorrow, eat at home.', 'Kal ghar ka khana, theek hai?']], Transport: [['Walking is still free, you know.', 'Paidal chalna abhi bhi free hai.'], ['Where next, Dubai?', 'Agla stop kahan, Dubai?']], Shopping: [['Is there still space in your cupboard?', 'Almari mein jagah bachi hai?'], ['No more shopping this week.', 'Is hafte ab koi shopping nahi.']], Personal: [['Money well burned.', 'Wah, paison ko aag laga di.'], ['What is next, a yacht?', 'Agla plan kya hai, yacht?']], Other: [['Was that really needed?', 'Yeh waqai zaroori tha?']] };
 function jab(x) { const l = JABS[x.cat]; return l && x.name !== 'Expense' ? ' ' + L(l.map((y) => y[0]), l.map((y) => y[1])) : ''; }
 /* the phone's own replies (brain.js): which lines were used lately, and the hour of the day */
-let usedLines = null, picked = [];
-const mind = () => { if (!usedLines) { usedLines = kept('-said'); if (!Array.isArray(usedLines)) usedLines = []; } picked = []; return { used: usedLines, hour: new Date().getHours(), picked }; };
+let usedLines = null, picked = [], said = [];
+const mind = () => { if (!usedLines) { usedLines = kept('-said'); if (!Array.isArray(usedLines)) usedLines = []; } picked = []; said = []; return { used: usedLines, hour: new Date().getHours(), picked, said }; };
 /* the last reply remembers which lines it was made of, for the thumbs */
 const keepMind = () => { kept('-said', usedLines); };
-const thumbs = () => { const m = st.chat[st.chat.length - 1]; if (m && m.k && picked.length) m.l = picked.slice(0, 4); picked = []; };
+const thumbs = () => { const m = st.chat[st.chat.length - 1]; if (m && m.k && picked.length) { m.l = picked.slice(0, 4); const j = roastOf(m); if (j) m.j = j; } picked = []; said = []; };
+/* the punch line of this answer, if it is one to laugh about */
+function roastOf(m) {
+  const t = Brain.shareable(said), x = (m.rows || []).map((id) => st.tx.find((y) => y.id === id)).filter(Boolean).sort((a, b) => b.amt - a.amt)[0]; if (!t || Brain.worried(st) || (x && /^(Health|Family)$/.test(x.cat))) return null;
+  const you = st.chat.slice(0, -1).reverse().find((y) => !y.k), own = x && m.rows.length === 1 && you && you.text && you.text.length <= 26 && /\d/.test(you.text) ? you.text : '';
+  return x && x.name !== 'Expense' ? { t, n: Brain.short(x.name, 24).toLowerCase(), a: own || Brain.short(x.name, 16) + ', ' + K.fmt(x.amt) } : { t };
+}
 /* ---------- what it is told and taught, kept with the person's own records ---------- */
 const keepKnow = (f) => { const x = { id: K.uid(), text: f.text.slice(0, 140), k: f.k, w: f.w ? K.cap(f.w) : '', at: today() }; st.know = st.know.filter((y) => K.clean(y.text) !== K.clean(x.text) && !(f.k === 'save' && y.k === 'save' && K.clean(y.w) === K.clean(f.w))).concat(x).slice(-60); return x; };
 const teachWord = (a, b) => { delete st.words[a]; st.words[a] = b.slice(0, 120); };
@@ -197,20 +203,20 @@ let spokeIn = '', watch = null, thinking = 0, asked = false, halt = null;
 function send(text) {
   text = K.roman(text).trim(); if (!text) return;
   st.lang = K.lang(text) || spokeIn || st.lang; st.voice = st.lang === 'en' ? 'en-PK' : 'ur-PK'; spokeIn = ''; mine(text); thinking++; asked = false; save(); render(true);
-  setTimeout(async () => { picked = []; try { await reply(text); } finally { thumbs(); thinking--; save(); render(true); } }, AI && st.ai ? 30 : 380);
+  setTimeout(async () => { picked = []; said = []; try { await reply(text); } finally { thumbs(); thinking--; save(); render(true); } }, AI && st.ai ? 30 : 380);
 }
 const YES = /^(yes|yep|yeah|ok|okay|sure|do it|han|haan|haa|ha|hanji|haanji|han ji|haan ji|ji|ji haan|ji han|theek hai|kar do|kardo|kar de|confirm|pakka|bilkul)\b[ .!]*(kar do|kardo|kar de|ji|please|delete|hatao)?[.! ]*$/i, NO = /^(no|nope|nah|nahi|nahin|nai|na|rehne do|cancel|mat karo|chhoro|choro)\b[ .!]*(rehne do|mat karo)?[.! ]*$/i;
 async function reply(text) {
   /* "han" or "nahi" answers the buttons of the last message, like tapping them */
   const q = st.chat.slice(0, -1).reverse().find((x) => x.text), acts = q && q.k && q.acts;
   if (acts) {
-    const go = ['reset', 'restore', 'del', 'did', 'paybill'].includes(acts[0][1]) ? acts[0] : null, stop = acts.find((a) => a[1] === 'hide' || a[1] === 'nope');
+    const go = ['reset', 'restore', 'del', 'did', 'paybill', 'report'].includes(acts[0][1]) ? acts[0] : null, stop = acts.find((a) => a[1] === 'hide' || a[1] === 'nope');
     const pick = go && YES.test(text.trim()) ? go : go && stop && NO.test(text.trim()) ? stop : null;
     if (pick) { const n = st.chat.length; act(q, pick[1], pick[2]); if (st.chat.length === n) say(L('OK, nothing changed.', 'Theek hai, kuch nahi badla.')); return; }
   }
   const n = st.chat.length, r = await replyLocal(text);
   /* the record is already saved by the app; the AI only words the answer */
-  if (r && r !== 'talk' && st.chat.length > n && st.chat[n].ask) { const m = st.chat[n]; delete m.ask; if (!canAI()) return; if (AI && st.ai && !asked && navigator.onLine) { m.wait = 1; save(); render(true); } const a = await askAI(text, m.text); delete m.wait; if (a && noAsk(a.reply)) { m.text = noAsk(a.reply); picked = []; } }
+  if (r && r !== 'talk' && st.chat.length > n && st.chat[n].ask) { const m = st.chat[n]; delete m.ask; if (!canAI()) return; if (AI && st.ai && !asked && navigator.onLine) { m.wait = 1; save(); render(true); } const a = await askAI(text, m.text); delete m.wait; if (a && noAsk(a.reply)) { m.text = noAsk(a.reply); picked = []; said = []; } }
 }
 /* ---------- start again, with a way back ---------- */
 function askReset(only) {
@@ -309,6 +315,7 @@ function takenBack(text, r) {
 }
 async function replyLocal(text) {
   text = Brain.swap(text, st.words);
+  if (/^(meri |mera |my |monthly |kanjoos |last month |pichle mahine ki )*(report|wrapped)( dikhao| dikha do| do| share karo)?$/.test(K.clean(text))) { const off = !/last|pichl/.test(K.clean(text)) && reportOf(0) ? 0 : reportOf(-1) ? -1 : null; if (off !== null) { const q = reportOf(off); st.ctx = null; say(L(q.month + ': ' + q.n + ' times ' + q.name + '. Make a picture of it?', q.month + ': ' + q.n + ' dafa ' + q.name + '. Tasveer bana dun?'), { acts: [[L('Show my report', 'Report dikhao'), 'report', { d: K.cycle(st, today(), off).start }]] }); return 'talk'; } }
   if (Brain.danger(text)) { st.ctx = null; say(Brain.talk(text, null, st, today(), mind()).text); keepMind(); return 'talk'; }
   if (!(st.ctx && /^(amount|bill|billday|bills|salary|name|place|meal)$/.test(st.ctx.ask)) && !Brain.worried(st) && memory(text)) { st.ctx = null; return 'talk'; }
   const ctx = st.ctx;
@@ -526,6 +533,7 @@ function income(r) {
 }
 function act(m, a, p) {
   if (a === 'ask') { m.acts = null; return send(p); }
+  if (a === 'report') { for (let i = 0; i > -13; i--) if (K.cycle(st, today(), i).start === p.d) return openReport(i); return toast('That month is too far back.'); }
   if (a === 'teach') return teachSheet(p.t); if (a === 'know') return knowSheet();
   const acts = m.acts; m.acts = null; const x = p && p.id && st.tx.find((t) => t.id === p.id);
   if (a === 'use' && x) { x.use = p.u; say(p.u === 'save' ? L('Good choice. It is locked in savings.', 'Yeh hui na baat! Bachat mein band kar diye.') : L('OK, OK. ', 'Chalo theek hai. ') + leftLine()); }
@@ -796,7 +804,29 @@ function kbubble(m) {
 /* thumbs: more jokes like this, or never this one again */
 function rate(m) {
   const v = st.taste[m.l[0]] || 0, b = (n, label) => h('button', { class: 'th' + (v === n ? ' on' : ''), 'aria-label': label, 'aria-pressed': String(v === n), onclick: () => { m.l.forEach((k) => { if (v === n) delete st.taste[k]; else { delete st.taste[k]; st.taste[k] = n; } }); save(); render(); if (v !== n) toast(n > 0 ? L('More like this, then.', 'Theek hai, aise aur sunaunga.') : L('OK, not that one again.', 'Theek hai, yeh wali ab nahi.')); } }, ic(n > 0 ? 'up1' : 'dn1', 18));
-  return h('div', { class: 'ths' }, b(1, 'I like this reply'), b(-1, 'I do not like this reply'));
+  return h('div', { class: 'ths' }, b(1, 'I like this reply'), b(-1, 'I do not like this reply'), m.j && !N ? h('button', { class: 'pill shb', onclick: () => shareSheet(m.j) }, ic('send', 18), 'Share') : null);
+}
+/* ---------- the picture for friends (card.js draws it) ---------- */
+function shareSheet(j, rep) {
+  const amt = !rep && (j.a || Brain.hide(j.t) !== j.t); let skin = kept('-card') || 'y', show = false, file = null, turn = 0;
+  const c = h('canvas', { class: 'pic', width: '1080', height: '1920', role: 'img', 'aria-label': rep ? 'Your monthly report' : Brain.hide(j.t) }), go = h('button', { class: 'bigb shg', disabled: true, onclick: () => sendPic(file, rep) }, ic('send', 20), 'Share');
+  const draw = async () => { const me1 = ++turn; go.disabled = true; try { const b = await Card.draw(c, rep ? { skin, rep } : { skin, text: show ? j.t : Brain.hide(j.t), tag: show ? j.a : j.n }, WALLET); if (me1 !== turn || !b) return; file = new File([b], 'kanjoos.png', { type: 'image/png' }); go.disabled = false; } catch (e) { toast('The picture could not be made. Please try again.'); } };
+  const dots = h('div', { class: 'skins' }), dot = () => dots.replaceChildren(...[['y', 'Yellow', '#FFD02E'], ['k', 'Black', '#15171C'], ['w', 'White', '#FFFFFF']].map((x) => h('button', { class: skin === x[0] ? 'on' : '', 'aria-label': x[1], 'aria-pressed': String(skin === x[0]), onclick: () => { skin = x[0]; kept('-card', skin); dot(); draw(); } }, h('i', { style: 'background:' + x[2] })))); dot(); draw();
+  sheet(rep ? 'Share your report' : 'Share this insult', () => [c, dots, amt ? h('label', { class: 'amtsw' }, h('span', {}, 'Show the amount'), swI('Show the amount', false, (v) => { show = v; draw(); })) : null, go], 'Close');
+}
+async function sendPic(f, rep) {
+  if (!f) return; const d = { files: [f] };
+  /* some iPhone apps drop the picture when words come with it, so there it goes alone */
+  if (!iOS) d.text = (rep ? L('My Kanjoos report.', 'Meri Kanjoos report.') : L('My expense app insults me.', 'Yeh app meri be-izzati karti hai.')) + ' https://' + Card.LINK;
+  if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share(d); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  const u = URL.createObjectURL(f), a = h('a', { href: u, download: f.name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000); toast('Saved as a picture. Post it from your photos or downloads.');
+}
+const reportOf = (off) => { const r = N ? null : Brain.report(st, today(), off, st.lang === 'en'); return r && Object.assign(r, { title: st.lang === 'en' ? 'My ' + r.month + ' Kanjoos report' : r.month + ' ki Kanjoos report' }); };
+function openReport(off) { const r = reportOf(off); if (!r) return toast('Not enough written in that month yet.'); shareSheet(null, r); }
+/* in the first week of a month, offer the report of the month that ended, once */
+function monthly() {
+  if (!st.setup) return false; const c = K.cycle(st, today(), 0); if (st.nudged.report === c.start || K.diff(c.start, today()) > 6) return false; const r = reportOf(-1); if (!r) return false;
+  st.nudged.report = c.start; say(L('Your ' + r.month + ' report is ready. ' + r.n + ' times ' + r.name + '. Your friends should know.', r.month + ' ki report tayyar hai. ' + r.n + ' dafa ' + r.name + '. Doston ko bhi pata chalna chahiye.'), { acts: [[L('Show my report', 'Report dikhao'), 'report', { d: K.cycle(st, today(), -1).start }], [L('Not now', 'Abhi nahi'), 'hide']] }); return true;
 }
 function chatTab() {
   if (!st.chat.length && !busy) return h('div', { class: 'body' }, h('div', { class: 'hero' }, face(140), h('h1', {}, first() ? first() + ', what did you spend today?' : 'What did you spend today?'), h('div', { class: 'wrap' }, ['200 chai', '500 petrol', 'How can I save more?'].map((t) => h('button', { class: 'pill', onclick: () => { if (/afford|How/.test(t)) return send(t); const i = $('#say'); draft = t; render(); const j = $('#say'); j.focus({ preventScroll: true }); } }, t)))));
@@ -870,6 +900,7 @@ function monthTab() {
     if (cs.length) { box.append(h('div', { style: 'display:flex;gap:6px;height:' + (cs.length > 2 ? 126 : 110) + 'px' }, cs.slice(0, 2).map(blk))); if (cs.length > 5) box.append(h('div', { style: 'display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:-8px' }, cs.slice(2).map(pl)));
       else if (cs.length > 2) box.append(h('div', { style: 'display:flex;gap:6px;margin-top:-8px;min-height:78px' }, blk(cs[2]), cs.length > 3 ? h('div', { style: 'flex:' + cs[0][1] * 0.6 + ' 1 0;min-width:142px;display:flex;flex-direction:column;gap:6px' }, cs.slice(3).map(pl)) : null)); }
   }
+  if (reportOf(back)) box.append(h('button', { class: 'pill shb wide', onclick: () => openReport(back) }, ic('send', 18), 'Share ' + s.c.name + ' report'));
   const six = [5, 4, 3, 2, 1, 0].map((n) => K.summary(st, t, -n)), top = Math.max(1, ...six.map((x) => Math.max(x.any ? x.income : 0, x.spent)));
   box.append(h('div', { class: 'hist' }, h('div', { style: 'display:flex;justify-content:space-between;padding:0 4px;font-size:15px;line-height:20px' }, h('span', { class: 'b' }, 'Last 6 months'), h('span', { class: 'mut leg' }, h('i', { style: 'background:var(--inc)' }), 'Income', h('i', { style: 'background:var(--y)' }), 'Spent')),
     h('div', { class: 'bars' }, six.map((x, i) => h('button', { class: i - 5 === back ? 'on' : '', 'aria-label': x.c.name + ', income ' + q(x.any ? x.income : 0) + ', spent ' + q(x.spent), style: i && x.c.name === 'January' ? 'box-shadow:-1px 0 0 var(--line)' : '', onclick: () => goMonth(i - 5) }, h('span', { class: 'p' }, h('i', { style: 'height:' + (x.any ? x.income / top * 70 : 0) + 'px;background:' + (x.any ? 'var(--inc)' : 'var(--line)') }), h('i', { style: 'height:' + x.spent / top * 70 + 'px;background:' + (x.any ? 'var(--y)' : 'var(--line)') })), h('span', {}, x.c.name.slice(0, 3)))))));
@@ -1253,12 +1284,12 @@ if (window.visualViewport && !N) {
   let at = null; document.addEventListener('touchstart', (e) => { const t = e.touches[0]; at = [t.clientX, t.clientY]; }, { passive: true });
   document.addEventListener('touchend', (e) => { const el = e.target, t = e.changedTouches[0]; if (!iOS || !at || !typing(el) || el === document.activeElement || Math.abs(t.clientX - at[0]) + Math.abs(t.clientY - at[1]) > 12) return; e.preventDefault(); el.focus({ preventScroll: true }); }, { passive: false });
 }
-document.addEventListener('visibilitychange', () => { sync(); ping(document.hidden); if (!document.hidden) { edge(isDark(), true); pull(); const n = nudge(), r = reminder() || n; if (n) save(); if (!$('#layer').firstChild && document.activeElement.id !== 'say' && !['setup', 'allow'].includes(tab)) render(r); } });
+document.addEventListener('visibilitychange', () => { sync(); ping(document.hidden); if (!document.hidden) { edge(isDark(), true); pull(); const n = [nudge(), monthly()].some(Boolean), r = reminder() || n; if (n) save(); if (!$('#layer').firstChild && document.activeElement.id !== 'say' && !['setup', 'allow'].includes(tab)) render(r); } });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (!st.theme) render(); });
 addEventListener('storage', (e) => { if (e.key === KEY) { st = load(); shot = K.snap(st); render(); } });
 setInterval(() => { if (!document.hidden && reminder() && tab === 'chat' && !$('#layer').firstChild && document.activeElement.id !== 'say') render(true); }, 30000);
 window.goBack = () => { if (shutDrawer) { shutDrawer(); return true; } if ($('#layer').firstChild) { $('#layer').replaceChildren(); return true; } if (st.setup && (tab === 'data' || tab === 'priv')) { tab = 'set'; render(); return true; } if (st.setup && tab === 'month' && pick) { pick = ''; render(); return true; } if (st.setup && tab !== 'chat') { tab = 'chat'; back = 0; pick = ''; render(true); return true; } return false; };
-try { if (st.setup) repairDue(); shot = st.setup ? K.snap(st) : null; reminder(); if (nudge()) save(); render(true); pull(); moved(); landed().catch(() => { logging = false; render(); toast('That login did not finish. Please try again.'); }); sync(); ping(); nameOnce(); offerOnce(); } catch (e) {
+try { if (st.setup) repairDue(); shot = st.setup ? K.snap(st) : null; reminder(); if ([nudge(), monthly()].some(Boolean)) save(); render(true); pull(); moved(); landed().catch(() => { logging = false; render(); toast('That login did not finish. Please try again.'); }); sync(); ping(); nameOnce(); offerOnce(); } catch (e) {
   /* never leave a blank screen */
   $('#app').replaceChildren(h('div', { class: 'body', style: 'justify-content:center;text-align:center;padding:24px' }, h('div', {}, 'Kanjoos could not open this screen. Your records are safe.'), h('button', { class: 'bigb', onclick: () => location.reload() }, 'Open again')));
 }

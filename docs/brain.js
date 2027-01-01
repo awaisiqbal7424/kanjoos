@@ -12,7 +12,7 @@ function line(o, id, list, v) {
   const l = typeof list[0] === 'string' ? [list] : list, T = o.taste || {}, all = l.map((x, i) => i), keep = all.filter((i) => T[id + i] !== -1), ok = keep.length ? keep : all;
   /* lines they liked come back sooner, lines they did not like stay away */
   const at = (i) => { const a = o.used.lastIndexOf(id + i); return T[id + i] === 1 && a >= 0 && o.used.length - a > 25 ? -1 : a; }, low = Math.min(...ok.map(at)), free = ok.filter((i) => at(i) === low);
-  const i = free[Math.abs(o.seed * 7 + id.length) % free.length]; o.used.push(id + i); if (o.picked && !/^(L-|left|many)/.test(id)) o.picked.push(id + i); if (o.used.length > 160) o.used.splice(0, o.used.length - 160);
+  const i = free[Math.abs(o.seed * 7 + id.length) % free.length]; o.used.push(id + i); if (o.picked && !/^(L-|left|many)/.test(id)) o.picked.push(id + i); if (o.said) o.said.push([id, fill(l[i][o.en ? 0 : 1], v)]); if (o.used.length > 160) o.used.splice(0, o.used.length - 160);
   return fill(l[i][o.en ? 0 : 1], v);
 }
 const fill = (t, v) => t.replace(/\{(\w+)\}/g, (m, k) => v && v[k] !== undefined ? String(v[k]) : m);
@@ -315,6 +315,32 @@ function whatIf(raw, t, st, today, F, o) {
 /* when nothing fits and there is no AI: still a useful answer, never an error */
 const miss = (st, today, opt) => { const o = opts(st, opt); return line(o, 's-miss', say.miss, { news: news(st, today, o) }); };
 
+/* ---------- what may go into a picture for friends ---------- */
+/* only the punch line, never health, a death, charity, family, cigarettes or how much money is left */
+const SHOW = /^(p-(?!sick|loss|give|fam|smoke)\w+|none|small|mid|big|s-(joke|rude|love|bored|want|age|haha))$/, PRIVATE = /^(sick|loss|give|fam|smoke)$/;
+const shareable = (said) => { const x = (said || []).find((y) => SHOW.test(y[0]) && y[1].length <= 190 && !(/^s-/.test(y[0]) && /\d/.test(y[1]))); return x ? x[1] : ''; };
+/* a long name is cut between words */
+const short = (n, max) => { let t = String(n).split(',')[0].trim(); while (t.length > max && t.includes(' ')) t = t.slice(0, t.lastIndexOf(' ')); return t.slice(0, max); };
+const hide = (t) => String(t).replace(/Rs\s?-?\d[\d,.]*\d|Rs\s?\d/g, 'Rs \u2022\u2022\u2022\u2022');
+const VERDICT = {
+  chai: ['You are not a person, you are a dhaba.', 'Tum insaan nahi, dhaba ho.'], coffee: ['The cafe should put your name on the door.', 'Cafe wale tumhare naam ka board laga dein.'],
+  order: ['The rider is family now.', 'Rider ab ghar ka fard hai.'], fast: ['Your kitchen has filed a missing person report.', 'Ghar ke kitchen ne gumshudgi ki report likhwa di hai.'],
+  desi: ['The waiter cries when you take a day off.', 'Jis din na jao, waiter rota hai.'], sweet: ['The mithai wala calls you beta.', 'Mithai wala tumhe beta kehta hai.'],
+  snack: ['The shop runs on you alone.', 'Khokha sirf tumhari wajah se chal raha hai.'], fuel: ['You do not own a car, you adopted one.', 'Gaari rakhi nahi, god li hui hai.'],
+  ride: ['The captain knows your life story.', 'Captain ko tumhari poori kahani pata hai.'], car: ['You are paying the mechanic\'s school fees.', 'Mechanic ke bachon ki fees tum de rahe ho.'],
+  wear: ['The cupboard has asked for a second cupboard.', 'Almari ne apne liye almari maang li hai.'], tech: ['Your gadgets have gadgets.', 'Tumhare gadgets ke bhi gadgets hain.'],
+  fun: ['Life is a picnic, and I am the one paying.', 'Zindagi picnic hai, aur paise main de raha hoon.'], groom: ['The mirror is happy. I am not.', 'Aaina khush hai, main nahi.'],
+  load: ['You talk, I suffer.', 'Baatein tumhari, nuqsan mera.'], home: ['At least somebody is cooking.', 'Chalo, koi to ghar pe paka raha hai.']
+};
+/* how many times things were bought in one month, for the report. No amounts at all. null = too little to laugh about */
+function report(st, today, back, en) {
+  const s = K.summary(st, today, back), by = {};
+  for (const x of s.tx) { const p = (packOf(x.name) || [])[0] || ''; if (x.t !== 'out' || x.src === 'setup' || x.bill || x.name === 'Expense' || /^(Bills|Health|Family)$/.test(x.cat) || PRIVATE.test(p) || /^(bill|fees)$/.test(p)) continue; const k = K.clean(x.name); (by[k] = by[k] || { name: short(x.name, 22), n: 0, p }).n++; }
+  const l = Object.values(by).sort((a, b) => b.n - a.n), t = l[0]; if (!t || t.n < 3 || worried(st)) return null;
+  const more = l.slice(1, 3).filter((x) => x.n > 1).map((x) => x.n + (en ? ' times ' : ' dafa ') + x.name.toLowerCase());
+  return { month: s.c.name, n: t.n, name: t.name.toLowerCase(), line: (VERDICT[t.p] || ['This is not a habit any more, it is a job.', 'Yeh aadat nahi, naukri hai.'])[en ? 0 : 1], more: more.join(', ') + (more.length ? ',' : ''), end: en ? '0 times shame.' : '0 dafa sharam.' };
+}
+
 /* is this message simple enough to be written down without the AI reading it first? */
 const ODD = /\?|\b(agar|if|shayad|maybe|nahi|nai|not|didn t|wapas|return\w*|udhar|udhaar|lend|borrow\w*|qarz|advance|soch\w*|chahiye|chahta|chahti|want|need|plan\w*|k[a]?rn[iae]|krn[iae]|len[iae]y?|den[iae]y?|lun|dun|kal ke liye|mile|milay|milega|us mein|is mein|jis mein|including|total|kul|each|har ek|fi|per head|split|aadha|half|bach\w*|discount)\b/;
 function simple(text, items, st) {
@@ -322,6 +348,6 @@ function simple(text, items, st) {
   if (ODD.test(t) || t.split(' ').length > 6 + items.length * 6) return false; return items.every((x) => x.name !== 'Expense' ? K.clean(x.name).split(' ').length <= 3 && known(x) : items.length === 1);
 }
 const danger = (t) => DANGER.test(K.clean(t)) || DANGER.test(plain(t));
-root.Brain = { takeBack, joked, remember, recall, forgetWhat, taught, swap, mask, danger, worried, spend, talk, news, miss, tail, simple, facts, plain, packOf, notices };
+root.Brain = { shareable, short, hide, report, takeBack, joked, remember, recall, forgetWhat, taught, swap, mask, danger, worried, spend, talk, news, miss, tail, simple, facts, plain, packOf, notices };
 if (typeof module !== 'undefined') module.exports = root.Brain;
 })(typeof window !== 'undefined' ? window : globalThis);

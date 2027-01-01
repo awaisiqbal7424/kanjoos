@@ -156,3 +156,9 @@ div.drawer{position:absolute;left:0;top:0;bottom:0;width:min(88vw,400px);transfo
 .yp{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.yp .pill{min-width:84px;font-weight:600}.yp .add{display:flex;align-items:center;justify-content:center;gap:5px;background:none;color:var(--mut);font-weight:500}
 .hist .b12 button{font-size:12px}.hist .b12 .p{gap:2px}.hist .b12 .p i{width:7px}.hist .b12 button:disabled{opacity:.5}.pill.past{flex:1 1 0;min-height:50px;border-radius:25px;font-weight:600;padding:8px 10px}
 @media (max-width:359px){.two .cap{font-size:14px;padding:10px 8px 10px 12px;gap:3px}.two{gap:5px}}
+
+/* sharing an insult or the monthly report */
+.shb{display:flex;align-items:center;justify-content:center;gap:8px;margin-left:auto}.shb.wide{margin:0;width:100%;min-height:50px;border-radius:25px;font-weight:600}
+.pic{display:block;align-self:center;width:auto;height:min(423px,46vh);aspect-ratio:9/16;border-radius:22px;box-shadow:0 0 0 1px var(--line)}
+.skins{display:flex;justify-content:center;gap:6px}.skins button{width:44px;height:44px;border-radius:22px;display:flex;align-items:center;justify-content:center}.skins .on{box-shadow:inset 0 0 0 2.5px var(--fg)}.skins i{width:32px;height:32px;border-radius:16px;box-shadow:inset 0 0 0 1px rgba(127,127,127,.35)}
+.amtsw{display:flex;align-items:center;justify-content:space-between;padding:0 4px;min-height:44px}.shg{display:flex;align-items:center;justify-content:center;gap:10px}.shg:disabled{opacity:.5}
