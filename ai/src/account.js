@@ -52,7 +52,9 @@ export async function person(jwt, nonce, id) {
   return { sub: String(p.sub), name: String(p.given_name || p.name || '').slice(0, 40), email: p.email_verified === true ? String(p.email || '').slice(0, 120) : '' };
 }
 
-const OPS = ['in', 'pull', 'push', 'out', 'gone', 'ping', 'forget', 'stats'];
+const OPS = ['in', 'pull', 'push', 'out', 'gone', 'ping', 'forget', 'stats', 'teach', 'lessons', 'lessondone'];
+/* numbers, links and addresses are taken out here too, whatever the app sent */
+const bare = (t) => String(t || '').normalize('NFC').replace(/\S+@\S+|(https?:\/\/|www\.)\S+/gi, '').replace(/[\d\u0660-\u0669\u06f0-\u06f9][\d\u0660-\u0669\u06f0-\u06f9.,-]*/g, '#').replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
 const owner = async (email, env) => { const o = env.OWNER_ID || OWNER; return !!o && !!email && (await sha('owner:' + email.toLowerCase())) === o; };
 export async function account(req, env, send, op) {
   if (!OPS.includes(op) || !env.ACCOUNT) return send({ error: 'not found' }, 404);
@@ -60,11 +62,12 @@ export async function account(req, env, send, op) {
   if (!b || typeof b !== 'object') return send({ error: 'bad request' }, 400);
   try {
     const ask = async (ns, name, m) => { const r = await ns.get(ns.idFromName(name)).fetch('https://account/', { method: 'POST', body: JSON.stringify(m) }); return [r.status, await r.json()]; };
-    if (op === 'ping' || op === 'forget' || op === 'stats') {
+    if (op === 'teach') { const text = bare(b.text); if (!env.STATS) return send({ error: 'not found' }, 404); if (text.length < 2) return send({ error: 'bad request' }, 400); return send((await ask(env.STATS, 'all', { op, text, means: bare(b.means), lang: b.lang === 'en' ? 'en' : 'ur' }))[1]); }
+    if (['ping', 'forget', 'stats', 'lessons', 'lessondone'].includes(op)) {
       if (!env.STATS) return send({ error: 'not found' }, 404);
       const dev = /^[0-9a-f]{32}$/.test(b.id || '') ? 'd' + b.id : '', t = /^([0-9a-f]{64})\.([0-9a-f]{64})$/.exec(b.token || ''); let who = null;
       if (b.token) { const r = t ? await ask(env.ACCOUNT, t[1], { op: 'who', key: t[2] }) : [401]; if (r[0] !== 200) return send({ error: 'login' }, 401); who = r[1]; }
-      if (op === 'stats') return who && (await owner(who.email, env)) ? send((await ask(env.STATS, 'all', { op }))[1]) : send({ error: 'not allowed' }, 403);
+      if (op === 'stats' || op === 'lessons' || op === 'lessondone') return who && (await owner(who.email, env)) ? send((await ask(env.STATS, 'all', { op, k: String(b.k || '') }))[1]) : send({ error: 'not allowed' }, 403);
       if (!dev && !who) return send({ error: 'bad request' }, 400); const acc = who ? 'a' + t[1] : '';
       if (op === 'forget') return send((await ask(env.STATS, 'all', { op, ids: [dev, acc].filter(Boolean) }))[1]);
       return send((await ask(env.STATS, 'all', { op, id: acc || dev, was: acc && dev ? dev : '', name: nice(b.name), login: !!who, wrote: Math.min(500, Math.max(0, Math.round(Number(b.wrote)) || 0)) }))[1]);

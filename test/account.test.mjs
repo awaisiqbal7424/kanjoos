@@ -30,6 +30,9 @@ test('counts people once, and only the owner can look', async () => {
   let s = (await go('stats', { token: own.token }))[1]; eq([s.total, s.today, s.login, s.days[13].slice(1), s.people.map((p) => p.name).sort()], [3, 3, 0, [3, 5], ['', 'Ali', 'سارہ']]); ok(!JSON.stringify(s).includes(id('a')));
   /* the same phone logs in: still one person */
   await go('ping', { id: id('a'), token: other.token, name: 'Ali' }); s = (await go('stats', { token: own.token }))[1]; eq([s.total, s.login, s.days[13][1]], [3, 1, 3]);
+  /* teaching: no numbers or links are kept, and only the owner can read or remove */
+  eq((await go('teach', { text: 'scene on 0300-1234567 www.x.pk', means: 'kitne 500 bache', lang: 'ur' }))[0], 200); await go('teach', { text: 'scene on 99 ', means: 'kitne 7 bache' }); eq((await go('teach', { text: '' }))[0], 400); eq((await go('lessons', { token: other.token }))[0], 403); eq((await go('lessons', {}))[0], 403);
+  let t = (await go('lessons', { token: own.token }))[1].list; eq(t.map((x) => [x.text, x.means, x.n]), [['scene on #', 'kitne # bache', 2]]); eq((await go('lessondone', { token: other.token, k: t[0].k }))[0], 403); await go('lessondone', { token: own.token, k: t[0].k }); eq((await go('lessons', { token: own.token }))[1].list, []);
   await go('gone', { token: other.token }); await go('forget', { id: id('b') }); eq((await go('stats', { token: own.token }))[1].total, 1);
   /* later days */
   const at = async (n) => box.fetch(new Request('https://a/', { method: 'POST', body: JSON.stringify({ op: 'ping', id: 'd' + id('c'), name: 'Sara', wrote: 0, at: Date.now() + n * 86400000 }) })); await at(1); await at(8); await at(8);

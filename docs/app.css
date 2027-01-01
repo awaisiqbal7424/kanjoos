@@ -146,3 +146,6 @@ div.drawer{position:absolute;left:0;top:0;bottom:0;width:min(88vw,400px);transfo
 .cf{display:flex;gap:10px;padding:12px 16px calc(14px + env(safe-area-inset-bottom))}.cf .pill{flex:1 1 0;min-height:54px;border-radius:27px;justify-content:center;text-align:center;font-weight:600}
 /* while speaking, the box grows and the words are written on top */
 .comp .sec{display:none;flex:1 1 0;color:var(--mut);font-size:15px}.comp form.say{height:auto;flex-wrap:wrap;padding:12px 10px 10px;row-gap:8px}.say .heard{order:-1;flex:1 0 100%;display:block;height:auto;max-height:120px;line-height:24px;font-size:17px;white-space:normal;overflow:hidden;padding:0 8px;text-align:left}.say .sec{display:block}
+
+/* thumbs under the newest reply */
+.ths{display:flex;gap:0;margin:-4px 0 0 -13px}.th{width:44px;height:44px;border-radius:22px;display:flex;align-items:center;justify-content:center;color:var(--mut);background:none}.th.on{color:var(--fg);background:var(--soft)}

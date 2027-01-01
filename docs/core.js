@@ -30,7 +30,7 @@ const diff = (a, b) => Math.round((toDate(b) - toDate(a)) / 864e5);
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
-function fresh() { return { v: 1, setup: false, theme: '', income: 80000, goal: 20000, payday: 1, tx: [], plans: {}, chat: [], learn: {}, remind: { on: true, time: '21:30' }, lastRemind: '', calc: { save: 20000, years: 5, rate: 12, price: 650, times: 3 }, apps: {}, voice: 'ur-PK', lang: 'ur', extras: [], bills: [], limit: 0, log: [], nudged: {}, old: [] }; }
+function fresh() { return { v: 1, setup: false, theme: '', income: 80000, goal: 20000, payday: 1, tx: [], plans: {}, chat: [], learn: {}, remind: { on: true, time: '21:30' }, lastRemind: '', calc: { save: 20000, years: 5, rate: 12, price: 650, times: 3 }, apps: {}, voice: 'ur-PK', lang: 'ur', extras: [], bills: [], limit: 0, log: [], nudged: {}, old: [], know: [], words: {}, taste: {} }; }
 
 /* The month runs from payday to payday. offset 0 is now, -1 the one before. */
 function paydayIn(y, m, p) { const last = new Date(y, m + 1, 0).getDate(); return new Date(y, m, Math.min(p, last)); }
@@ -580,6 +580,10 @@ function valid(o) {
   s.tx = o.tx.filter((x) => x && ['out', 'in', 'save', 'pay'].includes(x.t) && isFinite(x.amt) && x.amt > 0 && /^\d{4}-\d{2}-\d{2}$/.test(x.d)).map((x) => ({ id: String(x.id || uid()), t: x.t, amt: Number(x.amt), name: String(x.name || '').slice(0, 60), cat: x.t === 'out' ? (CATS.includes(x.cat) ? x.cat : 'Other') : undefined, d: x.d, src: String(x.src || ''), kind: x.kind, use: x.use, bill: x.bill ? String(x.bill) : undefined, rc: x.rc ? String(x.rc).slice(0, 80) : undefined, items: Array.isArray(x.items) ? x.items.filter((y) => Array.isArray(y) && isFinite(y[2])).slice(0, 70).map((y) => [String(y[0]).slice(0, 48), Number(y[1]) || 0, Number(y[2])]) : undefined }));
   const A = (v) => Array.isArray(v) ? v : []; s.limit = N(s.limit, 0, 0, 1e8); s.nudged = o.nudged && typeof o.nudged === 'object' ? o.nudged : {};
   s.bills = A(o.bills).filter((x) => x && isFinite(x.amt) && x.amt > 0).map((x) => ({ id: String(x.id || uid()), name: String(x.name || 'Bill').slice(0, 40), amt: Number(x.amt), day: Math.round(N(x.day, 0, 0, 31)), dup: !!x.dup, from: /^\d{4}-\d{2}-\d{2}$/.test(x.from) ? x.from : '' }));
+  /* what it was told and taught: facts, own words, and which jokes they like */
+  s.know = A(o.know).filter((x) => x && typeof x.text === 'string' && x.text).slice(-60).map((x) => ({ id: String(x.id || uid()), text: x.text.slice(0, 140), k: ['save', 'like', 'day'].includes(x.k) ? x.k : '', w: String(x.w || '').slice(0, 40), at: String(x.at || '') }));
+  const O = (v, f) => { const r = {}; if (v && typeof v === 'object' && !Array.isArray(v)) Object.keys(v).slice(-300).forEach((k) => { const y = f(v[k]); if (y && k.length < 90 && k !== '__proto__') r[k] = y; }); return r; };
+  s.words = O(o.words, (x) => typeof x === 'string' ? x.slice(0, 120) : ''); s.taste = O(o.taste, (x) => x === 1 || x === -1 ? x : 0);
   s.old = A(o.old).filter((x) => x && Array.isArray(x.m)).slice(-40).map((x) => ({ at: Number(x.at) || 0, title: String(x.title || 'Chat').slice(0, 60), m: x.m.filter((y) => y && typeof y.text === 'string').slice(-60).map((y) => ({ k: y.k ? 1 : undefined, secret: y.secret ? 1 : undefined, text: y.text.slice(0, 2000), d: String(y.d || ''), rows: Array.isArray(y.rows) ? y.rows.map(String).slice(0, 12) : undefined })) }));
   if (o.trash && o.trash.data && Array.isArray(o.trash.data.tx)) s.trash = { at: Number(o.trash.at) || 0, data: o.trash.data }; else delete s.trash;
   s.log = A(o.log).filter((x) => x && isFinite(x.at)).slice(-1000).map((x) => ({ at: Number(x.at), what: String(x.what || '').slice(0, 80), from: String(x.from || '').slice(0, 40), to: String(x.to || '').slice(0, 40) }));
@@ -596,7 +600,7 @@ function strip(st) {
 }
 /* base is the copy both sides last agreed on. Whatever only one side changed is taken; if both changed it, this phone wins */
 function merge(base, mine, theirs) {
-  const eq = (a, b) => same(a) === same(b), KEYS = { tx: (x) => x.id, bills: (x) => x.id, extras: (x) => x.id, old: (x) => x.at + x.title, log: (x) => x.at + x.what + x.to }, out = {};
+  const eq = (a, b) => same(a) === same(b), KEYS = { tx: (x) => x.id, bills: (x) => x.id, extras: (x) => x.id, know: (x) => x.id, old: (x) => x.at + x.title, log: (x) => x.at + x.what + x.to }, out = {};
   const pick = (b, m, t) => eq(m, t) || !eq(m, b) ? (m === undefined && !eq(t, b) ? t : m) : t;
   if (!base) base = {}; const first = !base.tx;
   for (const k of new Set(Object.keys(theirs).concat(Object.keys(mine)))) {
@@ -605,7 +609,7 @@ function merge(base, mine, theirs) {
       const map = (l) => new Map((l || []).map((x) => [KEYS[k](x), x])), B = map(b), M = map(m), T = map(t); out[k] = [];
       for (const i of new Set([...T.keys(), ...M.keys()])) { const v = pick(B.get(i), M.get(i), T.get(i)); if (v !== undefined) out[k].push(v); }
       if (k === 'old' || k === 'log') out[k].sort((x, y) => x.at - y.at);
-    } else if (k === 'plans' || k === 'nudged' || k === 'learn') {
+    } else if (k === 'plans' || k === 'nudged' || k === 'learn' || k === 'words' || k === 'taste') {
       out[k] = {}; for (const i of new Set(Object.keys(t || {}).concat(Object.keys(m || {})))) { const v = pick((b || {})[i], (m || {})[i], (t || {})[i]); if (v !== undefined) out[k][i] = v; }
     } else if (k !== 'chat') out[k] = first ? (t === undefined ? m : t) : pick(b, m, t);
   }

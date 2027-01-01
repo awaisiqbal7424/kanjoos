@@ -30,3 +30,21 @@ test('mahina nikal jayega asks about the month, and har month is Roman Urdu', ()
   const s = person('ur'); eq(K.parse('mahina nikal jayega?', s, T).do, 'forecast'); eq(K.parse('chai nikal do', s, T).do, 'delete'); ok(K.lang('committee 20000 har month') !== 'en');
   s.put('Petrol', 3000, '2027-01-19'); const used = [], l = [1, 2, 3].map(() => B.news(s, '2027-02-01', { used })); eq(new Set(l).size, 3); ok(l.some((x) => /Pichle mahine/.test(x)), l.join('|'));
 });
+
+test('learning: what to remember, what to forget, own words', () => {
+  const r = (t) => { const f = B.remember(t); return f && (f.no ? 'no' : [f.k, f.w]); };
+  eq(r('yaad rakhna main friday ko bahar khata hoon'), ['day', '']); eq(r('main friday ko bahar khata hoon'), ['day', '']); eq(r('gaari ke liye bacha raha hoon'), ['save', 'gaari']); eq(r('i am saving for a car'), ['save', 'car']); eq(r('mujhe karahi bohat pasand hai'), ['like', 'karahi']); eq(r('remember my committee ends in june'), ['', '']);
+  eq(r('yaad rakhna mera pin 4455 hai'), 'no'); eq(r('remember my account 0123 4567 8901 23'), 'no');
+  for (const t of ['burger 900', 'friday ko kitna kharch hua?', 'i love you', 'kya yaad hai', 'salam', 'friday ko 500 ki chai pi', 'gaari ke liye 500000 bacha raha hoon']) eq(r(t), null, t);
+  eq(B.taught('sutta matlab cigarette'), ['sutta', 'cigarette']); eq(B.taught('scene on ka matlab hai kitne paise bache hain'), ['scene on', 'kitne paise bache hain']); for (const t of ['kya matlab', 'is ka matlab kya hai', 'matlab kya', 'mera matlab chai 50', 'iska matlab nahi pata']) eq(B.taught(t), null, t);
+  const w = { dhuan: 'cigarette', 'scene on': 'kitne paise bache hain' }; eq(B.swap('dhuan 200', w), 'cigarette 200'); eq(B.swap('Scene on?', w), 'kitne paise bache hain'); eq(B.swap('burger 900', w), 'burger 900'); eq(B.swap('chai 1,200 aur dhuan 50', w), 'chai 1,200 aur cigarette 50');
+  eq(B.mask('Awais ne 0300-1234567 pe 5,000 bheje a@b.com https://x.y', 'Awais Iqbal'), '... ne # pe # bheje'); ok(B.recall('tumhe mere bare mein kya pata hai')); ok(!B.recall('kya pata hai')); eq(B.forgetWhat('bhool jao gaari'), 'gaari'); eq(B.forgetWhat('forget it'), '');
+});
+test('learning: hello on that day brings it up', () => { const s = person('ur', { know: [{ id: '2', text: 'main wednesday ko bahar khata hoon', k: 'day', w: '' }] }); ok(B.talk('salam', { do: 'hello' }, s, T, { used: [], hour: 14 }).text.endsWith('"main wednesday ko bahar khata hoon".')); });
+test('learning: it is used, kept, synced, and jokes can be rated', () => {
+  const s = person('ur', { know: [{ id: '1', text: 'gaari ke liye bacha raha hoon', k: 'save', w: 'Gaari' }], words: { dhuan: 'cigarette' }, taste: {} });
+  ok(/Gaari/.test(B.spend(s, T, [s.put('Shoes', 2000)], { used: [], hour: 14 }).text)); ok(!/Gaari/.test(B.spend(s, T, [s.put('Dawai', 2000)], { used: [], hour: 14 }).text));
+  for (let i = 0; i < 4; i++) s.taste['p-chai' + i] = -1; for (let i = 0; i < 6; i++) { const picked = []; B.spend(s, T, [s.put('Chai', 50)], { used: [], hour: 14, picked, seed: i }); ok(picked.includes('p-chai4'), picked.join()); }
+  const v = K.valid(JSON.parse(JSON.stringify(s))); eq([v.know.length, v.words.dhuan, v.taste['p-chai0']], [1, 'cigarette', -1]); eq(K.valid(Object.assign({}, s, { know: 'x', words: [1], taste: { a: 7 } })).know, []);
+  const a = K.strip(s), b = K.strip(s); a.words.x = 'chai'; b.know = []; const m = K.merge(K.strip(s), a, b); eq([m.words.x, m.know.length], ['chai', 0]);
+});

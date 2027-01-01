@@ -9,12 +9,44 @@ const sum = (l) => l.reduce((a, x) => a + x.amt, 0), r10 = (n) => Math.max(0, Ma
 /* ---------- picking a line that was not used lately ---------- */
 /* o.used is a list of short ids, newest last. It is changed here and kept by the app */
 function line(o, id, list, v) {
-  const l = typeof list[0] === 'string' ? [list] : list, n = l.length, at = l.map((x, i) => o.used.lastIndexOf(id + i)), low = Math.min(...at), free = at.map((x, i) => [x, i]).filter((x) => x[0] === low).map((x) => x[1]);
-  const i = free[Math.abs(o.seed * 7 + id.length) % free.length]; o.used.push(id + i); if (o.used.length > 160) o.used.splice(0, o.used.length - 160);
+  const l = typeof list[0] === 'string' ? [list] : list, T = o.taste || {}, all = l.map((x, i) => i), keep = all.filter((i) => T[id + i] !== -1), ok = keep.length ? keep : all;
+  /* lines they liked come back sooner, lines they did not like stay away */
+  const at = (i) => { const a = o.used.lastIndexOf(id + i); return T[id + i] === 1 && a >= 0 && o.used.length - a > 25 ? -1 : a; }, low = Math.min(...ok.map(at)), free = ok.filter((i) => at(i) === low);
+  const i = free[Math.abs(o.seed * 7 + id.length) % free.length]; o.used.push(id + i); if (o.picked && !/^(L-|left|many)/.test(id)) o.picked.push(id + i); if (o.used.length > 160) o.used.splice(0, o.used.length - 160);
   return fill(l[i][o.en ? 0 : 1], v);
 }
 const fill = (t, v) => t.replace(/\{(\w+)\}/g, (m, k) => v && v[k] !== undefined ? String(v[k]) : m);
-const opts = (st, o) => Object.assign({ used: [], seed: st.chat.length + st.tx.length, hour: 13, en: st.lang === 'en' }, o);
+const opts = (st, o) => Object.assign({ used: [], seed: st.chat.length + st.tx.length, hour: 13, en: st.lang === 'en', taste: st.taste }, o);
+
+/* ---------- what it is told and taught ---------- */
+const DAYS = [['sunday', 'itwar', 'itwaar'], ['monday', 'peer', 'somwar'], ['tuesday', 'mangal'], ['wednesday', 'budh'], ['thursday', 'jumerat', 'jumeraat'], ['friday', 'juma', 'jumma', 'jummay', 'jume'], ['saturday', 'hafte ke din', 'sanichar']];
+const dayOf = (t) => { const c = ' ' + K.clean(t).replace(/[^a-z ]/g, ' ') + ' '; return DAYS.findIndex((l) => l.some((w) => c.includes(' ' + w + ' ') || c.includes(' ' + w + 's '))); };
+const SECRET = /\b(password|pass ?code|pin|otp|cvv|iban)\b|\d[\d -]{7,}\d/i;
+/* "yaad rakhna ke ...", "car ke liye bacha raha hoon", "mujhe karahi pasand hai", "main friday ko bahar khata hoon" */
+function remember(text) {
+  const raw = String(text).replace(/\s+/g, ' ').trim().replace(/[.!]+$/, ''), t = K.clean(raw); if (/\?|^(kya|what|do you|tumhe|kitn)/i.test(raw)) return null; let m;
+  if ((m = /^(?:(?:yeh?|ye) )?(?:yaad rakh(?:na|o|lo|ho| lo)?|remember(?: this| that)?|don'?t forget)[,: ]+(?:ke |that )?(.{4,140})$/i.exec(raw)) || (m = /^(.{4,140}?),? (?:yeh? )?yaad rakh(?:na|o|lo| lo)$/i.exec(raw))) { if (SECRET.test(m[1])) return { no: 1 }; const in2 = remember(m[1]); return in2 && !in2.no ? in2 : { text: m[1], k: dayOf(m[1]) >= 0 ? 'day' : '', w: '' }; }
+  if (/\d/.test(t) || t.split(' ').length > 14) return null;
+  if ((m = /^(?:main |mein |mai |i am |i'm |im |hum )?(.{2,40}?) ke liye (?:paise |paisa )?(?:bacha|jama kar|jod|save kar) (?:raha|rahi|rahe)/.exec(t)) || (m = /\bsaving (?:up |money )?for (?:a |an |my |the )?(.{2,40})$/.exec(t))) { const w = m[1].replace(/^(apn[iea]|nayi|naya|ek|aik) /, (x) => /nay/.test(x) ? x : ''); return { text: raw, k: 'save', w }; }
+  if ((m = /^(?:mujhe|muje|mujhy) (.{2,30}?) (?:bohat |bht |bohot |boht )?pasand (?:hai|hain|hy|he)/.exec(t)) || (m = /^i (?:really )?(?:like|love) (?!you|this|it|that|u\b)(.{2,30})$/.exec(t))) return { text: raw, k: 'like', w: m[1].replace(/ (bohat|bht|bohot|boht)$/, '') };
+  if (dayOf(t) >= 0 && /\b(har|every|on)\b|\b(hoon|hun|hu|hota|hoti|hote)\b/.test(t) && /\b(main|mein|i|hum|we|mera|meri|my|mere)\b/.test(t)) return { text: raw, k: 'day', w: '' };
+  return null;
+}
+const recall = (text) => /\b(kya (kya )?(yaad|pata) hai|kya jante ho|kya janti ho|what do you (know|remember)|mere bare mein (kya|batao))\b/.test(K.clean(text)) && /\b(mere|mera|meri|mujh\w*|tumhe|tumhein|tumko|you|me)\b/.test(K.clean(text));
+const forgetWhat = (text) => { const m = /^(?:bhool jao|bhul jao|forget)(?: that| about| ke)? (.{2,80})$/.exec(K.clean(text)) || /^(.{2,80}) (?:bhool jao|bhul jao)$/.exec(K.clean(text)); return m && !/^(it|isay|yeh|usay|chhoro|acha|ok|everything|sab)$/.test(m[1]) ? m[1] : ''; };
+/* "sutta matlab cigarette", "scene on means how much is left" */
+function taught(text) {
+  const m = /^(.{2,40}?) (?:ka |ki |ke )?(?:matlab|means|mtlb)(?: hai| hy| hota hai| ye hai| yeh hai)?[:,]? (.{2,100})$/i.exec(String(text).replace(/["“”']/g, '').replace(/\s+/g, ' ').trim()); if (!m || /\?/.test(text)) return null;
+  const a = plain(m[1]), b = m[2].replace(/ (hai|hy|hota hai)[.!]*$/i, '').trim(); if (!a || /\d/.test(a) || a.split(' ').length > 4 || /^(is|iska|is ka|us|uska|us ka|kya|what|that|it|this|yeh|ye|mera|matlab|acha|haan|nahi|i|jis|jiska)\b/.test(a) || /^(kya|what|samajh|pata)\b/i.test(b) || a === plain(b)) return null; return [a, b];
+}
+/* own words are changed to what they mean before anything else reads the message */
+function swap(text, words) {
+  const ks = Object.keys(words || {}); if (!ks.length) return text; const t = plain(text); if (words[t]) return words[t];
+  let o = ' ' + String(text).trim().replace(/\s+/g, ' ') + ' '; for (const k of ks.sort((a, b) => b.length - a.length)) { if (k.split(' ').length > 3) continue; const w = o.trim().split(' '), n = k.split(' ').length; for (let i = 0; i + n <= w.length; i++) if (plain(w.slice(i, i + n).join(' ')) === k) { w.splice(i, n, words[k]); break; } o = ' ' + w.join(' ') + ' '; }
+  return o.trim();
+}
+/* what may be sent to the maker: no numbers, links, addresses or own name */
+const mask = (t, name) => { let o = String(t).replace(/\S+@\S+|(https?:\/\/|www\.)\S+/gi, '').replace(/[\d\u0660-\u0669\u06f0-\u06f9][\d\u0660-\u0669\u06f0-\u06f9.,\-]*/g, '#'); for (const n of String(name || '').split(/\s+/)) if (n.length > 1) o = o.replace(new RegExp(n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), '...'); return o.replace(/\s+/g, ' ').trim().slice(0, 120); };
 
 /* ---------- what was bought ---------- */
 /* kind: 1 = no jokes at all, 2 = praise. Everything else gets roasted, the thing and never the person */
@@ -75,6 +107,10 @@ function notices(st, today, rows, F, o) {
   }
   if (now && F.perDay > 0 && x.amt >= F.perDay * 0.5 && x.amt < F.perDay && F.s.leftToday >= 0) add('pc', 74, '{p}% of today\'s money in one go.', 'Aaj ke paison ka {p}% ek hi dafa mein.', { p: Math.round(x.amt / F.perDay * 100) });
   if (cat.length >= 4 && all > 0 && cs / all >= 0.4 && x.cat !== 'Health' && x.cat !== 'Family') add('ct', 58, '{cat} is {p}% of your month now, {sum}.', 'Mahine ka {p}% ab {cat} hai, yani {sum}.', { cat: x.cat, p: Math.round(cs / all * 100), sum: f(cs) });
+  const kn = (st.know || []), want = !/^(sick|loss|give|fees|home|bill|fam|gift)$/.test((packOf(x.name) || [])[0] || ''), goal = kn.filter((y) => y.k === 'save').pop(), like = kn.find((y) => y.k === 'like' && y.w && K.clean(x.name).split(' ').some((w) => w.length > 2 && K.clean(y.w).split(' ').includes(w))), dayf = kn.find((y) => y.k === 'day' && dayOf(y.text) === K.toDate(today).getDay());
+  if (goal && want && now && F.perDay > 0 && x.amt >= F.perDay * 0.2) add('kn', 88, 'And the {w}? You told me you are saving for it.', 'Aur {w}? Tumne kaha tha us ke liye bacha rahe ho.', { w: goal.w });
+  if (like) add('kl', 56, 'I know, you like {w}. I remember everything that costs money.', 'Pata hai, tumhe {w} pasand hai. Jis cheez pe paisa lage woh mujhe yaad rehti hai.', { w: like.w });
+  if (dayf && now && x.cat !== 'Health') add('kd', 64, 'You told me: "{t}". I was waiting.', 'Tumne bataya tha: "{t}". Main intezar mein tha.', { t: dayf.text });
   const yd = old.filter((y) => y.d === K.addDays(today, -1)); if (now && !yd.length && F.days > 3 && !old.some((y) => y.d === today)) add('y0', 50, 'And yesterday you spent nothing. I was so proud.', 'Kal to kuch kharch nahi kiya tha. Kitna fakhar tha mujhe.');
   if (now && (o.hour >= 23 || o.hour < 4) && x.src === 'chat') add('ni', 52, 'At this hour? Money should be asleep too.', 'Is waqt? Paison ko bhi sone do.');
   const due = F.s.bills.find((b) => !b.paid && !b.later && b.due && K.diff(today, b.due) >= 0 && K.diff(today, b.due) <= 3); if (due) { const d = K.diff(today, due.due); add('du', 66, due.name + ', ' + f(due.amt) + ', is due ' + (d ? 'in ' + d + (d === 1 ? ' day.' : ' days.') : 'today.'), due.name + ' ' + f(due.amt) + ' ka, ' + (d ? d + ' din mein dena hai.' : 'aaj dena hai.')); }
@@ -221,7 +257,7 @@ function talk(text, r, st, today, opt) {
   const w = whatIf(raw, t, st, today, F, o); if (w) return { kind: 'if', text: w };
   if (n <= 7 && /^(aur|phir|aur batao|kuch aur|next|more|tell (me|main) more|aur kya|aur sunao|kuch batao|kuch naya batao|koi khaas baat|tell (me|main) something|interesting|mera kya haal hai)( (yaar|bhai|na|hai|batao|sunao))*$/.test(t)) return { kind: 'news', text: news(st, today, o) };
   if (r && r.do === 'say' && KIN[r.k] && n <= 8) return { kind: r.k, text: P(KIN[r.k]) };
-  if (r && r.do === 'hello' && n <= 5 && !/\b(year|morning|night|kaise|haal)\b/.test(t)) return { kind: 'hello', text: P('hello') + (o.hour < 11 && !s.spentToday ? '' : '') };
+  if (r && r.do === 'hello' && n <= 5 && !/\b(year|morning|night|kaise|haal)\b/.test(t)) { const d = (st.know || []).find((y) => y.k === 'day' && dayOf(y.text) === K.toDate(today).getDay()); return { kind: 'hello', text: P('hello') + (d && !o.used.slice(-20).includes('!kd') ? (o.used.push('!kd'), o.en ? ' And today is the day: "' + d.text + '".' : ' Aur aaj wohi din hai: "' + d.text + '".') : '') }; }
   for (const [k, re, max] of HEAR) if (n <= max && re.test(t)) {
     if (k === 'low' && /\b(nahi pareshan|not sad)\b/.test(t)) continue;
     const g = k === 'broke' && s.left < 0 ? 'over' : k === 'eat' && s.leftToday <= 50 ? 'noeat' : k === 'out' && s.leftToday <= 50 ? 'noout' : k; if ((g === 'noeat' || g === 'noout') && s.leftToday > 0) return { kind: k, text: P('ok') };
@@ -254,6 +290,6 @@ function simple(text, items, st) {
   if (ODD.test(t) || t.split(' ').length > 6 + items.length * 6) return false; return items.every((x) => x.name !== 'Expense' ? K.clean(x.name).split(' ').length <= 3 && known(x) : items.length === 1);
 }
 const danger = (t) => DANGER.test(K.clean(t)) || DANGER.test(plain(t));
-root.Brain = { danger, worried, spend, talk, news, miss, tail, simple, facts, plain, packOf, notices };
+root.Brain = { remember, recall, forgetWhat, taught, swap, mask, danger, worried, spend, talk, news, miss, tail, simple, facts, plain, packOf, notices };
 if (typeof module !== 'undefined') module.exports = root.Brain;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -33,6 +33,7 @@ const P = {
   out: '<path d="M13 5H8a2.5 2.5 0 0 0-2.5 2.5v9A2.5 2.5 0 0 0 8 19h5M11 12h9M17 8.5l3.5 3.5-3.5 3.5"/>', clock: '<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>', down: '<path d="M12 4v11M7.5 11L12 15.5 16.5 11M5 20h14"/>', upl: '<path d="M12 16V5M7.5 9L12 4.5 16.5 9M5 20h14"/>', grid: '<rect x="5" y="4" width="14" height="16" rx="3"/><path d="M5 10h14M5 15h14M11 10v10"/>', bin: '<path d="M5 7h14M10 7V4.5h4V7M7 7l1 12.5h8L17 7"/>',
   chat: '<path d="M20 11.5a8 8 0 0 1-11.6 7.1L4 20l1.4-4.2A8 8 0 1 1 20 11.5z"/>', month: '<path d="M5 20V11M12 20V4M19 20v-6"/>',
   calc: '<rect x="5" y="3" width="14" height="18" rx="3"/><path d="M9 8h6M9 13h.01M12 13h.01M15 13h.01M9 17h.01M12 17h.01M15 17h.01"/>', set: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+  up1: '<path d="M7 11v9M7 20H5a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h2l4-7a2.2 2.2 0 0 1 2.2 2.6L12.6 10H18a2 2 0 0 1 2 2.4l-1.2 6A2 2 0 0 1 16.800 20H7"/>', dn1: '<path d="M17 13V4M17 4h2a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-2l-4 7a2.2 2.2 0 0 1-2.2-2.600L11.400 14H6a2 2 0 0 1-2-2.400l1.200-6A2 2 0 0 1 7.200 4H17"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>', plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', menu: '<path d="M4 9h16M4 15h10"/>', pause: '<path d="M9 6v12M15 6v12" stroke-width="3.4"/>', pen: '<path d="M12 5H7.5A3.5 3.5 0 0 0 4 8.5v8A3.5 3.5 0 0 0 7.5 20h8a3.5 3.5 0 0 0 3.5-3.5V12"/><path d="M17.6 4.4a1.7 1.7 0 0 1 2.4 2.4l-7.6 7.6-3.1.7.7-3.1z"/>', stop: '<rect x="6" y="6" width="12" height="12" rx="3" fill="currentColor"/>', up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
   cam: '<path d="M4 8.5A2.5 2.5 0 0 1 6.5 6H8l1.3-2h5.4L16 6h1.5A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.5" r="3.5"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v1.5M12 19.5V21M3 12h1.5M19.5 12H21M5.6 5.6l1 1M17.4 17.4l1 1M18.4 5.6l-1 1M6.6 17.4l-1 1"/>', moon: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>',
@@ -70,9 +71,45 @@ function tease(list) {
 const JABS = { Food: [['Is the kitchen at home broken?', 'Ghar ka chulha kharab hai kya?'], ['Tomorrow, eat at home.', 'Kal ghar ka khana, theek hai?']], Transport: [['Walking is still free, you know.', 'Paidal chalna abhi bhi free hai.'], ['Where next, Dubai?', 'Agla stop kahan, Dubai?']], Shopping: [['Is there still space in your cupboard?', 'Almari mein jagah bachi hai?'], ['No more shopping this week.', 'Is hafte ab koi shopping nahi.']], Personal: [['Money well burned.', 'Wah, paison ko aag laga di.'], ['What is next, a yacht?', 'Agla plan kya hai, yacht?']], Other: [['Was that really needed?', 'Yeh waqai zaroori tha?']] };
 function jab(x) { const l = JABS[x.cat]; return l && x.name !== 'Expense' ? ' ' + L(l.map((y) => y[0]), l.map((y) => y[1])) : ''; }
 /* the phone's own replies (brain.js): which lines were used lately, and the hour of the day */
-let usedLines = null;
-const mind = () => { if (!usedLines) { usedLines = kept('-said'); if (!Array.isArray(usedLines)) usedLines = []; } return { used: usedLines, hour: new Date().getHours() }; };
-const keepMind = () => kept('-said', usedLines);
+let usedLines = null, picked = [];
+const mind = () => { if (!usedLines) { usedLines = kept('-said'); if (!Array.isArray(usedLines)) usedLines = []; } picked = []; return { used: usedLines, hour: new Date().getHours(), picked }; };
+/* the last reply remembers which lines it was made of, for the thumbs */
+const keepMind = () => { kept('-said', usedLines); };
+const thumbs = () => { const m = st.chat[st.chat.length - 1]; if (m && m.k && picked.length) m.l = picked.slice(0, 4); picked = []; };
+/* ---------- what it is told and taught, kept with the person's own records ---------- */
+const keepKnow = (f) => { const x = { id: K.uid(), text: f.text.slice(0, 140), k: f.k, w: f.w ? K.cap(f.w) : '', at: today() }; st.know = st.know.filter((y) => K.clean(y.text) !== K.clean(x.text) && !(f.k === 'save' && y.k === 'save' && K.clean(y.w) === K.clean(f.w))).concat(x).slice(-60); return x; };
+const teachWord = (a, b) => { delete st.words[a]; st.words[a] = b.slice(0, 120); };
+/* true when the message was about remembering, forgetting or teaching */
+function memory(text) {
+  const w = Brain.taught(text); if (w) { teachWord(w[0], w[1]); say(L('Learned. "' + w[0] + '" means "' + w[1] + '". Use it any time.', 'Seekh liya. "' + w[0] + '" yani "' + w[1] + '". Ab aise bhi bol sakte ho.'), { acts: [[L('Undo', 'Wapas karo'), 'unteach', { a: w[0] }]] }); return true; }
+  if (Brain.recall(text)) { const l = st.know.map((x) => x.text), n = Object.keys(st.words).length; say(l.length || n ? (l.length ? L('You told me:\n', 'Tumne mujhe bataya:\n') + l.slice(-10).map((x) => '- ' + x).join('\n') : '') + (n ? (l.length ? '\n' : '') + L('And I learned ' + n + (n === 1 ? ' word' : ' words') + ' from you.', 'Aur tumse ' + n + ' lafz seekhe.') : '') : L('Not much yet. Tell me things like "remember I eat out on Fridays" or "I am saving for a car".', 'Abhi zyada nahi. Mujhe batao, jaise "yaad rakhna main Friday ko bahar khata hoon" ya "gaari ke liye bacha raha hoon".'), l.length || n ? { acts: [[L('See or delete', 'Dekho ya hatao'), 'know']] } : null); return true; }
+  const g = Brain.forgetWhat(text); if (g) { const k = K.clean(g).split(' ').filter((x) => x.length > 2), hit = st.know.filter((x) => k.length && k.every((y) => K.clean(x.text).includes(y))), pw = Brain.plain(g); if (hit.length || st.words[pw]) { st.know = st.know.filter((x) => !hit.includes(x)); delete st.words[pw]; say(L('Forgotten. I never heard it.', 'Bhool gaya. Jaise kabhi suna hi nahi.')); return true; } }
+  const f = Brain.remember(text); if (!f) return false; if (f.no) { say(L('Please do not tell me that. Passwords, PINs and account numbers stay with you.', 'Yeh mujhe mat batao. Password, PIN aur account number sirf apne paas rakho.')); const u = st.chat[st.chat.length - 2]; if (u && !u.k) u.secret = 1; return true; }
+  const x = keepKnow(f); say(f.k === 'save' ? L(x.w + '? Good. Next time you open me for nothing, I will mention it.', x.w + '? Acha hai. Ab faltu kharche pe main yaad dilaunga.') : f.k === 'like' ? L('Noted, you like ' + x.w.toLowerCase() + '. My zip is worried.', 'Yaad rakh liya, ' + x.w.toLowerCase() + ' pasand hai. Meri zip pareshan ho gayi.') : L('I will remember that.', 'Yaad rakh liya.'), { acts: [[L('Forget it', 'Bhool jao'), 'unknow', { id: x.id }]] }); return true;
+}
+/* "Kanjoos ko sikhao": what it did not understand. Kept for this person; sent to the maker only with the second button */
+function teachSheet(text) {
+  sheet(L('Teach Kanjoos', 'Kanjoos ko sikhao'), (close) => {
+    const a = h('input', { value: text.slice(0, 120), maxlength: '120' }), b = h('input', { placeholder: L('for example: how much is left', 'jaise: kitne paise bache hain'), maxlength: '120' }), see = h('div', { class: 'mut sm' });
+    const out = () => [a, b].map((x) => Brain.mask(x.value, (st.name || '') + ' ' + (me ? me.name : ''))), draw = () => { const [x, y] = out(); see.textContent = L('The second button also sends this to the maker of Kanjoos, without your name: ', 'Doosra button yeh bhi Kanjoos banane wale ko bhejta hai, tumhare naam ke baghair: ') + '"' + x + '"' + (y ? ' = "' + y + '"' : '') + L('. Please write no names.', '. Kisi ka naam mat likhna.'); };
+    a.oninput = b.oninput = draw; draw();
+    const keep = () => { const k = Brain.plain(a.value), v = b.value.trim(); if (k && v && k !== Brain.plain(v)) { teachWord(k, v); save(); return true; } return false; };
+    return [field(L('You wrote', 'Tumne likha'), a), field(L('What it means, in simple words', 'Iska matlab, aasan lafzon mein'), b),
+      h('button', { class: 'bigb', onclick: () => { if (!b.value.trim()) return b.focus(); const t = a.value; if (!keep()) return toast(L('Write the meaning in other words.', 'Matlab doosre lafzon mein likho.')); close(); toast(L('Learned. Only for you.', 'Seekh liya. Sirf tumhare liye.')); send(t); } }, L('Remember it for me', 'Sirf mere liye yaad rakho')),
+      AI ? h('button', { class: 'bigb soft', onclick: async (e) => { const [x, y] = out(), t = a.value, btn = e.currentTarget; if (!x) return; btn.disabled = true; const r = await api('teach', { text: x, means: y, lang: st.lang }); btn.disabled = false; if (r.s !== 200) return toast(L('Could not send. Check your internet.', 'Bheja nahi gaya. Internet dekho.')); const k = keep(); close(); toast(L('Sent. Thank you!', 'Bhej diya. Shukriya!')); if (k) send(t); } }, L('Remember and send for everyone', 'Yaad rakho aur sab ke liye bhejo')) : null, AI ? see : null];
+  });
+}
+/* Settings: everything it knows, each with its own delete */
+function knowSheet() {
+  sheet('What Kanjoos learned', (close) => { const w = h('div', {}); const draw = () => { const ws = Object.keys(st.words), t = Object.keys(st.taste).length, row = (x, d) => h('div', { class: 'line' }, h('span', { style: 'overflow-wrap:anywhere;min-width:0' }, x), h('button', { class: 'pill', 'aria-label': 'Delete ' + x, onclick: () => { d(); save(); draw(); } }, 'Delete'));
+    w.replaceChildren(...[st.know.length ? h('div', { class: 'b' }, 'You told me') : null, ...st.know.map((x) => row(x.text, () => { st.know = st.know.filter((y) => y !== x); })), ws.length ? h('div', { class: 'b', style: 'margin-top:12px' }, 'Your words') : null, ...ws.map((k) => row(k + ' = ' + st.words[k], () => { delete st.words[k]; })), t ? h('div', { class: 'b', style: 'margin-top:12px' }, 'Your taste in jokes') : null, t ? row(t + (t === 1 ? ' joke rated' : ' jokes rated'), () => { st.taste = {}; }) : null, !st.know.length && !ws.length && !t ? h('div', { class: 'mut' }, 'Nothing yet. Tell it "yaad rakhna main Friday ko bahar khata hoon", or rate a joke with the thumbs in the chat.') : null].filter(Boolean)); }; draw(); return [h('div', { class: 'mut sm' }, 'Saved with your own records, only for you. The maker sees only a message you chose to send.'), w]; }, 'Close');
+}
+/* only for the maker: what people chose to send */
+async function lessons() {
+  const r = await api('lessons', { token: me.token }); if (r.s !== 200) return toast(r.s === 403 ? 'Only the owner can see this.' : 'Could not load the list. Check your internet.'); let l = r.j.list;
+  sheet('Taught by people', () => { const w = h('div', {}); const draw = () => w.replaceChildren(...(l.length ? l.map((x) => h('div', { class: 'line', style: 'min-height:60px' }, h('span', { style: 'overflow-wrap:anywhere;min-width:0' }, x.text, h('br'), h('span', { class: 'mut sm' }, (x.means ? '= ' + x.means : 'No meaning given') + (x.n > 1 ? ', ' + x.n + ' times' : ''))), h('button', { class: 'pill', 'aria-label': 'Delete ' + x.text, onclick: async () => { const q = await api('lessondone', { token: me.token, k: x.k }); if (q.s !== 200) return toast('Could not delete. Try again.'); l = l.filter((y) => y !== x); draw(); } }, 'Done'))) : [h('div', { class: 'mut' }, 'Nobody has taught it anything yet.')])); draw();
+    return [l.length ? h('button', { class: 'bigb', onclick: async () => { const t = l.map((x) => x.text + (x.means ? ' = ' + x.means : '') + ' (' + x.n + ')').join('\n'); try { await navigator.clipboard.writeText(t); toast('Copied.'); } catch (e) { share('kanjoos-taught.txt', 'text/plain', t); } } }, 'Copy the list') : null, w]; }, 'Close');
+}
 function spend(list, src, lead) {
   const add = list.map((x) => addTx({ t: 'out', amt: x.amt, name: x.name, cat: x.cat, d: x.d || today(), src: src || 'chat', items: x.items, rc: x.rc }));
   const paid = add.length === 1 && add[0].bill && st.bills.find((b) => b.id === add[0].bill); if (paid) return say(billLine(add[0], paid), { rows: [add[0].id] });
@@ -155,7 +192,7 @@ let spokeIn = '', watch = null, thinking = 0, asked = false, halt = null;
 function send(text) {
   text = K.roman(text).trim(); if (!text) return;
   st.lang = K.lang(text) || spokeIn || st.lang; st.voice = st.lang === 'en' ? 'en-PK' : 'ur-PK'; spokeIn = ''; mine(text); thinking++; asked = false; save(); render(true);
-  setTimeout(async () => { try { await reply(text); } finally { thinking--; save(); render(true); } }, AI && st.ai ? 30 : 380);
+  setTimeout(async () => { picked = []; try { await reply(text); } finally { thumbs(); thinking--; save(); render(true); } }, AI && st.ai ? 30 : 380);
 }
 const YES = /^(yes|yep|yeah|ok|okay|sure|do it|han|haan|haa|ha|hanji|haanji|han ji|haan ji|ji|ji haan|ji han|theek hai|kar do|kardo|kar de|confirm|pakka|bilkul)\b[ .!]*(kar do|kardo|kar de|ji|please|delete|hatao)?[.! ]*$/i, NO = /^(no|nope|nah|nahi|nahin|nai|na|rehne do|cancel|mat karo|chhoro|choro)\b[ .!]*(rehne do|mat karo)?[.! ]*$/i;
 async function reply(text) {
@@ -168,7 +205,7 @@ async function reply(text) {
   }
   const n = st.chat.length, r = await replyLocal(text);
   /* the record is already saved by the app; the AI only words the answer */
-  if (r && r !== 'talk' && st.chat.length > n && st.chat[n].ask) { const m = st.chat[n]; delete m.ask; if (!canAI()) return; if (AI && st.ai && !asked && navigator.onLine) { m.wait = 1; save(); render(true); } const a = await askAI(text, m.text); delete m.wait; if (a && a.reply) m.text = a.reply; }
+  if (r && r !== 'talk' && st.chat.length > n && st.chat[n].ask) { const m = st.chat[n]; delete m.ask; if (!canAI()) return; if (AI && st.ai && !asked && navigator.onLine) { m.wait = 1; save(); render(true); } const a = await askAI(text, m.text); delete m.wait; if (a && a.reply) { m.text = a.reply; picked = []; } }
 }
 /* ---------- start again, with a way back ---------- */
 function askReset(only) {
@@ -243,7 +280,9 @@ function setMeal(id, meal) { const x = find(id); if (!x) return; x.name = meal; 
 function setPlace(id, place) { const x = find(id); if (!x) return; place = place.replace(/\b[bcdfghjklmnpqrstvwxz]{2,4}\b/gi, (w) => w.toUpperCase()); x.name = (K.plainFood(x.name) ? 'Khana' : x.name.split(',')[0]) + ', ' + place; st.ctx = null; say(place === 'Ghar' ? L('Home food, my favourite. Cheap!', 'Ghar ka khana, sab se acha aur sasta!') : L('OK, ' + place + '. ', 'Theek hai, ' + place + '. ') + leftLine(), { rows: [x.id] }); }
 const TALK = ['say', 'hello', 'top', 'advice', 'forecast', 'average', 'compare', 'summary', 'savings', 'earned', 'plan'];
 async function replyLocal(text) {
+  text = Brain.swap(text, st.words);
   if (Brain.danger(text)) { st.ctx = null; say(Brain.talk(text, null, st, today(), mind()).text); keepMind(); return 'talk'; }
+  if (!(st.ctx && /^(amount|bill|billday|bills|salary|name|place|meal)$/.test(st.ctx.ask)) && !Brain.worried(st) && memory(text)) { st.ctx = null; return 'talk'; }
   const ctx = st.ctx; let r = K.parse(text, st, today()); const s = K.summary(st, today(), 0), seed = st.chat.length + st.tx.length; st.ctx = null;
   /* something bigger than this month's money needs months of saving, not a yes or no for today */
   if (r.do === 'plan' && ((ctx && ctx.year) || r.amt > Math.max(s.left, (st.income + K.extra(st)) * 0.6))) r = { do: 'coach', target: r.amt, months: Math.round(r.months || 0), thisYear: !!(ctx && ctx.year), name: r.name };
@@ -307,7 +346,7 @@ async function replyLocal(text) {
       return 'talk';
     }
     if (local) { const plus = ['left', 'total', 'savings', 'earned'].includes(r.do) ? Brain.news(st, today(), Object.assign(mind(), { fresh: 1 })) : ''; keepMind(); say((local + ' ' + plus).replace(/\s+$/, '').replace(/  +/g, ' '), more); return 'talk'; }
-    const again = canAI(); say(Brain.miss(st, today(), mind()), { acts: (again ? [[L('Ask again', 'Dobara pucho'), 'ask', text]] : []).concat(ASK().slice(0, again ? 2 : 3)) }); keepMind(); return 'talk';
+    const again = canAI(); say(Brain.miss(st, today(), mind()), { acts: (again ? [[L('Ask again', 'Dobara pucho'), 'ask', text]] : []).concat([[L('Teach Kanjoos', 'Kanjoos ko sikhao'), 'teach', { t: text }]], ASK().slice(0, 1)) }); keepMind(); return 'talk';
   }
   return r.do;
 }
@@ -381,7 +420,7 @@ async function askAI(text, local, guess, plan) {
   const g = guess ? K.summary(Object.assign({}, st, { tx: st.tx.concat(guess.map((y) => { const b = K.billFor(st, today(), y.name, y.amt); return { t: b && b.dup ? 'pay' : 'out', amt: y.amt, cat: y.cat, name: y.name, d: y.d || today(), bill: b ? b.id : undefined }; })) }), today(), 0) : null, later = (left) => s.daysLeft > 1 ? Math.max(0, Math.floor(left / (s.daysLeft - 1) / 10) * 10) : 0, often = {};
   st.tx.forEach((x) => { if (x.t === 'out' && x.d >= K.addDays(today(), -30)) { const k = x.name, o = often[k] = often[k] || [0, 0]; o[0]++; o[1] += x.amt; } });
   const habits = Object.keys(often).filter((k) => often[k][0] > 1).sort((x, y) => often[y][0] - often[x][0]).slice(0, 5).map((k) => k + ': ' + often[k][0] + ' times, ' + often[k][1]);
-  const facts = { name: first() || undefined, today: today(), newMonthStarts: s.c.end, perDayFromTomorrow: later(s.left), habits, afterGuess: g ? { leftToday: g.leftToday, leftThisMonth: g.left, perDayFromTomorrow: later(g.left) } : undefined, billsSetAside: s.reserved, mostExpensiveDay: (() => { const b = K.byDay(st, today(), 0); return b.top ? { date: longDay(b.top), amount: b.amt } : null; })(), bills: s.bills.map((b) => ({ name: b.name, amount: b.amt, due: b.due, paid: !!b.paid, startsNextMonth: b.later })), dailyLimitIsMine: s.mine, income: s.income, savingsGoal: st.goal, spent: s.spent, saved: s.saved, leftThisMonth: s.left, leftToday: s.leftToday, dailyLimit: Math.round(s.perDay), daysLeft: s.daysLeft, byCategory: s.cats, yearPlan: plan || undefined, recent: s.tx.slice(-10).map((x) => [x.d, x.t === 'out' ? x.cat : x.t === 'in' ? 'Income' : x.t === 'pay' ? 'Card payment' : 'Saved', x.name, x.amt]) };
+  const facts = { name: first() || undefined, remember: st.know.length ? st.know.slice(-8).map((x) => x.text) : undefined, today: today(), newMonthStarts: s.c.end, perDayFromTomorrow: later(s.left), habits, afterGuess: g ? { leftToday: g.leftToday, leftThisMonth: g.left, perDayFromTomorrow: later(g.left) } : undefined, billsSetAside: s.reserved, mostExpensiveDay: (() => { const b = K.byDay(st, today(), 0); return b.top ? { date: longDay(b.top), amount: b.amt } : null; })(), bills: s.bills.map((b) => ({ name: b.name, amount: b.amt, due: b.due, paid: !!b.paid, startsNextMonth: b.later })), dailyLimitIsMine: s.mine, income: s.income, savingsGoal: st.goal, spent: s.spent, saved: s.saved, leftThisMonth: s.left, leftToday: s.leftToday, dailyLimit: Math.round(s.perDay), daysLeft: s.daysLeft, byCategory: s.cats, yearPlan: plan || undefined, recent: s.tx.slice(-10).map((x) => [x.d, x.t === 'out' ? x.cat : x.t === 'in' ? 'Income' : x.t === 'pay' ? 'Card payment' : 'Saved', x.name, x.amt]) };
   const chat = st.chat.filter((m) => m.text && !m.secret && !SLOW.test(m.text)).slice(-14).filter((m) => m.text !== text && m.text !== local).slice(-8).map((m) => [m.k ? 1 : 0, m.text.slice(0, 240)]);
   try {
     const a = await fetch(AI, { method: 'POST', headers: { 'content-type': 'application/json' }, signal: stop.signal, body: JSON.stringify({ text: text.slice(0, 400), lang: st.lang, local, facts, chat, stream: 1, coach: plan ? 1 : undefined, guess: guess ? guess.map((y) => [y.amt, y.name, y.cat]) : undefined }) });
@@ -446,6 +485,7 @@ function income(r) {
 }
 function act(m, a, p) {
   if (a === 'ask') { m.acts = null; return send(p); }
+  if (a === 'teach') return teachSheet(p.t); if (a === 'know') return knowSheet();
   const acts = m.acts; m.acts = null; const x = p && p.id && st.tx.find((t) => t.id === p.id);
   if (a === 'use' && x) { x.use = p.u; say(p.u === 'save' ? L('Good choice. It is locked in savings.', 'Yeh hui na baat! Bachat mein band kar diye.') : L('OK, OK. ', 'Chalo theek hai. ') + leftLine()); }
   if (a === 'cat' && x) { x.cat = p.c; learn(x.name, p.c); say(L('OK, ' + p.c + '. I will remember ' + x.name + '. ', 'Theek hai, ' + p.c + '. ' + x.name + ' ab yaad rahega. ') + leftLine()); }
@@ -462,6 +502,8 @@ function act(m, a, p) {
   if (a === 'goalback') { st.goal = p.amt; say(L('OK, back to ' + K.fmt(p.amt) + '.', 'Theek hai, wapas ' + K.fmt(p.amt) + '.')); }
   if (a === 'reset') reset(p);
   if (a === 'restore') restore();
+  if (a === 'unknow') { st.know = st.know.filter((y) => y.id !== p.id); say(L('Forgotten.', 'Bhool gaya.')); }
+  if (a === 'unteach') { delete st.words[p.a]; say(L('OK, forgotten.', 'Theek hai, bhool gaya.')); }
   if (a === 'hide') st.ctx = null;
   if (a === 'ai') { st.ai = st.see = !!p; say(p ? L('Done. Now ask me anything about your money.', 'Ho gaya. Ab paison ke bare mein kuch bhi pucho.') : L('Fine, everything stays on this phone.', 'Theek hai, sab kuch isi phone par rahega.')); }
   if (a === 'skip') say('OK, not counted.');
@@ -684,7 +726,12 @@ function kbubble(m) {
     rows.map((x) => h('button', { class: 'row', 'aria-label': 'Edit ' + x.name, onclick: () => edit(x) }, h('span', {}, x.name + ' ', x.t === 'out' ? h('span', { class: 'mut' }, x.cat) : null), h('span', {}, x.amt.toLocaleString('en-US')))),
     m.bill ? billCard(m.bill) : null,
     (m.show || []).map((g) => h('div', { class: 'row' }, h('span', {}, g[0] + ' ', h('span', { class: 'mut' }, g[1])), h('span', {}, g[2].toLocaleString('en-US')))),
-    m.acts ? h('div', { class: 'wrap' }, m.acts.map((a, i) => h('button', { class: 'pill' + (i === 0 && m.acts.length < 4 ? ' dk' : ''), onclick: () => act(m, a[1], a[2]) }, a[0]))) : null));
+    m.acts ? h('div', { class: 'wrap' }, m.acts.map((a, i) => h('button', { class: 'pill' + (i === 0 && m.acts.length < 4 ? ' dk' : ''), onclick: () => act(m, a[1], a[2]) }, a[0]))) : null, m.l && m === st.chat[st.chat.length - 1] && !thinking ? rate(m) : null));
+}
+/* thumbs: more jokes like this, or never this one again */
+function rate(m) {
+  const v = st.taste[m.l[0]] || 0, b = (n, label) => h('button', { class: 'th' + (v === n ? ' on' : ''), 'aria-label': label, 'aria-pressed': String(v === n), onclick: () => { m.l.forEach((k) => { if (v === n) delete st.taste[k]; else { delete st.taste[k]; st.taste[k] = n; } }); save(); render(); if (v !== n) toast(n > 0 ? L('More like this, then.', 'Theek hai, aise aur sunaunga.') : L('OK, not that one again.', 'Theek hai, yeh wali ab nahi.')); } }, ic(n > 0 ? 'up1' : 'dn1', 18));
+  return h('div', { class: 'ths' }, b(1, 'I like this reply'), b(-1, 'I do not like this reply'));
 }
 function chatTab() {
   if (!st.chat.length && !busy) return h('div', { class: 'body' }, h('div', { class: 'hero' }, face(140), h('h1', {}, first() ? first() + ', what did you spend today?' : 'What did you spend today?'), h('div', { class: 'wrap' }, ['200 chai', '500 petrol', 'How can I save more?'].map((t) => h('button', { class: 'pill', onclick: () => { if (/afford|How/.test(t)) return send(t); const i = $('#say'); draft = t; render(); const j = $('#say'); j.focus({ preventScroll: true }); } }, t)))));
@@ -856,8 +903,8 @@ function setTab() {
       AI ? setRow('spark', 'Kanjoos AI', 'Chat, voice and receipts', swI('Kanjoos AI', st.ai && st.see, ai)) : null),
     canAdd && !added ? setCard(setRow('home', 'Add to Home Screen', 'Opens like an app, full screen', 'go', { tap: offer ? install : addSheet })) : null,
     N ? h('div', { class: 'sc', style: 'padding-top:14px;padding-bottom:14px' }, nativeAlerts()) : null,
-    setCard(setRow('folder', 'My data', 'History, backup, Excel, delete', 'go', { tap: page('data') }), setRow('lock', 'Privacy', 'What is saved and who sees it', 'go', { tap: page('priv') }),
-      me && me.owner ? setRow('month', 'Kanjoos stats', 'Only you can see this', 'go', { tap: stats }) : null, me ? setRow('out', 'Log out', '', '', { tap: logout }) : null));
+    setCard(setRow('folder', 'My data', 'History, backup, Excel, delete', 'go', { tap: page('data') }), setRow('spark', 'What Kanjoos learned', 'See it or delete it', 'go', { tap: knowSheet }), setRow('lock', 'Privacy', 'What is saved and who sees it', 'go', { tap: page('priv') }),
+      me && me.owner ? setRow('month', 'Kanjoos stats', 'Only you can see this', 'go', { tap: stats }) : null, me && me.owner ? setRow('chat', 'Taught by people', 'What they chose to send', 'go', { tap: lessons }) : null, me ? setRow('out', 'Log out', '', '', { tap: logout }) : null));
 }
 function dataTab() {
   const file = restoreFile();
@@ -871,7 +918,8 @@ function deleteAll() {
 function privTab() {
   const t = (a, b) => h('div', { class: 'pv' }, h('b', {}, a), h('span', { class: 'mut' }, b));
   return h('div', { class: 'body set' }, setCard(t('Your records', me ? 'Saved on this phone and in your account. The maker of Kanjoos runs the database, and could technically open it. They are never sold or shared.' : 'Saved only on this phone. If you lose the phone, they are gone, so log in or save a backup.'),
-    AI ? t('Kanjoos AI', st.ai && st.see ? 'On. Your first name, messages, voice, receipt photos, totals and recent expenses go to a free online AI run by Cloudflare. Pasted bank messages never do.' : 'Off. Nothing goes to the AI.') : null,
+    AI ? t('Kanjoos AI', st.ai && st.see ? 'On. Your first name, the messages the phone cannot answer itself, things you asked it to remember, voice, receipt photos, totals and recent expenses go to a free online AI run by Cloudflare. Pasted bank messages never do.' : 'Off. Nothing goes to the AI.') : null,
+    t('What it learns', 'Your words, facts and taste in jokes are saved with your own records, only for you. A message goes to the maker only when you tap "Remember and send for everyone", without your name and numbers.'),
     canCount ? t('Counting users', 'The maker sees your name, the day you started and the days you used Kanjoos. Never what you spend.') : null),
     setCard(canCount ? setRow('chat', 'Share my name and days used', '', swI('Share my name and days used', !st.uncount, (v) => { st.uncount = !v; save(); if (v) ping(); else forget(); })) : null, setRow('lock', 'Full privacy policy', '', 'go', { tap: () => open('privacy.html', '_blank', 'noopener') })));
 }
