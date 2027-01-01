@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
-    <application android:label="@string/app_name" android:icon="@mipmap/ic_launcher" android:allowBackup="false" android:dataExtractionRules="@xml/no_backup" android:fullBackupContent="false" android:supportsRtl="true" android:theme="@style/Splash">
+    <application android:label="@string/app_name" android:icon="@mipmap/ic_launcher" android:allowBackup="false" android:dataExtractionRules="@xml/no_backup" android:fullBackupContent="false" android:supportsRtl="true" android:manageSpaceActivity="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity" android:theme="@style/Splash">
         <meta-data android:name="asset_statements" android:resource="@string/asset_statements" />
         <meta-data android:name="web_manifest_url" android:value="https://kanjoosai.pages.dev/manifest.webmanifest" />
         <activity android:name=".MainActivity" android:exported="true" android:alwaysRetainTaskState="true" android:label="@string/app_name">
@@ -23,6 +23,11 @@
             </intent-filter>
         </activity>
         <activity android:name="com.google.androidbrowserhelper.trusted.FocusActivity" android:exported="false" />
+        <!-- The app looks this up when it opens. It shows the site settings, such as the microphone. -->
+        <activity android:name="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity" android:exported="false" android:excludeFromRecents="true">
+            <meta-data android:name="android.support.customtabs.trusted.MANAGE_SPACE_URL" android:value="https://kanjoosai.pages.dev/" />
+            <intent-filter><action android:name="android.intent.action.APPLICATION_PREFERENCES" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
+        </activity>
         <provider android:name="androidx.core.content.FileProvider" android:authorities="com.kanjoosai.app.files" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/files" />
         </provider>
