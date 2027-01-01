@@ -25,4 +25,4 @@ jobs:
       - if: always()
         env: { T: '${{ github.token }}' }
         run: |
-          cd out && rm -f t.apk; git init -q && git config user.name t && git config user.email t@t && git add -A && git commit -qm out && git push -qf https://x:$T@github.com/awaisiqbal7424/kanjoos HEAD:refs/heads/voice-test
+          cd out && rm -f t.apk && git init -q && git config user.name t && git config user.email t@t && git add -A && git commit -qm out && git push -qf https://x:$T@github.com/awaisiqbal7424/kanjoos HEAD:refs/heads/voice-test
