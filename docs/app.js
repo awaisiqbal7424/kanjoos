@@ -1,7 +1,7 @@
 /* Kanjoos: the screens. Money logic is in core.js. Everything is saved on this device, and in the person's account if they log in. */
 (function () {
 'use strict';
-const K = window.K, N = window.KanjoosNative || null, KEY = 'kanjoos', $ = (s) => document.querySelector(s);
+const K = window.K, N = window.KanjoosNative || null, NA = N && N.takeAlerts ? N : null, KEY = 'kanjoos', $ = (s) => document.querySelector(s);
 const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 const BG = { Food: '#FFD02E', Transport: '#BFE3FF', Bills: '#0B6B4F', Shopping: '#FFB199', Family: '#E3D7FF', Health: '#BDEBD3', Personal: '#FFC2D9', Other: '#D9DCE3' };
@@ -584,7 +584,7 @@ function act(m, a, p) {
   if (a === 'skip') say('OK, not counted.');
   if (a === 'rec') { if (p.lines) saveBill(p); else spend(p.groups, 'receipt'); }
   if (a === 'fix') { m.acts = acts; return fixReceipt(p.lines ? p : { shop: p.shop, lines: (p.groups || []).map((g) => ({ n: g.name, q: 1, a: g.amt, c: g.cat })) }, m); }
-  if (a === 'app') { st.apps[p.pkg] = p.on ? 1 : 0; if (N) N.setAlertApp(p.pkg, p.on); say(p.on ? 'OK. I will read payment alerts from ' + p.label + ' from now on.' : 'OK. I will ignore ' + p.label + '.'); }
+  if (a === 'app') { st.apps[p.pkg] = p.on ? 1 : 0; if (NA) N.setAlertApp(p.pkg, p.on); say(p.on ? 'OK. I will read payment alerts from ' + p.label + ' from now on.' : 'OK. I will ignore ' + p.label + '.'); }
   save(); render(true);
 }
 function learn(name, c) { K.clean(name).split(' ').forEach((w) => { if (w.length > 2) st.learn[w] = c; }); }
@@ -673,10 +673,10 @@ function voiceHelp() {
     h('button', { class: 'bigb', onclick: () => { close(); const i = $('#say'); if (i) i.focus({ preventScroll: true }); } }, 'Open the keyboard')]);
 }
 function voice() {
-  if (N) return N.startVoice(st.voice);
   if (rec) return stopVoice('keep');
   /* the better listener is chosen by itself: the speech AI when there is internet, the phone's own voice reader otherwise */
   if (AI && navigator.onLine && navigator.mediaDevices && navigator.mediaDevices.getUserMedia && !noMic) { if (st.see === undefined) return offerAI(voice); if (st.ai && st.see) return record2(); }
+  if (N) return N.startVoice(st.voice);
   const R = window.SpeechRecognition || window.webkitSpeechRecognition; if (!R) return voiceHelp();
   typed = draft.trim();
   /* iPhone has no Urdu voice, but its Hindi voice understands spoken Urdu */
@@ -815,7 +815,7 @@ function slider(label, val, min, max, step, show, set, hard) {
 }
 function kbubble(m) {
   const rows = (m.rows || []).map((id) => st.tx.find((t) => t.id === id)).filter(Boolean);
-  return h('div', { class: 'k' }, face(34), h('div', {}, (m.wait === 1 && (thinking || busy || !m.text)) ? live ? h('div', { class: 'live' }, live) : h('div', { class: 'live dots', 'aria-label': 'Kanjoos is thinking' }, h('i'), h('i'), h('i')) : m.j && !N && m === st.chat[st.chat.length - 1] && !thinking ? h('div', { class: 'joke' }, h('div', {}, m.text), h('button', { class: 'shr', 'aria-label': 'Share this insult', onclick: () => shareSheet(m.j) }, h('span', {}, ic('send', 19)))) : h('div', {}, m.text),
+  return h('div', { class: 'k' }, face(34), h('div', {}, (m.wait === 1 && (thinking || busy || !m.text)) ? live ? h('div', { class: 'live' }, live) : h('div', { class: 'live dots', 'aria-label': 'Kanjoos is thinking' }, h('i'), h('i'), h('i')) : m.j && m === st.chat[st.chat.length - 1] && !thinking ? h('div', { class: 'joke' }, h('div', {}, m.text), h('button', { class: 'shr', 'aria-label': 'Share this insult', onclick: () => shareSheet(m.j) }, h('span', {}, ic('send', 19)))) : h('div', {}, m.text),
     rows.map((x) => h('button', { class: 'row', 'aria-label': 'Edit ' + x.name, onclick: () => edit(x) }, h('span', {}, x.name + ' ', x.t === 'out' ? h('span', { class: 'mut' }, x.cat) : null), h('span', {}, x.amt.toLocaleString('en-US')))),
     m.bill ? billCard(m.bill) : null,
     (m.show || []).map((g) => h('div', { class: 'row' }, h('span', {}, g[0] + ' ', h('span', { class: 'mut' }, g[1])), h('span', {}, g[2].toLocaleString('en-US')))),
@@ -839,16 +839,17 @@ function shareSheet(j, rep) {
   const c = h('canvas', { class: 'pic', width: '1080', height: '1920', role: 'img', 'aria-label': rep ? 'Your monthly report' : Brain.hide(j.t) }), go = h('button', { class: 'bigb shg', disabled: true, onclick: () => sendPic(file, rep) }, ic('send', 20), 'Share');
   const draw = async () => { const me1 = ++turn; go.disabled = true; try { const b = await Card.draw(c, rep ? { skin, rep } : { skin, text: show ? j.t : Brain.hide(j.t), tag: show ? j.a : j.n }, WALLET); if (me1 !== turn || !b) return; file = new File([b], 'kanjoos.png', { type: 'image/png' }); go.disabled = false; } catch (e) { toast('The picture could not be made. Please try again.'); } };
   const dots = h('div', { class: 'skins' }), dot = () => dots.replaceChildren(...[['y', 'Yellow', '#FFD02E'], ['k', 'Black', '#15171C'], ['w', 'White', '#FFFFFF']].map((x) => h('button', { class: skin === x[0] ? 'on' : '', 'aria-label': x[1], 'aria-pressed': String(skin === x[0]), onclick: () => { skin = x[0]; kept('-card', skin); dot(); draw(); } }, h('i', { style: 'background:' + x[2] })))); dot(); draw();
-  sheet(rep ? 'Share your report' : 'Share this insult', () => [c, h('div', { class: 'skrow' }, dots, h('button', { class: 'pill shb', onclick: () => { const ok = () => toast('Link copied. In an Instagram story, add it with the Link sticker.'), no = () => toast('Could not copy. The link is ' + Card.LINK); try { navigator.clipboard.writeText('https://' + Card.LINK).then(ok, no); } catch (e) { no(); } } }, ic('copy', 18), 'Copy link')), amt ? h('label', { class: 'amtsw' }, h('span', {}, 'Show the amount'), swI('Show the amount', false, (v) => { show = v; draw(); })) : null, go], 'Close');
+  sheet(rep ? 'Share your report' : 'Share this insult', () => [c, h('div', { class: 'skrow' }, dots, h('button', { class: 'pill shb', onclick: () => { const ok = () => toast('Link copied. In an Instagram story, add it with the Link sticker.'), no = () => toast('Could not copy. The link is ' + Card.LINK); if (N && N.copy) { N.copy('https://' + Card.LINK); return ok(); } try { navigator.clipboard.writeText('https://' + Card.LINK).then(ok, no); } catch (e) { no(); } } }, ic('copy', 18), 'Copy link')), amt ? h('label', { class: 'amtsw' }, h('span', {}, 'Show the amount'), swI('Show the amount', false, (v) => { show = v; draw(); })) : null, go], 'Close');
 }
 async function sendPic(f, rep) {
   if (!f) return; const link = 'https://' + Card.LINK, d = { files: [f] };
   /* the link always goes along; it is also written inside the picture, for apps that drop the words */
   d.text = (rep ? L('My Kanjoos report.', 'Meri Kanjoos report.') : L('My expense app insults me.', 'Yeh app meri be-izzati karti hai.')) + ' ' + link;
+  if (N) { if (!N.shareImage) return toast('Please update Kanjoos to share pictures.'); const r = new FileReader(); r.onload = () => N.shareImage(r.result, d.text); r.readAsDataURL(f); return; }
   if (navigator.canShare && navigator.canShare(d)) { try { await navigator.share(d); return; } catch (e) { if (e.name === 'AbortError') return; } }
   const u = URL.createObjectURL(f), a = h('a', { href: u, download: f.name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000); toast('Saved as a picture. Post it from your photos or downloads.');
 }
-const reportOf = (off) => { const r = N ? null : Brain.report(st, today(), off, st.lang === 'en'); return r && Object.assign(r, { title: st.lang === 'en' ? 'My ' + r.month + ' Kanjoos report' : r.month + ' ki Kanjoos report' }); };
+const reportOf = (off) => { const r = Brain.report(st, today(), off, st.lang === 'en'); return r && Object.assign(r, { title: st.lang === 'en' ? 'My ' + r.month + ' Kanjoos report' : r.month + ' ki Kanjoos report' }); };
 function openReport(off) { const r = reportOf(off); if (!r) return toast('Not enough written in that month yet.'); shareSheet(null, r); }
 /* in the first week of a month, offer the report of the month that ended, once */
 function monthly() {
@@ -1063,7 +1064,7 @@ function setTab() {
       AI ? setRow('spark', 'Kanjoos AI', 'Chat, voice and receipts', swI('Kanjoos AI', st.ai && st.see, ai)) : null,
       AI ? setRow('chat', 'Kanjoos ko sikhao', st.teach ? 'On. Thank you for helping' : 'Help it understand people better', swI('Kanjoos ko sikhao', !!st.teach, teachSwitch)) : null),
     canAdd && !added ? setCard(setRow('home', 'Add to Home Screen', 'Opens like an app, full screen', 'go', { tap: offer ? install : addSheet })) : null,
-    N ? h('div', { class: 'sc', style: 'padding-top:14px;padding-bottom:14px' }, nativeAlerts()) : null,
+    NA ? h('div', { class: 'sc', style: 'padding-top:14px;padding-bottom:14px' }, nativeAlerts()) : null,
     setCard(setRow('folder', 'My data', 'History, backup, Excel, delete', 'go', { tap: page('data') }), setRow('spark', 'What Kanjoos learned', 'See it or delete it', 'go', { tap: knowSheet }), setRow('lock', 'Privacy', 'What is saved and who sees it', 'go', { tap: page('priv') }),
       me && me.owner ? setRow('month', 'Kanjoos stats', 'Only you can see this', 'go', { tap: stats }) : null, me ? setRow('out', 'Log out', '', '', { tap: logout }) : null));
 }
@@ -1082,7 +1083,7 @@ function privTab() {
     AI ? t('Kanjoos AI', st.ai && st.see ? 'On. Your first name, the messages the phone cannot answer itself, things you asked it to remember, voice, receipt photos, totals and recent expenses go to a free online AI run by Cloudflare. Pasted bank messages never do.' : 'Off. Nothing goes to the AI.') : null,
     t('What it learns', 'Your words, facts and taste in jokes are saved with your own records, only for you. If you turn on "Kanjoos ko sikhao", messages it does not understand also go to the maker, without your name and numbers.'),
     canCount ? t('Counting users', 'The maker sees your name, the day you started and the days you used Kanjoos. Never what you spend.') : null),
-    setCard(canCount ? setRow('chat', 'Share my name and days used', '', swI('Share my name and days used', !st.uncount, (v) => { st.uncount = !v; save(); if (v) ping(); else forget(); })) : null, setRow('lock', 'Full privacy policy', '', 'go', { tap: () => open('privacy.html', '_blank', 'noopener') })));
+    setCard(canCount ? setRow('chat', 'Share my name and days used', '', swI('Share my name and days used', !st.uncount, (v) => { st.uncount = !v; save(); if (v) ping(); else forget(); })) : null, setRow('lock', 'Full privacy policy', '', 'go', { tap: () => N && N.openTab ? N.openTab('https://' + HOME + '/privacy') : open('privacy.html', '_blank', 'noopener') })));
 }
 async function share(name, type, text) {
   if (N) return N.shareFile(name, type, text);
@@ -1093,7 +1094,7 @@ async function share(name, type, text) {
 function calendar() { const t = st.remind.time.replace(':', '') + '00', d = today().replace(/-/g, ''); share('kanjoos-reminder.ics', 'text/calendar', ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Kanjoos//EN', 'BEGIN:VEVENT', 'UID:kanjoos-daily', 'DTSTAMP:' + d + 'T000000Z', 'DTSTART:' + d + 'T' + t, 'DURATION:PT5M', 'RRULE:FREQ=DAILY', 'SUMMARY:Kanjoos: what did you spend today?', 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:What did you spend today?', 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n')); }
 
 /* ---------- login: records also live in the person's own account ---------- */
-const HOME = 'kanjoosai.pages.dev', GOOG = window.KANJOOS_GOOGLE || '', canLogin = !N && !!AI && !!GOOG && (location.host === HOME || location.hostname === 'localhost');
+const HOME = 'kanjoosai.pages.dev', GOOG = window.KANJOOS_GOOGLE || '', canLogin = (!N || !!N.openTab) && !!AI && !!GOOG && (location.host === HOME || location.hostname === 'localhost');
 const kept = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem(KEY + k)); if (v === null) localStorage.removeItem(KEY + k); else localStorage.setItem(KEY + k, JSON.stringify(v)); } catch (e) { } return null; };
 let me = canLogin ? kept('-me') : null, logging = false, syncing = false, soon = 0, sent = 0;
 const first = () => st.name || me ? ((String(st.name || me.name || '').match(/[\p{L}\p{M}'-]+/u) || [''])[0]).slice(0, 20) : '';
@@ -1103,14 +1104,22 @@ async function api(op, b, ms) {
 }
 function login() {
   if (!navigator.onLine) return toast('You need the internet to log in.');
-  const r = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) => x.toString(16).padStart(2, '0')).join(''), go = { state: r(), nonce: r(), at: Date.now() }; kept('-go', go);
-  location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: GOOG, redirect_uri: location.origin + '/', response_type: 'id_token', scope: 'openid email profile', nonce: go.nonce, state: go.state, prompt: 'select_account' });
+  const r = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (x) => x.toString(16).padStart(2, '0')).join(''), go = { state: (N ? 'app.' : '') + r(), nonce: r(), at: Date.now() }; kept('-go', go);
+  const url = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: GOOG, redirect_uri: location.origin + '/', response_type: 'id_token', scope: 'openid email profile', nonce: go.nonce, state: go.state, prompt: 'select_account' });
+  if (!N) { location.href = url; return; }
+  /* in the app: the phone's own account window when the maker has set it up with Google, a browser tab otherwise */
+  window.onGoogle = (t) => t ? window.onLogin(new URLSearchParams({ id_token: t, state: go.state }).toString()) : toast('Login was cancelled. You can try again.');
+  logging = true; render(); api('cfg', {}, 6000).then((a) => { logging = false; render(); if (a.j.google && N.googleLogin) N.googleLogin(GOOG, go.nonce); else N.openTab(url); });
 }
-const googB = () => h('button', { class: 'bigb goog', disabled: logging, onclick: login }, h('span', {}, h('img', { src: 'https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg', alt: '' })), logging ? 'Logging in...' : 'Continue with Google');
+window.onLogin = (q) => { landed(q).catch(() => { logging = false; render(); toast('That login did not finish. Please try again.'); }); };
+const googB = () => h('button', { class: 'bigb goog', disabled: logging, onclick: login }, h('span', {}, h('img', { src: 'https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg', alt: '', onerror: (e) => e.target.remove() })), logging ? 'Logging in...' : 'Continue with Google');
 /* Google sends the person back here with the answer after the # */
-async function landed() {
-  const q = new URLSearchParams(location.hash.slice(1)); if (!q.get('id_token') && !q.get('error')) return;
-  window.history.replaceState(null, '', location.pathname); const go = kept('-go'); kept('-go', null); if (!canLogin) return;
+async function landed(back) {
+  const raw = back || location.hash.slice(1), q = new URLSearchParams(raw); if (!q.get('id_token') && !q.get('error')) return;
+  if (!back) window.history.replaceState(null, '', location.pathname);
+  /* this login was started in the Android app: hand the answer over */
+  if (!N && /^app\./.test(q.get('state') || '')) { const to = 'intent://login?' + raw + '#Intent;scheme=kanjoos;package=com.kanjoosai.app;end'; sheet('Go back to the app', () => [h('div', {}, 'You are almost logged in.'), h('a', { class: 'bigb', href: to, style: 'display:flex;align-items:center;justify-content:center;text-decoration:none' }, 'Open Kanjoos')], 'Close'); return; }
+  const go = kept('-go'); kept('-go', null); if (!canLogin) return;
   if (q.get('error')) return toast('Login was cancelled. You can try again.');
   if (!go || go.state !== q.get('state') || Date.now() - go.at > 900000) return toast('That login did not finish. Please try again.');
   logging = true; render(); const r = await api('in', { google: q.get('id_token'), nonce: go.nonce }); logging = false;
@@ -1208,14 +1217,14 @@ function restoreFile() {
 }
 
 /* ---------- Android only ---------- */
-function pushRemind() { if (N) N.setReminder(st.remind.on, ...st.remind.time.split(':').map(Number)); }
+function pushRemind() { if (N && st.remind.on && N.askNotifications) N.askNotifications(); if (N) N.setReminder(st.remind.on, ...st.remind.time.split(':').map(Number)); }
 function nativeAlerts() {
   const on = N.alertsAllowed(), apps = JSON.parse(N.alertApps() || '[]');
   return h('div', {}, h('div', { class: 'b' }, 'Payment alerts'), on ? null : h('div', { class: 'mut sm', style: 'padding-bottom:8px' }, 'Kanjoos can write down payments from your bank and wallet alerts.'), on ? null : h('button', { class: 'pill dk', onclick: () => { tab = 'allow'; render(); } }, 'Turn on'),
     on && !apps.length ? h('div', { class: 'mut sm' }, 'On. When a bank or wallet app sends a payment alert, I will ask you in the chat before I read that app.') : null, apps.map((a) => sw(a.label, '', a.on, (v) => N.setAlertApp(a.pkg, v))), on ? lineB('Turn off alert reading', () => N.openAlertSettings()) : null);
 }
 function pull() {
-  if (!N || !st.setup) return; let any = false;
+  if (!NA || !st.setup) return; let any = false;
   try { JSON.parse(N.newApps() || '[]').forEach((a) => { any = true; say(a.label + ' just sent a payment alert. Should I read payment alerts from it?', { acts: [['Yes, read them', 'app', { pkg: a.pkg, label: a.label, on: true }], ['No', 'app', { pkg: a.pkg, label: a.label, on: false }]] }); });
     JSON.parse(N.takeAlerts() || '[]').forEach((a) => { const p = K.parseAlert(a.text); if (p) { any = true; onAlert(p, a.label, K.day(new Date(a.time))); } }); } catch (e) { }
   if (any) { save(); if (!$('#layer').firstChild) render(true); }
@@ -1226,6 +1235,9 @@ function allowTab() {
     [['What it reads', 'Kanjoos reads notifications from the bank and wallet apps you choose, to find the amount and shop. It does this even when the app is closed.'], ['What it skips', 'OTPs, personal messages and every app you do not choose are not saved.'], ['Where it stays', 'On this phone. Kanjoos does not send your alerts anywhere.']].map((x) => h('div', { style: 'background:var(--soft);border-radius:28px;padding:16px 20px' }, h('div', { class: 'b' }, x[0]), h('div', { class: 'mut' }, x[1]))),
     h('div', { style: 'margin-top:auto;display:flex;flex-direction:column;gap:8px' }, h('button', { class: 'bigb', onclick: () => { tab = 'chat'; N.openAlertSettings(); render(); } }, 'Agree and open settings'), h('button', { class: 'pill', style: 'background:none', onclick: () => { tab = 'chat'; render(); } }, 'Not now')));
 }
+
+/* in the Android app the strip with the clock is outside the page, so it is told when a sheet makes the page darker */
+if (N && N.setVeil) new MutationObserver(() => N.setVeil(!!$('#layer .veil'))).observe($('#layer'), { childList: true });
 
 /* ---------- start ---------- */
 let seen = false, offer = null, added = false;
