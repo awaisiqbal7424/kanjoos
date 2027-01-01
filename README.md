@@ -20,9 +20,7 @@ Every push to `main` builds it. Open **Releases > Kanjoos test build** and downl
 
 ## Google Play
 
-The Play file (`.aab`) is built once these repository secrets exist: `KANJOOS_KEYSTORE_BASE64`, `KANJOOS_STORE_PASSWORD`, `KANJOOS_KEY_ALIAS`, `KANJOOS_KEY_PASSWORD`. Make the key once and keep a private copy:
-
-    keytool -genkeypair -keystore play.keystore -alias kanjoos -keyalg RSA -keysize 4096 -validity 10000
+`play/` is the app for Google Play (`com.kanjoosai.app`). Every screen is packed inside it, so a change in `docs/` reaches it only with a new build: raise `versionCode` in `play/app/build.gradle`, run **Actions > Google Play file**, sign the `.aab` with the upload key and upload it. The upload key is never in this repo.
 
 `android/app/test.keystore` is public and only for test installs. Never use it for Google Play.
 

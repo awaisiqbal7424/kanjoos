@@ -12,10 +12,10 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.CancellationSignal;
-import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.speech.RecognizerIntent;
 import android.util.Base64;
+import android.view.Gravity;
 import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
@@ -28,6 +28,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.Toast;
 import androidx.browser.customtabs.CustomTabsIntent;
 import androidx.core.content.FileProvider;
@@ -69,7 +70,7 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private FrameLayout box;
-    private View strip;
+    private View strip, cover;
     private int top;
     private ValueCallback<Uri[]> photo;
     private PermissionRequest mic;
@@ -80,16 +81,21 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle saved) {
-        SplashScreen splash = SplashScreen.installSplashScreen(this);
+        SplashScreen.installSplashScreen(this);
         super.onCreate(saved);
-        long start = SystemClock.uptimeMillis();
-        splash.setKeepOnScreenCondition(() -> !ready && SystemClock.uptimeMillis() - start < 4000);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         box = new FrameLayout(this);
         strip = new View(this);
         FrameLayout all = new FrameLayout(this);
         all.addView(box, new FrameLayout.LayoutParams(-1, -1));
         all.addView(strip, new FrameLayout.LayoutParams(-1, 0));
+        /* the same picture as the opening screen of Android, until the first page is drawn under it. No white flash */
+        FrameLayout c = new FrameLayout(this); c.setBackgroundColor(getColor(R.color.splash)); c.setClickable(true);
+        ImageView f = new ImageView(this); f.setImageResource(R.drawable.face);
+        int size = Math.round(288 * getResources().getDisplayMetrics().density);
+        c.addView(f, new FrameLayout.LayoutParams(size, size, Gravity.CENTER));
+        all.addView(c, new FrameLayout.LayoutParams(-1, -1)); cover = c;
+        c.postDelayed(this::uncover, 5000);
         setContentView(all);
         ViewCompat.setOnApplyWindowInsetsListener(box, (v, in) -> {
             Insets i = in.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime());
@@ -122,7 +128,8 @@ public class MainActivity extends Activity {
                 tab(r.getUrl()); return true;
             }
             @Override public void onPageFinished(WebView v, String url) {
-                v.postVisualStateCallback(0, new WebView.VisualStateCallback() { @Override public void onComplete(long id) { ready = true; deliver(); } });
+                ready = true; deliver();
+                v.postVisualStateCallback(0, new WebView.VisualStateCallback() { @Override public void onComplete(long id) { uncover(); } });
             }
             /* Android may stop the screen engine to save memory. Start it again instead of closing the app */
             @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { box.removeView(v); v.destroy(); open(); return true; }
@@ -161,6 +168,11 @@ public class MainActivity extends Activity {
     private void back() { web.evaluateJavascript("window.goBack?goBack():false", r -> { if (!"true".equals(r)) moveTaskToBack(true); }); }
     private void js(String code) { runOnUiThread(() -> { if (web != null) web.evaluateJavascript(code, null); }); }
     private void toast(String t) { runOnUiThread(() -> Toast.makeText(this, t, Toast.LENGTH_LONG).show()); }
+
+    private void uncover() {
+        View c = cover; if (c == null) return; cover = null;
+        c.animate().alpha(0).setDuration(140).withEndAction(() -> ((FrameLayout) c.getParent()).removeView(c)).start();
+    }
 
     /** The strips behind the clock and the home bar follow the page. */
     private void paint() {
