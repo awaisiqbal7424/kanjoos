@@ -1236,6 +1236,9 @@ function allowTab() {
     h('div', { style: 'margin-top:auto;display:flex;flex-direction:column;gap:8px' }, h('button', { class: 'bigb', onclick: () => { tab = 'chat'; N.openAlertSettings(); render(); } }, 'Agree and open settings'), h('button', { class: 'pill', style: 'background:none', onclick: () => { tab = 'chat'; render(); } }, 'Not now')));
 }
 
+/* in the Android app the strip with the clock is outside the page, so it is told when a sheet makes the page darker */
+if (N && N.setVeil) new MutationObserver(() => N.setVeil(!!$('#layer .veil'))).observe($('#layer'), { childList: true });
+
 /* ---------- start ---------- */
 let seen = false, offer = null, added = false;
 const HERE = K.where(navigator.userAgent, navigator.maxTouchPoints, navigator.platform === 'MacIntel'), canAdd = !standalone && !N && HERE.os !== 'desk';

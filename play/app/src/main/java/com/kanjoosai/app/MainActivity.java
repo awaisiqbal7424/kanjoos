@@ -60,6 +60,7 @@ public class MainActivity extends Activity {
     /* The screens keep the address of the website, so login and the account work the same. The files come from the app, never from the internet */
     private static final String HOST = "kanjoosai.pages.dev", HOME = "https://" + HOST + "/";
     private static final int VOICE = 1, PHOTO = 2, MIC = 3;
+    private static final int SHEET = 0xFF121317, VEIL = 0x8C0A0B0E;
     private static final Map<String, String> TYPES = new HashMap<>();
     static {
         String[] t = {"html", "text/html", "css", "text/css", "js", "text/javascript", "json", "application/json", "png", "image/png", "svg", "image/svg+xml", "woff2", "font/woff2", "wasm", "application/wasm"};
@@ -68,10 +69,13 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private FrameLayout box;
+    private View strip;
+    private int top;
     private ValueCallback<Uri[]> photo;
     private PermissionRequest mic;
     private Uri camera;
     private volatile boolean ready;
+    private volatile boolean dark, veil;
     private String waiting;
 
     @Override
@@ -82,10 +86,15 @@ public class MainActivity extends Activity {
         splash.setKeepOnScreenCondition(() -> !ready && SystemClock.uptimeMillis() - start < 4000);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         box = new FrameLayout(this);
-        setContentView(box);
+        strip = new View(this);
+        FrameLayout all = new FrameLayout(this);
+        all.addView(box, new FrameLayout.LayoutParams(-1, -1));
+        all.addView(strip, new FrameLayout.LayoutParams(-1, 0));
+        setContentView(all);
         ViewCompat.setOnApplyWindowInsetsListener(box, (v, in) -> {
             Insets i = in.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime());
             v.setPadding(i.left, i.top, i.right, i.bottom);
+            if (top != i.top) { top = i.top; strip.setLayoutParams(new FrameLayout.LayoutParams(-1, top)); }
             js("document.documentElement&&document.documentElement.classList.toggle('kb'," + in.isVisible(WindowInsetsCompat.Type.ime()) + ")");
             return WindowInsetsCompat.CONSUMED;
         });
@@ -112,7 +121,9 @@ public class MainActivity extends Activity {
                 if (ours(r.getUrl())) return false;
                 tab(r.getUrl()); return true;
             }
-            @Override public void onPageFinished(WebView v, String url) { ready = true; deliver(); }
+            @Override public void onPageFinished(WebView v, String url) {
+                v.postVisualStateCallback(0, new WebView.VisualStateCallback() { @Override public void onComplete(long id) { ready = true; deliver(); } });
+            }
             /* Android may stop the screen engine to save memory. Start it again instead of closing the app */
             @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { box.removeView(v); v.destroy(); open(); return true; }
         });
@@ -150,6 +161,14 @@ public class MainActivity extends Activity {
     private void back() { web.evaluateJavascript("window.goBack?goBack():false", r -> { if (!"true".equals(r)) moveTaskToBack(true); }); }
     private void js(String code) { runOnUiThread(() -> { if (web != null) web.evaluateJavascript(code, null); }); }
     private void toast(String t) { runOnUiThread(() -> Toast.makeText(this, t, Toast.LENGTH_LONG).show()); }
+
+    /** The strips behind the clock and the home bar follow the page. */
+    private void paint() {
+        int bg = dark ? 0xFF121317 : 0xFFFFFFFF, sheet = dark ? SHEET : bg;
+        box.setBackgroundColor(veil ? sheet : bg); web.setBackgroundColor(bg); strip.setBackgroundColor(veil ? VEIL : 0);
+        WindowInsetsControllerCompat w = WindowCompat.getInsetsController(getWindow(), box);
+        w.setAppearanceLightStatusBars(!dark); w.setAppearanceLightNavigationBars(!dark);
+    }
 
     /* ---------- login ---------- */
     /** Google sent the person back: by our web address after the #, or by kanjoos://login after the ?. The page checks the answer. */
@@ -252,13 +271,8 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void askNotifications() { if (Build.VERSION.SDK_INT >= 33) runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 9)); }
         @JavascriptInterface public void clearAll() { Reminder.prefs(MainActivity.this).edit().clear().commit(); Reminder.plan(MainActivity.this); }
         @JavascriptInterface public void copy(String t) { runOnUiThread(() -> getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Kanjoos", t))); }
-        @JavascriptInterface public void setDark(boolean dark) {
-            runOnUiThread(() -> {
-                int bg = dark ? 0xFF121317 : 0xFFFFFFFF; box.setBackgroundColor(bg); web.setBackgroundColor(bg);
-                WindowInsetsControllerCompat w = WindowCompat.getInsetsController(getWindow(), box);
-                w.setAppearanceLightStatusBars(!dark); w.setAppearanceLightNavigationBars(!dark);
-            });
-        }
+        @JavascriptInterface public void setDark(boolean on) { dark = on; runOnUiThread(MainActivity.this::paint); }
+        @JavascriptInterface public void setVeil(boolean on) { if (veil != on) { veil = on; runOnUiThread(MainActivity.this::paint); } }
         @JavascriptInterface public void startVoice(String lang) {
             runOnUiThread(() -> {
                 Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang).putExtra(RecognizerIntent.EXTRA_PROMPT, "What did you spend?");
