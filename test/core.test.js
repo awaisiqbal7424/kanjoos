@@ -286,3 +286,19 @@ test('a bill that is still to be paid goes to the bills', () => {
   for (const t of ['bijli ka bill 36723 aaya hai 13 tareekh tak dena hai', 'iesco bill 36723 due 13 jan', 'electricity bill 36,723 due on 13 january', 'bijli bill 36723 last date 13 jan']) eq(f(t), ['billadd', 'Bijli bill', 36723, 13], t);
   eq(f('gas ka bill 5000 abhi dena hai'), ['billadd', 'Gas bill', 5000, 0]); for (const t of ['bijli ka bill 8000 diya', 'bijli bill 8000', 'gas bill 3000 paid', 'light 500']) eq(f(t)[0], 'spend', t); eq(f('bijli ka bill kitna dena hai?')[0] === 'billadd', false);
 });
+
+test('a day or month in the message is a date, never money', () => {
+  const T1 = '2027-01-01', s = Object.assign(K.fresh(), { setup: true, income: 190000 }), f = (t, d) => { const r = K.parse(t, s, d || T1); return r.do === 'spend' ? [r.items.map((x) => [x.name, x.amt, x.d]), !!r.noDay] : [r.do, r.kind, r.amt, r.d]; };
+  eq(f('20 december ko 5000 ki shopping'), [[['Shopping', 5000, '2026-12-20']], false]); eq(f('25 dec 900 burger'), [[['Burger', 900, '2026-12-25']], false]); eq(f('dec 25 burger 900'), [[['Burger', 900, '2026-12-25']], false]); eq(f('15 tareekh ko 700 chai'), [[['Chai', 700, '2026-12-15']], false]); eq(f('15 tareekh ko 700 chai', '2027-01-20'), [[['Chai', 700, '2027-01-15']], false]);
+  eq(f('december mein 3000 petrol'), [[['Petrol', 3000, '2026-12-31']], true]); eq(f('last month 5000 shopping'), [[['Shopping', 5000, '2026-12-31']], true]); eq(f('5 november 2026 ko 1200 ki dawai'), [[['Dawai', 1200, '2026-11-05']], false]); eq(f('chai 50 aur petrol 2000 20 december ko'), [[['Chai', 50, '2026-12-20'], ['Petrol', 2000, '2026-12-20']], false]);
+  const b = K.parse('pichle mahine 8000 ka bijli bill diya', s, T1); eq([b.do, b.items[0].amt, b.items[0].d], ['spend', 8000, '2026-12-31']); eq(f('december ki salary 150000 thi'), ['income', 'salary', 150000, '2026-12-31']);
+  for (const t of ['burger 900', 'kal 300 ki sabzi', 'chai 50', 'salary 90000', 'committee 20000 har month 5 tareekh', 'bijli ka bill 36723 13 jan tak dena hai', 'pichle mahine kitna kharch hua', 'january mein 500 chai', 'mar gaya 500 ka petrol', 'may i buy shoes 3000']) eq(K.pastDate(t, T1), null, t);
+  eq(K.parse('iesco bill 36723 due 13 jan', s, T1).do, 'billadd'); eq(K.parse('committee 20000 har month 5 tareekh', s, T1).do, 'billadd');
+});
+test('years, months and the income of a month that is over', () => {
+  const T1 = '2027-01-01', s = Object.assign(K.fresh(), { setup: true, income: 190000, goal: 40000, plans: { '2026-12-07': { income: 190000, goal: 40000 } } });
+  eq(K.yearsOf(s, T1), [2026, 2027]); eq(K.yearsOf(Object.assign(K.fresh(), {}), T1), [2027]); s.years = [2025]; eq(K.yearsOf(s, T1), [2025, 2026, 2027]);
+  const y = K.yearOf(s, T1, 2026); eq([y.length, y[11].off, y[11].any, y[0].off, y[0].any], [12, -1, true, -12, false]); eq(K.yearOf(s, T1, 2027).map((x) => x.ahead), [false].concat(Array(11).fill(true)));
+  K.setPastIncome(s, T1, -1, 150000); eq([K.summary(s, T1, -1).income, K.summary(s, T1, 0).income, s.income, Object.keys(s.plans)], [150000, 190000, 190000, ['2026-12-07']]); K.setPastIncome(s, T1, -3, 90000); eq([K.summary(s, T1, -3).income, K.summary(s, T1, -3).c.name], [90000, 'October']);
+  s.tx = [{ id: 'q', t: 'in', kind: 'salary', amt: 1, name: 'Salary', d: '2026-12-05' }, { id: 'w', t: 'in', kind: 'extra', use: 'spend', amt: 10000, name: 'Bonus', d: '2026-12-06' }]; K.setPastIncome(s, T1, -1, 160000); eq([K.summary(s, T1, -1).income, s.tx.length, s.tx[0].amt], [160000, 2, 150000]);
+});

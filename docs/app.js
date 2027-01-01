@@ -6,7 +6,7 @@ const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform 
 const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 const BG = { Food: '#FFD02E', Transport: '#BFE3FF', Bills: '#0B6B4F', Shopping: '#FFB199', Family: '#E3D7FF', Health: '#BDEBD3', Personal: '#FFC2D9', Other: '#D9DCE3' };
 document.documentElement.classList.toggle('ios', iOS && standalone);
-let st = load(), tab = 'chat', calc = 'in', back = 0, busy = false, draft = '', saveOk = true;
+let st = load(), tab = 'chat', calc = 'in', back = 0, pick = '', yearSeen = 0, busy = false, draft = '', saveOk = true;
 const today = () => K.day(new Date());
 
 function load() { try { const s = JSON.parse(localStorage.getItem(KEY)); return (s && K.valid(s)) || K.fresh(); } catch (e) { return K.fresh(); } }
@@ -311,7 +311,9 @@ async function replyLocal(text) {
   text = Brain.swap(text, st.words);
   if (Brain.danger(text)) { st.ctx = null; say(Brain.talk(text, null, st, today(), mind()).text); keepMind(); return 'talk'; }
   if (!(st.ctx && /^(amount|bill|billday|bills|salary|name|place|meal)$/.test(st.ctx.ask)) && !Brain.worried(st) && memory(text)) { st.ctx = null; return 'talk'; }
-  const ctx = st.ctx; let r = K.parse(text, st, today()); if (takenBack(text, r)) { st.ctx = null; return 'talk'; } const s = K.summary(st, today(), 0), seed = st.chat.length + st.tx.length; st.ctx = null;
+  const ctx = st.ctx;
+  if (ctx && ctx.ask === 'when') { const n = /^\D{0,14}?(\d{1,2})(?:st|nd|rd|th)?\D{0,16}$/.exec(K.clean(text)), d = n && +n[1] >= 1 && text.trim().split(/\s+/).length < 5 ? K.addDays(ctx.start, +n[1] - K.toDate(ctx.start).getDate()) : ''; if (d && d >= ctx.start && d < ctx.end && d <= today()) { st.ctx = null; const l = ctx.ids.map(find).filter(Boolean); l.forEach((x) => { x.d = d; }); if (l.length) { say(L('Got it, ' + longDay(d) + '.', 'Theek hai, ' + longDay(d) + '.'), { rows: l.map((x) => x.id) }); return 'talk'; } } if (/^(yaad nahi|pata nahi|nahi pata|no idea|don t know|do not know|i do not remember|nahi yaad)\b/.test(Brain.plain(text))) { st.ctx = null; say(L('No problem, the month is right.', 'Koi baat nahi, mahina to theek hai.')); return 'talk'; } }
+  let r = K.parse(text, st, today()); if (takenBack(text, r)) { st.ctx = null; return 'talk'; } const s = K.summary(st, today(), 0), seed = st.chat.length + st.tx.length; st.ctx = null;
   /* something bigger than this month's money needs months of saving, not a yes or no for today */
   if (r.do === 'plan' && ((ctx && ctx.year) || r.amt > Math.max(s.left, (st.income + K.extra(st)) * 0.6))) r = { do: 'coach', target: r.amt, months: Math.round(r.months || 0), thisYear: !!(ctx && ctx.year), name: r.name };
   if (r.do === 'askplan') r.name = K.cap(r.name.replace(/\b(is|this|saal|sal|year)\b/gi, '').replace(/\s+/g, ' ').trim()) || r.name;
@@ -323,6 +325,13 @@ async function replyLocal(text) {
   if (r.do === 'billguess' || r.do === 'billdone') { st.asked = 1; if (ctx.plan) return replyLocal(ctx.plan); say(L('OK. ', 'Theek hai. ') + leftLine()); return 'talk'; }
   /* far more than a month's income: ask before writing it down */
   if (r.do === 'spend' && r.items.length === 1 && r.items[0].amt > Math.max(50000, st.income + K.extra(st)) * 1.5 && !/\b(paid|spent|bought|diye|diya|liye|liya|kharch|khareed\w*|gaye|gaya)\b/i.test(text)) { const x = r.items[0], nm = x.name === 'Expense' ? '' : x.name; say(L(K.fmt(x.amt) + '? Is it already spent, or are you saving for it?', K.fmt(x.amt) + '? Kharch ho gaye, ya is ke liye bachana hai?'), { acts: [[L('Saving for it', 'Bachana hai'), 'ask', L('i want to save ' + x.amt + (nm ? ' for ' + nm : '') + ', how', (nm ? nm + ' ke liye ' : '') + x.amt + ' jama karne hain, kaise')], [L('Already spent', 'Kharch ho gaye'), 'did', { amt: x.amt, name: nm || 'Expense' }]] }); return 'talk'; }
+  if (r.rest) text = r.rest;
+  /* written for a month that is over: say where it went, and ask the day when only the month was named */
+  if ((r.do === 'spend' || r.do === 'income') && r.d && r.d < K.cycle(st, today(), 0).start) {
+    const c = K.cycle(st, r.d, 0), where = c.name + ' ' + c.year, rows = (r.do === 'income' ? [{ t: 'in', kind: r.kind, use: 'spend', amt: r.amt, name: r.name || 'Income', d: r.d }] : r.items.map((x) => ({ t: 'out', amt: x.amt, name: x.name, cat: x.cat, d: r.d }))).map((x) => addTx(x)), v = K.fmt(rows.reduce((a, x) => a + x.amt, 0)), sp = K.summary(st, r.d, 0).spent;
+    say(r.do === 'income' ? L('Written, ' + v + ' came in during ' + where + '. This month does not change.', 'Likh liya, ' + where + ' mein ' + v + ' aaye thay. Is mahine ka hisaab wahi hai.') : L(v + ' written in ' + where + '. That month is at ' + K.fmt(sp) + ' now, and this month does not change.', v + ', ' + where + ' mein likh diya. Us mahine ka kharcha ab ' + K.fmt(sp) + ' hai, is mahine par koi asar nahi.') + (r.noDay && r.do === 'spend' ? L(' Which date was it?', ' Kis tareekh ko tha?') : ''), { rows: rows.map((x) => x.id), acts: r.noDay && r.do === 'spend' ? [[L('I do not remember', 'Yaad nahi'), 'hide']] : undefined });
+    if (r.noDay && r.do === 'spend') st.ctx = { ask: 'when', ids: rows.map((x) => x.id), start: c.start, end: c.end }; return 'talk';
+  }
   if (r.do === 'spend') { if (!Brain.simple(text, r.items, st) && await readSpend(text, r.items)) return 'talk'; spend(r.items, 'chat', /^\s*(hi+|hello|hey|salam|salaam|assalam|aoa)\b/i.test(text) ? L('Hello! ', 'Salam! ') : ''); if (r.items.length === 1) follow(st.tx[st.tx.length - 1]); }
   else if (r.do === 'askamount') { say(K.category(r.name, st.learn) === 'Food' ? L(['Yum. How much was it?', 'Nice! How much did it cost?'], ['Wah! Kitne ka tha?', 'Acha, ' + r.name.toLowerCase() + '! Kitne lage?']) : L(r.name + ', how much?', r.name + ' kitne ka tha?')); st.ctx = { ask: 'amount', name: r.name, d: r.d }; }
   else if (r.do === 'meal') setMeal(r.id, r.meal);
@@ -575,12 +584,12 @@ async function readPhoto(p) {
   } catch (e) { /* the phone tries */ }
   return K.parseReceipt(await readText(p.whole), st.learn);
 }
-async function receipt(file) {
-  if (!file || busy) return; if (AI && st.see === undefined && navigator.onLine) return offerAI(() => receipt(file));
+async function receipt(file, hint) {
+  if (!file || busy) return; if (AI && st.see === undefined && navigator.onLine) return offerAI(() => receipt(file, hint));
   tab = 'chat'; let p;
   try { const got = await Paper.edit(await Paper.load(file), { x: ic('x', 22), turn: ic('turn', 22) }); if (!got) return; busy = true; p = await Paper.ready(got.c, got.q); } catch (e) { busy = false; say(L('I could not open that photo. Try another one.', 'Yeh photo nahi khuli. Doosri try karo.')); save(); return render(true); }
   try {
-    mine('', { img: p.thumb }); render(true); const r = await readPhoto(p), n = r.d ? K.diff(r.d, today()) : -1, d = n >= 0 && n <= 400 ? r.d : undefined;
+    mine('', { img: p.thumb }); render(true); const r = await readPhoto(p), n = r.d ? K.diff(r.d, today()) : -1, d = n >= 0 && n <= 4000 ? r.d : hint;
     if (r.none) say(L('That does not look like a receipt. Try another photo, or just tell me what you spent.', 'Yeh receipt to nahi lag rahi. Doosri photo do, ya bas bata do kitna kharcha hua.'));
     else if (r.total && isDue(r)) { const due = r.due || (r.d > today() ? r.d : ''), b = { shop: r.shop, lines: r.lines, total: r.total, paid: r.paid, due, name: dueName(r) };
       say(L(b.name + ', ' + K.fmt(b.paid) + (due ? ', due ' + niceDay(due) : '') + '. Not paid yet. Shall I put it in your bills?', b.name + ', ' + K.fmt(b.paid) + (due ? ', ' + niceDay(due) + ' tak dena hai' : '') + '. Abhi diya nahi. Bills mein daal doon?'), { bill: Object.assign({ d: due || undefined, isDue: 1 }, b), acts: [[L('Add to my bills', 'Haan, bills mein daalo'), 'duebill', b], [L('Already paid', 'Yeh de diya'), 'rec', Object.assign({}, b, { d: today() })], [L('Fix it', 'Theek karo'), 'fix', b]] }); }
@@ -807,15 +816,52 @@ function composer() {
   const plus = () => sheet('Add', (close) => [h('button', { class: 'bigb', onclick: () => { close(); file.click(); } }, 'Photo of a receipt'), h('button', { class: 'bigb soft', onclick: () => { close(); addIncome(); } }, 'Other income'), h('div', { class: 'mut sm' }, 'You can also paste a bank message in the chat.')]);
   return h('div', { class: 'comp' }, h('form', { onsubmit: (e) => { e.preventDefault(); const t = inp.value; if (!t.trim()) { if (halt) halt(); return; } draft = ''; const f = document.activeElement === inp; send(t); if (f) $('#say').focus({ preventScroll: true }); } }, h('button', { class: 'rb', type: 'button', 'aria-label': 'Add a receipt or income', onclick: plus }, ic('plus', 24)), inp, file, h('button', { class: 'rb mic', type: 'button', 'aria-label': 'Speak', onclick: voice }, ic('mic', 23)), go));
 }
+/* ---------- month and year ---------- */
+const capPill = (label, k, y) => h('button', { class: 'cap' + (pick === k ? ' on' : ''), 'aria-expanded': String(pick === k), 'aria-label': (k === 'm' ? 'Month: ' : 'Year: ') + label, onclick: () => { pick = pick === k ? '' : k; if (k === 'y') yearSeen = y; render(); } }, label, h('span', { class: 'chev' + (pick === k ? ' up' : '') }, ic('right', 16)));
+const goMonth = (off) => { back = off; pick = ''; render(); };
+function monthGrid() {
+  const c = K.cycle(st, today(), back), l = K.yearOf(st, today(), c.year);
+  return h('div', { class: 'mg' }, l.map((x) => h('button', { class: (x.off === back ? 'on' : '') + (x.any ? ' dot' : ''), disabled: x.ahead, 'aria-label': x.name + ' ' + c.year + (x.any ? ', has records' : ''), 'aria-pressed': String(x.off === back), onclick: () => goMonth(x.off) }, x.name.slice(0, 3))));
+}
+function yearView() {
+  const q = (n) => Math.round(n).toLocaleString('en-US'), years = K.yearsOf(st, today()), now = K.cycle(st, today(), 0).year, y = years.includes(yearSeen) ? yearSeen : now, l = K.yearOf(st, today(), y), some = l.filter((x) => x.any), real = some.filter((x) => x.spent > 0 || x.off === 0), sum = (k, a) => a.reduce((v, x) => v + x[k], 0), inc = sum('income', some), sp = sum('spent', some), sv = sum('saved', real), top = Math.max(1, ...l.map((x) => Math.max(x.income, x.spent)));
+  /* the newest month of that year that has something in it */
+  const go = (v) => { yearSeen = v; const m = K.yearOf(st, today(), v).filter((x) => !x.ahead), h2 = m.filter((x) => x.any).pop() || m[m.length - 1]; back = h2.off; render(); }, early = years[0] - 1;
+  return h('div', { class: 'body' }, h('div', { class: 'yp' }, years.slice(-6).map((v) => h('button', { class: 'pill' + (v === y ? ' sel' : ''), 'aria-pressed': String(v === y), onclick: () => go(v) }, String(v))), early > now - 10 ? h('button', { class: 'pill add', 'aria-label': 'Add the year ' + early, onclick: () => { st.years = (st.years || []).concat(early); save(); go(early); } }, ic('plus', 16), String(early)) : null),
+    h('div', { style: 'padding:0 4px' }, h('div', { class: 'mut' }, sp || y === now ? (sv < 0 ? 'You spent more than you earned by' : y === now ? 'Saved in ' + y + ', with this month\'s goal' : 'You saved in ' + y) : 'In ' + y), h('h1', { class: 'num', style: sp || y === now ? (sv < 0 ? 'color:var(--red)' : '') : 'font-size:34px;line-height:40px;letter-spacing:-.8px' }, sp || y === now ? K.fmt(Math.abs(sv)) : 'No expenses yet')),
+    h('div', { class: 'key' }, [['Income', inc, 'var(--inc)'], ['Spent', sp, 'var(--y)'], ['Saved', Math.max(0, sv), 'var(--g)']].map((k) => h('div', {}, h('div', { class: 'mut sm' }, h('i', { style: 'background:' + k[2] }), k[0]), h('div', { class: 'b' }, q(k[1]))))),
+    h('div', { class: 'hist' }, h('div', { style: 'display:flex;justify-content:space-between;padding:0 4px;font-size:15px;line-height:20px' }, h('span', { class: 'b' }, 'All of ' + y), h('span', { class: 'mut leg' }, h('i', { style: 'background:var(--inc)' }), 'Income', h('i', { style: 'background:var(--y)' }), 'Spent')),
+      h('div', { class: 'bars b12' }, l.map((x) => h('button', { class: x.off === back ? 'on' : '', disabled: x.ahead, 'aria-label': x.name + ', income ' + q(x.income) + ', spent ' + q(x.spent), onclick: () => goMonth(x.off) }, h('span', { class: 'p' }, h('i', { style: 'height:' + (x.any ? x.income / top * 70 : 0) + 'px;background:' + (x.any ? 'var(--inc)' : 'var(--line)') }), h('i', { style: 'height:' + x.spent / top * 70 + 'px;background:' + (x.any ? 'var(--y)' : 'var(--line)') })), h('span', {}, x.name.slice(0, 1)))))),
+    h('div', { class: 'mut sm', style: 'padding:0 4px' }, 'Tap a month to open it.'));
+}
+/* a month that is over can still be filled in and corrected */
+const monthEnd = (c) => { const e = K.addDays(c.end, -1); return e > today() ? today() : e; };
+function addPast(c) {
+  const name = h('input', { placeholder: 'Shopping', maxlength: '40' }), amt = h('input', { inputmode: 'decimal', placeholder: '5000' }), d = h('input', { type: 'date', value: monthEnd(c), min: c.start, max: monthEnd(c) }); let cat = '';
+  const pills = h('div'), draw = () => pills.replaceChildren(chips(() => cat || K.category(name.value, st.learn), (v) => { cat = v; })); name.oninput = draw; draw();
+  sheet('Add to ' + c.name + ' ' + c.year, (close) => [field('What was it', name), field('Amount', amt), field('Date', d), pills,
+    h('button', { class: 'bigb', onclick: () => { const v = Number(amt.value.replace(/,/g, '')), n = K.cap(name.value.trim()) || 'Expense'; if (!(v > 0)) return toast('Write an amount first.'); const day = d.value >= c.start && d.value <= monthEnd(c) ? d.value : monthEnd(c); if (cat && n !== 'Expense') learn(n, cat); addTx({ t: 'out', amt: v, name: n, cat: cat || K.category(n, st.learn), d: day, src: 'past' }); close(); save(); render(); toast('Saved in ' + c.name + '.'); } }, 'Save')]);
+}
+function pastIncome(c, was) {
+  const i = h('input', { inputmode: 'numeric', value: was ? String(Math.round(was)) : '', placeholder: '90000' });
+  sheet('Income in ' + c.name + ' ' + c.year, (close) => [field('All income of that month', i), h('div', { class: 'mut sm' }, 'Only ' + c.name + ' ' + c.year + ' changes. Your salary now stays the same.'), h('button', { class: 'bigb', onclick: () => { const v = Number(i.value.replace(/,/g, '')); if (!isFinite(v) || v < 0 || i.value.trim() === '') return toast('Write an amount first.'); const old = K.setPastIncome(st, today(), back, v); K.note(st, [['Income, ' + c.name + ' ' + c.year, old ? K.fmt(old) : 'Not set', K.fmt(v)]], Date.now()); close(); save(); render(); toast('Saved.'); } }, 'Save')]);
+}
+function pastTools(s) {
+  const c = s.c, file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: (e) => { const f = e.target.files[0]; e.target.value = ''; pick = ''; const end = monthEnd(c); back = 0; receipt(f, end); } });
+  return [h('div', { style: 'display:flex;gap:8px' }, h('button', { class: 'pill dk past', onclick: () => addPast(c) }, 'Add expense'), h('button', { class: 'pill past', onclick: () => file.click() }, 'Add a bill photo'), file),
+    h('div', { class: 'due', style: 'padding:4px 18px' }, h('div', { class: 'line', style: 'min-height:60px' }, h('span', {}, 'Income', h('br'), h('span', { class: 'mut sm' }, 'Only for ' + c.name + ' ' + c.year)), h('span', { style: 'display:flex;align-items:center;gap:12px' }, h('span', { class: s.income ? 'b' : 'mut', style: 'white-space:nowrap' }, s.income ? Math.round(s.income).toLocaleString('en-US') : 'Not set'), h('button', { class: 'pill', style: 'background:var(--bg)', 'aria-label': 'Edit income of ' + c.name, onclick: () => pastIncome(c, s.income) }, s.income ? 'Edit' : 'Add'))))];
+}
 function monthTab() {
+  if (pick === 'y') return yearView();
   const t = today(), s = K.summary(st, t, back), q = (n) => Math.round(n).toLocaleString('en-US');
-  const box = h('div', { class: 'body' });
-  if (!s.any) box.append(h('div', { style: 'padding:24px 4px' }, h('h1', {}, 'Nothing here yet'), h('div', { class: 'mut' }, 'Kanjoos has no records for this month.')));
+  const box = h('div', { class: 'body' }); if (pick === 'm') box.append(monthGrid());
+  if (back && !s.spent) box.append(h('div', { style: 'padding:0 4px' }, h('h1', { style: 'font-size:34px;line-height:40px;letter-spacing:-.8px' }, 'Nothing written yet'), h('div', { class: 'mut', style: 'margin-top:6px' }, 'Add what you remember from ' + s.c.name + ' ' + s.c.year + '. ' + K.cycle(st, t, 0).name + ' does not change.')), ...pastTools(s));
   else {
     const over = s.left < 0;
-    box.append(h('div', { style: 'padding:0 4px' }, h('div', { class: 'mut' }, back ? (s.saved < 0 ? 'You spent more than you earned by' : 'You saved') : (over ? 'Over your limit, ' : 'Left to spend, ') + s.daysLeft + (s.daysLeft === 1 ? ' day to go' : ' days to go')), h('h1', { class: 'num', style: over && !back ? 'color:var(--red)' : '' }, K.fmt(Math.abs(back ? s.saved : s.left)))),
-      h('div', { class: 'flow', role: 'img', 'aria-label': 'Income divided into spent, left and saved' }, [[s.spent, 'y'], [back ? 0 : s.left, 'line'], [s.reserved, 'bill'], [s.saved, 'g']].filter((x) => x[0] > 0).map((x) => h('div', { style: 'flex:' + x[0] + ' 1 0;background:var(--' + x[1] + ')' }))),
-      h('div', { class: 'key' }, [['Income', s.income, 'var(--inc)'], ['Spent', s.spent, 'var(--y)'], ...(s.reserved ? [['Bills', s.reserved, 'var(--bill)']] : []), ['Saved', s.saved, 'var(--g)']].map((k) => h('div', {}, h('div', { class: 'mut sm' }, k[2] ? h('i', { style: 'background:' + k[2] }) : null, k[0]), h('div', { class: 'b' }, q(k[1]))))));
+    box.append(h('div', { style: 'padding:0 4px' }, h('div', { class: 'mut' }, back ? (!s.income ? 'You spent' : s.saved < 0 ? 'You spent more than you earned by' : 'You saved') : (over ? 'Over your limit, ' : 'Left to spend, ') + s.daysLeft + (s.daysLeft === 1 ? ' day to go' : ' days to go')), h('h1', { class: 'num', style: over && !back ? 'color:var(--red)' : '' }, K.fmt(Math.abs(back ? (s.income ? s.saved : s.spent) : s.left)))),
+      h('div', { class: 'flow', role: 'img', 'aria-label': 'Income divided into spent, left and saved' }, [[s.spent, 'y'], [back ? 0 : s.left, 'line'], [s.reserved, 'bill'], [s.income || !back ? s.saved : 0, 'g']].filter((x) => x[0] > 0).map((x) => h('div', { style: 'flex:' + x[0] + ' 1 0;background:var(--' + x[1] + ')' }))),
+      h('div', { class: 'key' }, [['Income', s.income, 'var(--inc)'], ['Spent', s.spent, 'var(--y)'], ...(s.reserved ? [['Bills', s.reserved, 'var(--bill)']] : []), ['Saved', back ? Math.max(0, s.saved) : s.saved, 'var(--g)']].map((k) => h('div', {}, h('div', { class: 'mut sm' }, k[2] ? h('i', { style: 'background:' + k[2] }) : null, k[0]), h('div', { class: 'b' }, q(k[1]))))));
+    if (back) box.append(...pastTools(s));
     const mb = s.bills.filter((b) => !b.later); if (mb.length) box.append(h('div', { class: 'due' }, h('div', { style: 'display:flex;justify-content:space-between' }, h('span', { class: 'b' }, 'Bills this month'), h('span', { class: 'mut' }, mb.filter((b) => b.paid).length + ' of ' + mb.length + ' paid')),
       mb.map((b) => h('div', { class: 'line' }, h('span', { style: b.paid ? 'color:var(--mut)' : '' }, b.name, h('br'), h('span', { class: 'mut sm', style: !b.paid && b.late > 0 ? 'color:var(--red)' : '' }, billSub(b))), h('span', { style: 'display:flex;align-items:center;gap:12px' }, h('span', { class: b.paid ? 'mut' : 'b' }, q(b.paid ? b.paid.amt : b.amt)), b.paid ? null : h('button', { class: 'pill dk', 'aria-label': 'Pay ' + b.name, onclick: () => paySheet(b) }, 'Pay'))))));
     const cs = Object.keys(s.cats).map((c) => [c, s.cats[c]]).sort((a, b) => b[1] - a[1]);
@@ -826,7 +872,7 @@ function monthTab() {
   }
   const six = [5, 4, 3, 2, 1, 0].map((n) => K.summary(st, t, -n)), top = Math.max(1, ...six.map((x) => Math.max(x.any ? x.income : 0, x.spent)));
   box.append(h('div', { class: 'hist' }, h('div', { style: 'display:flex;justify-content:space-between;padding:0 4px;font-size:15px;line-height:20px' }, h('span', { class: 'b' }, 'Last 6 months'), h('span', { class: 'mut leg' }, h('i', { style: 'background:var(--inc)' }), 'Income', h('i', { style: 'background:var(--y)' }), 'Spent')),
-    h('div', { class: 'bars' }, six.map((x, i) => h('button', { class: i - 5 === back ? 'on' : '', 'aria-label': x.c.name + ', income ' + q(x.any ? x.income : 0) + ', spent ' + q(x.spent), onclick: () => { back = i - 5; render(); } }, h('span', { class: 'p' }, h('i', { style: 'height:' + (x.any ? x.income / top * 70 : 0) + 'px;background:' + (x.any ? 'var(--inc)' : 'var(--line)') }), h('i', { style: 'height:' + x.spent / top * 70 + 'px;background:' + (x.any ? 'var(--y)' : 'var(--line)') })), h('span', {}, x.c.name.slice(0, 3)))))));
+    h('div', { class: 'bars' }, six.map((x, i) => h('button', { class: i - 5 === back ? 'on' : '', 'aria-label': x.c.name + ', income ' + q(x.any ? x.income : 0) + ', spent ' + q(x.spent), style: i && x.c.name === 'January' ? 'box-shadow:-1px 0 0 var(--line)' : '', onclick: () => goMonth(i - 5) }, h('span', { class: 'p' }, h('i', { style: 'height:' + (x.any ? x.income / top * 70 : 0) + 'px;background:' + (x.any ? 'var(--inc)' : 'var(--line)') }), h('i', { style: 'height:' + x.spent / top * 70 + 'px;background:' + (x.any ? 'var(--y)' : 'var(--line)') })), h('span', {}, x.c.name.slice(0, 3)))))));
   const dc = dayCard(); if (dc) box.append(dc);
   if (s.tx.length) box.append(h('div', {}, txList(s.tx)));
   return box;
@@ -1174,13 +1220,13 @@ function render(end) {
   const s = K.summary(st, today(), 0), inApp = st.setup && ['chat', 'month', 'calc', 'set', 'data', 'priv'].includes(tab), sub = inApp && (tab === 'data' || tab === 'priv');
   const title = !st.setup ? '' : tab === 'chat' ? (s.leftToday >= 0 ? K.fmt(s.leftToday) + ' left today' : K.fmt(-s.leftToday) + ' over today') : { calc: 'Plan', set: 'Settings', data: 'My data', priv: 'Privacy' }[tab] || '';
   const m = K.cycle(st, today(), back);
-  const head = tab === 'month' && inApp ? h('div', { class: 'cap months' }, h('button', { class: 'ic', 'aria-label': 'Month before', onclick: () => { back--; render(); } }, ic('left', 20)), h('div', {}, m.name), h('button', { class: 'ic', 'aria-label': 'Month after', disabled: back >= 0, onclick: () => { back++; render(); } }, ic('right', 20))) : title ? h('div', { class: 'cap' }, title) : h('span');
+  const head = tab === 'month' && inApp ? h('div', { class: 'two' }, capPill(m.name, 'm'), capPill(String(pick === 'y' && yearSeen ? yearSeen : m.year), 'y', m.year)) : title ? h('div', { class: 'cap' }, title) : h('span');
   const mode = h('button', { class: 'mode', 'aria-label': dark ? 'Switch to light mode' : 'Switch to dark mode', onclick: () => { st.theme = dark ? 'light' : 'dark'; save(); render(); } }, h('span', {}, ic(dark ? 'sun' : 'moon', 19)));
   const top = h('div', { class: 'top' }, inApp && tab === 'chat' ? h('button', { class: 'mode', 'aria-label': 'Chats', onclick: drawer }, h('span', {}, ic('menu', 20))) : sub ? h('button', { class: 'mode', 'aria-label': 'Back to settings', onclick: page('set') }, h('span', {}, ic('left', 20))) : h('span'), head, inApp && tab === 'chat' && st.chat.length ? h('button', { class: 'mode', 'aria-label': 'New chat', onclick: newChat }, h('span', {}, ic('pen', 19))) : mode);
   const body = !st.setup ? (canAdd && !seen && !me && !logging ? installTab() : tab === 'name' && !me ? nameTab() : tab === 'setup' || me ? setupTab() : welcomeTab()) : { chat: chatTab, month: monthTab, calc: calcTab, set: setTab, data: dataTab, priv: privTab, setup: setupTab, allow: allowTab }[tab]();
   body.dataset.tab = tab;
   /* the page runs under the chat box and tabs and fades out there */
-  const dock = inApp ? h('div', { class: 'dock' }, tab === 'chat' ? composer() : null, h('div', { class: 'nav' }, h('nav', { 'aria-label': 'Main' }, [['chat', 'Chat'], ['month', 'Month'], ['calc', 'Plan'], ['set', 'Settings']].map((x) => h('button', { class: tab === x[0] || (sub && x[0] === 'set') ? 'on' : '', 'aria-label': x[1], 'aria-current': tab === x[0] ? 'page' : null, onclick: () => { tab = x[0]; back = 0; render(tab === 'chat'); } }, ic(x[0], 25)))))) : null;
+  const dock = inApp ? h('div', { class: 'dock' }, tab === 'chat' ? composer() : null, h('div', { class: 'nav' }, h('nav', { 'aria-label': 'Main' }, [['chat', 'Chat'], ['month', 'Month'], ['calc', 'Plan'], ['set', 'Settings']].map((x) => h('button', { class: tab === x[0] || (sub && x[0] === 'set') ? 'on' : '', 'aria-label': x[1], 'aria-current': tab === x[0] ? 'page' : null, onclick: () => { tab = x[0]; back = 0; pick = ''; render(tab === 'chat'); } }, ic(x[0], 25)))))) : null;
   app.replaceChildren(top, body, ...(dock ? [dock] : []));
   if (watch) watch.disconnect();
   if (dock) { const fit = () => { const low = body.scrollHeight - body.scrollTop - body.clientHeight < 40; body.style.paddingBottom = dock.offsetHeight + 34 + 'px'; if (low && tab === 'chat') body.scrollTop = body.scrollHeight; }; fit(); if (window.ResizeObserver) { watch = new ResizeObserver(fit); watch.observe(dock); } }
@@ -1211,7 +1257,7 @@ document.addEventListener('visibilitychange', () => { sync(); ping(document.hidd
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (!st.theme) render(); });
 addEventListener('storage', (e) => { if (e.key === KEY) { st = load(); shot = K.snap(st); render(); } });
 setInterval(() => { if (!document.hidden && reminder() && tab === 'chat' && !$('#layer').firstChild && document.activeElement.id !== 'say') render(true); }, 30000);
-window.goBack = () => { if (shutDrawer) { shutDrawer(); return true; } if ($('#layer').firstChild) { $('#layer').replaceChildren(); return true; } if (st.setup && (tab === 'data' || tab === 'priv')) { tab = 'set'; render(); return true; } if (st.setup && tab !== 'chat') { tab = 'chat'; back = 0; render(true); return true; } return false; };
+window.goBack = () => { if (shutDrawer) { shutDrawer(); return true; } if ($('#layer').firstChild) { $('#layer').replaceChildren(); return true; } if (st.setup && (tab === 'data' || tab === 'priv')) { tab = 'set'; render(); return true; } if (st.setup && tab === 'month' && pick) { pick = ''; render(); return true; } if (st.setup && tab !== 'chat') { tab = 'chat'; back = 0; pick = ''; render(true); return true; } return false; };
 try { if (st.setup) repairDue(); shot = st.setup ? K.snap(st) : null; reminder(); if (nudge()) save(); render(true); pull(); moved(); landed().catch(() => { logging = false; render(); toast('That login did not finish. Please try again.'); }); sync(); ping(); nameOnce(); offerOnce(); } catch (e) {
   /* never leave a blank screen */
   $('#app').replaceChildren(h('div', { class: 'body', style: 'justify-content:center;text-align:center;padding:24px' }, h('div', {}, 'Kanjoos could not open this screen. Your records are safe.'), h('button', { class: 'bigb', onclick: () => location.reload() }, 'Open again')));

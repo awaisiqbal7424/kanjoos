@@ -30,7 +30,7 @@ const diff = (a, b) => Math.round((toDate(b) - toDate(a)) / 864e5);
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
-function fresh() { return { v: 1, setup: false, theme: '', income: 80000, goal: 20000, payday: 1, tx: [], plans: {}, chat: [], learn: {}, remind: { on: true, time: '21:30' }, lastRemind: '', calc: { save: 20000, years: 5, rate: 12, price: 650, times: 3 }, apps: {}, voice: 'ur-PK', lang: 'ur', extras: [], bills: [], limit: 0, log: [], nudged: {}, old: [], know: [], words: {}, taste: {} }; }
+function fresh() { return { v: 1, setup: false, theme: '', income: 80000, goal: 20000, payday: 1, tx: [], plans: {}, chat: [], learn: {}, remind: { on: true, time: '21:30' }, lastRemind: '', calc: { save: 20000, years: 5, rate: 12, price: 650, times: 3 }, apps: {}, voice: 'ur-PK', lang: 'ur', extras: [], bills: [], limit: 0, log: [], nudged: {}, old: [], know: [], words: {}, taste: {}, years: [] }; }
 
 /* The month is the calendar month. People who want it can count from payday to payday (byPay). offset 0 is now, -1 the one before. */
 function paydayIn(y, m, p) { const last = new Date(y, m + 1, 0).getDate(); return new Date(y, m, Math.min(p, last)); }
@@ -473,7 +473,29 @@ function plans(text, t, st, today) {
   if (!n && /\bbills\b|\bbill (kaun|kitn|baqi|list|reh)/.test(t) && !/\b(kharch\w*|spent|spend|gaye|gaya)\b/.test(t)) return { do: 'bills' };
   return null;
 }
+/* "20 december ko 5000 ki shopping", "pichle mahine 8000 ka bill diya", "15 tareekh ko 700 chai": the day is taken out first, so it is never read as money.
+   {d, rest, month} month = only the month was said, d is then its last day */
+function pastDate(text, today) {
+  const t = clean(text).replace(/,(?=\d)/g, ''), T = toDate(today), y0 = T.getFullYear(), m0 = T.getMonth(), full = MONTHS.map((m) => m.toLowerCase()).join('|'), ab = MON.join('|') + '|sept'; let m, yy, mm, dd = 0, hit = '';
+  if (MONTHLY.test(t) || /\b(due|tak|last date|unpaid|until|by)\b/.test(t)) return null;
+  const idx = (w) => MON.indexOf(w.slice(0, 3)), yr = '(?:[ ,]*(20\\d\\d)\\b(?! ?(?:rs|rupay|rupees|rupaye|ka|ki|ke|wala)\\b))?', tail = '(?: ?(?:ko|ke din|ki|ka|ke|mein|main|me|pe|par|on|wale din)\\b)?';
+  if ((m = new RegExp('\\b(?:on |the )*(\\d{1,2}) ?(?:st|nd|rd|th)? ?(?:of )?(' + full + '|' + ab + ')\\b' + yr + tail).exec(t)) && +m[1] >= 1 && +m[1] <= 31) { dd = +m[1]; mm = idx(m[2]); yy = +m[3] || 0; hit = m[0]; }
+  else if ((m = new RegExp('\\b(?:on )?(' + full + '|' + ab + ') (\\d{1,2})(?:st|nd|rd|th)?\\b(?![\\d.])' + yr + tail).exec(t)) && +m[2] >= 1 && +m[2] <= 31 && amounts(t.replace(m[0], ' ')).length) { dd = +m[2]; mm = idx(m[1]); yy = +m[3] || 0; hit = m[0]; }
+  else if ((m = /\b(?:on |the )*(\d{1,2}) ?(?:st|nd|rd|th)? ?(?:tareekh|tarikh|tareek|tarik|date)\b(?: ?(?:ko|ki|ka|ke|mein|pe|par))?/.exec(t)) && +m[1] >= 1 && +m[1] <= 31) { dd = +m[1]; hit = m[0]; mm = m0; yy = y0; if (/\b(pichl[aei] (mahin\w*|month)|last month)\b/.test(t) || dd > T.getDate()) { mm--; if (mm < 0) { mm = 11; yy--; } } }
+  else if ((m = /\b(?:in )?(?:pichl[aei] (?:mahin\w*|month)|last month|guzish?ta mah)\b(?: ?(?:mein|main|me|ko|ki|ka|ke))?/.exec(t))) { mm = m0 - 1; yy = y0; if (mm < 0) { mm = 11; yy--; } hit = m[0]; }
+  else if ((m = new RegExp('\\b(?:in |last |during |for )?(' + full.replace('|may|', '|') + ')\\b' + yr + tail).exec(t)) || (m = new RegExp('\\b(?:in |last )(may)\\b' + yr).exec(t)) || (m = new RegExp('\\b(may) (?:mein|main|ki|ka|ke)\\b').exec(t))) { mm = idx(m[1]); yy = +m[2] || 0; hit = m[0]; if (mm === m0 && !yy) return null; }
+  else return null;
+  if (/\b(pichl[aei]|last) (sal|saal|year)\b/.test(t) && !yy) { yy = y0 - 1; }
+  if (!yy) { yy = y0; if (day(new Date(yy, mm, dd || 1)) > today) yy--; if (diff(day(new Date(yy, mm, dd || 28)), today) > 320) return null; }
+  const last = new Date(yy, mm + 1, 0).getDate(), d = day(new Date(yy, mm, Math.min(dd || last, last))); if (d > today || yy < y0 - 10) return null;
+  const rest = t.replace(hit, ' ').replace(/\b(pichl[aei]|last) (sal|saal|year|mahin\w*|month)\b( (ko|ki|ka|ke|mein))?/g, ' ').replace(/\s+/g, ' ').trim(); return amounts(rest).length ? { d, rest, month: !dd } : null;
+}
 function parse(text, st, today) {
+  const w = looksLikeAlert(text) ? null : pastDate(text, today);
+  if (w) { const r = parseNow(w.rest, st, today); if (['spend', 'income', 'save'].includes(r.do) || (r.do === 'incomeplan' && !r.mode.match(/monthly/) && w.d < cycle(st, today, 0).start)) { if (r.do === 'incomeplan') Object.assign(r, { do: 'income', kind: 'salary', name: 'Salary' }); r.d = w.d; if (r.items) r.items.forEach((x) => { x.d = w.d; }); return Object.assign(r, { rest: w.rest, noDay: w.month }); } }
+  return parseNow(text, st, today);
+}
+function parseNow(text, st, today) {
   const t = clean(text), it = items(text, st, today), n = it.length ? it[0].amt : 0;
   if (!t) return { do: 'none' };
   if (looksLikeAlert(text)) { const a = parseAlert(text); if (a) return { do: 'alert', a }; }
@@ -586,7 +608,7 @@ function valid(o) {
   const A = (v) => Array.isArray(v) ? v : []; s.limit = N(s.limit, 0, 0, 1e8); s.nudged = o.nudged && typeof o.nudged === 'object' ? o.nudged : {};
   s.bills = A(o.bills).filter((x) => x && isFinite(x.amt) && x.amt > 0).map((x) => ({ id: String(x.id || uid()), name: String(x.name || 'Bill').slice(0, 40), amt: Number(x.amt), day: Math.round(N(x.day, 0, 0, 31)), dup: !!x.dup, from: /^\d{4}-\d{2}-\d{2}$/.test(x.from) ? x.from : '' }));
   /* what it was told and taught: facts, own words, and which jokes they like */
-  s.teach = o.teach === true; s.know = A(o.know).filter((x) => x && typeof x.text === 'string' && x.text).slice(-60).map((x) => ({ id: String(x.id || uid()), text: x.text.slice(0, 140), k: ['save', 'like', 'day'].includes(x.k) ? x.k : '', w: String(x.w || '').slice(0, 40), at: String(x.at || '') }));
+  s.teach = o.teach === true; s.years = A(o.years).map(Number).filter((y) => y > 1990 && y < 2100).slice(0, 20); s.know = A(o.know).filter((x) => x && typeof x.text === 'string' && x.text).slice(-60).map((x) => ({ id: String(x.id || uid()), text: x.text.slice(0, 140), k: ['save', 'like', 'day'].includes(x.k) ? x.k : '', w: String(x.w || '').slice(0, 40), at: String(x.at || '') }));
   const O = (v, f) => { const r = {}; if (v && typeof v === 'object' && !Array.isArray(v)) Object.keys(v).slice(-300).forEach((k) => { const y = f(v[k]); if (y && k.length < 90 && k !== '__proto__') r[k] = y; }); return r; };
   s.words = O(o.words, (x) => typeof x === 'string' ? x.slice(0, 120) : ''); s.taste = O(o.taste, (x) => x === 1 || x === -1 ? x : 0);
   s.old = A(o.old).filter((x) => x && Array.isArray(x.m)).slice(-40).map((x) => ({ at: Number(x.at) || 0, title: String(x.title || 'Chat').slice(0, 60), m: x.m.filter((y) => y && typeof y.text === 'string').slice(-60).map((y) => ({ k: y.k ? 1 : undefined, secret: y.secret ? 1 : undefined, text: y.text.slice(0, 2000), d: String(y.d || ''), rows: Array.isArray(y.rows) ? y.rows.map(String).slice(0, 12) : undefined })) }));
@@ -594,6 +616,15 @@ function valid(o) {
   s.log = A(o.log).filter((x) => x && isFinite(x.at)).slice(-1000).map((x) => ({ at: Number(x.at), what: String(x.what || '').slice(0, 80), from: String(x.from || '').slice(0, 40), to: String(x.to || '').slice(0, 40) }));
   s.chat = Array.isArray(o.chat) ? tidyChat(o.chat.slice(-200)) : []; s.old.forEach((x) => { x.m = tidyChat(x.m); }); for (const k of ['plans', 'learn', 'apps']) if (!s[k] || typeof s[k] !== 'object') s[k] = {};
   s.remind = Object.assign(fresh().remind, o.remind); s.calc = Object.assign(fresh().calc, o.calc); return s;
+}
+/* the twelve months of one year, and the years a person has */
+function yearOf(st, today, y) { const c = cycle(st, today, 0), m0 = MONTHS.indexOf(c.name); return MONTHS.map((name, m) => { const off = (y - c.year) * 12 + m - m0; return Object.assign({ m, off, name, ahead: off > 0 }, off > 0 ? { any: false, income: 0, spent: 0, saved: 0 } : summary(st, today, off)); }); }
+function yearsOf(st, today) { const now = cycle(st, today, 0).year, l = new Set([now].concat(st.years || [])); st.tx.forEach((x) => l.add(cycle(st, x.d, 0).year)); Object.keys(st.plans).forEach((k) => l.add(cycle(st, k, 0).year)); return Array.from(l).filter((y) => y <= now).sort(); }
+/* what came in during a month that is over. Only that month changes */
+function setPastIncome(st, today, off, v) {
+  const s = summary(st, today, off), c = s.c, sal = s.tx.filter((x) => x.t === 'in' && x.kind === 'salary'), more = s.tx.filter((x) => x.t === 'in' && x.kind !== 'salary').reduce((a, x) => a + x.amt, 0), base = Math.max(0, v - more), key = st.plans[c.start] ? c.start : Object.keys(st.plans).filter((k) => k >= c.start && k < c.end).sort().pop() || c.start;
+  if (sal.length) { const drop = new Set(sal.slice(base ? 1 : 0).map((x) => x.id)); st.tx = st.tx.filter((x) => !drop.has(x.id)); if (base) sal[0].amt = base; }
+  st.plans[key] = { income: base, goal: (st.plans[key] || {}).goal || 0, more: 0 }; return s.income;
 }
 /* ---------- one account on two phones ---------- */
 const same = (x) => JSON.stringify(x, (k, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.keys(v).sort().reduce((o, i) => { o[i] = v[i]; return o; }, {}) : v);
@@ -659,6 +690,6 @@ function where(ua, touch, mac) {
   else { o.app = 'Chrome'; o.steps = [['Tap the three dots at the top right', 'more'], ['Tap "Add to Home screen", then "Install"', 'add'], OPEN]; }
   return o;
 }
-root.K = { strip, merge, same, CATS, byDay, billFor, startsWhen, snap, changes, note, fresh, cycle, summary, keepPlan, parse, items, category, looksLikeAlert, parseAlert, parseReceipt, photoReceipt, billGroups, where, kinds: KINDS.map((k) => k[0]), kindsIn, yearPlan, planWords, tipWords, answer, lang, pick, amounts, plainFood, onlyMeal, mealIn, extra, roman, spell, future, big, fmt, cap, day, toDate, addDays, diff, uid, csv, valid, wordsOnly, clean };
+root.K = { yearOf, yearsOf, setPastIncome, pastDate, strip, merge, same, CATS, byDay, billFor, startsWhen, snap, changes, note, fresh, cycle, summary, keepPlan, parse, items, category, looksLikeAlert, parseAlert, parseReceipt, photoReceipt, billGroups, where, kinds: KINDS.map((k) => k[0]), kindsIn, yearPlan, planWords, tipWords, answer, lang, pick, amounts, plainFood, onlyMeal, mealIn, extra, roman, spell, future, big, fmt, cap, day, toDate, addDays, diff, uid, csv, valid, wordsOnly, clean };
 if (typeof module !== 'undefined') module.exports = root.K;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -149,3 +149,10 @@ div.drawer{position:absolute;left:0;top:0;bottom:0;width:min(88vw,400px);transfo
 
 /* thumbs under the newest reply */
 .ths{display:flex;gap:0;margin:-4px 0 0 -13px}.th{width:44px;height:44px;border-radius:22px;display:flex;align-items:center;justify-content:center;color:var(--mut);background:none}.th.on{color:var(--fg);background:var(--soft)}
+
+/* month and year */
+.two{display:flex;gap:8px}.two .cap{display:flex;align-items:center;gap:6px;padding:10px 12px 10px 18px;white-space:nowrap}.two .cap.on{background:var(--y);color:var(--ink)}.chev{display:flex;transform:rotate(90deg);transition:transform .15s}.chev.up{transform:rotate(-90deg)}
+.mg{background:var(--soft);border-radius:28px;padding:10px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}.mg button{position:relative;height:52px;border-radius:26px;font-size:16px;font-weight:500}.mg button:disabled{color:var(--mut);opacity:.5}.mg .dot::after{content:"";position:absolute;left:50%;bottom:7px;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--inc)}.mg .on{background:var(--y);color:var(--ink);font-weight:600}.mg .on.dot::after{background:var(--ink)}
+.yp{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}.yp .pill{min-width:84px;font-weight:600}.yp .add{display:flex;align-items:center;justify-content:center;gap:5px;background:none;color:var(--mut);font-weight:500}
+.hist .b12 button{font-size:12px}.hist .b12 .p{gap:2px}.hist .b12 .p i{width:7px}.hist .b12 button:disabled{opacity:.5}.pill.past{flex:1 1 0;min-height:50px;border-radius:25px;font-weight:600;padding:8px 10px}
+@media (max-width:359px){.two .cap{font-size:14px;padding:10px 8px 10px 12px;gap:3px}.two{gap:5px}}
