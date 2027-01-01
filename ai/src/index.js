@@ -237,7 +237,7 @@ export default {
     if (me) return account(req, env, send, url.pathname.slice(4)); if (url.pathname === '/hear') return hear(req, env, send, url); if (url.pathname === '/see') return see(req, env, send);
     let b; try { const raw = await req.text(); if (raw.length > 12000) return send({ error: 'too long' }, 413); b = JSON.parse(raw); } catch (e) { return send({ error: 'bad request' }, 400); }
     const text = String((b && b.text) || '').slice(0, 400); if (!text) return send({ error: 'empty' }, 400);
-    const chat = (Array.isArray(b.chat) ? b.chat : []).slice(-12).map((m) => ({ role: m[0] ? 'assistant' : 'user', content: String(m[1]).slice(0, 240) }));
+    const chat = (Array.isArray(b.chat) ? b.chat : []).slice(-12).map((m) => (m[0] ? { role: 'assistant', content: JSON.stringify({ intent: 'chat', reply: String(m[1]).slice(0, 240), actions: [] }) } : { role: 'user', content: String(m[1]).slice(0, 240) }));
     const messages = [{ role: 'system', content: b.coach ? RULES + COACH : RULES }, ...chat, { role: 'user', content: 'FACTS: ' + JSON.stringify(b.facts || {}).slice(0, 3600) + '\nDRAFT: ' + String(b.local || 'none').slice(0, 900) + (b.guess ? '\nGUESS: ' + JSON.stringify(b.guess).slice(0, 400) : '') + '\nlang: ' + (b.lang === 'en' ? 'en' : 'ur') + '\nUSER: ' + text }];
     if (b.stream) {
       try { const x = await fastest(env, MODELS, { messages, max_tokens: b.coach ? 700 : 320, temperature: b.coach ? 0.6 : 0.8, chat_template_kwargs: { enable_thinking: false } }, 1100); return new Response(flow(x), { headers: { ...head, 'content-type': 'text/plain; charset=utf-8' } }); } catch (e) { return send({ error: 'busy' }, 503); }

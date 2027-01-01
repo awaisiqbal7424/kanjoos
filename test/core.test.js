@@ -267,3 +267,8 @@ test('a committee every month, and no code in the chat', () => {
   const v = K.valid(Object.assign({}, s, { chat: [{ text: 'hi {"reply": "x"}' }, { k: 1, text: bad }, { k: 1, text: '{"intent": "chat", "reply": "Salam\\nji"}' }], old: [{ at: 1, title: 'a', m: [{ k: 1, text: bad }] }] }));
   eq(v.chat.map((m) => m.text), ['hi {"reply": "x"}', 'Rs 20,000 ki committee? Wah.', 'Salam\nji']); eq(v.old[0].m[0].text, 'Rs 20,000 ki committee? Wah.');
 });
+
+test('han bhai is talk, not a purchase', () => {
+  const s = Object.assign(K.fresh(), { setup: true }); for (const t of ['han bhai', 'ok bhai', 'bhai', 'suno bhai', 'acha yar bhai']) eq(K.parse(t, s, '2027-01-01').do, 'unsure', t);
+  eq(K.parse('bhai ko 500 diye', s, '2027-01-01').do, 'spend'); eq(K.parse('burger', s, '2027-01-01').do, 'askamount'); eq(K.parse('yar chai', s, '2027-01-01').do, 'askamount');
+});

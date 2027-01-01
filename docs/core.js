@@ -330,6 +330,8 @@ function converse(t, n, it, st, today) {
     for (const w of plain.map(spell)) { const k = CATS.find((x) => x.toLowerCase() === w); if (k || LOOK[w]) { r.name = null; r.cat = k || LOOK[w]; if (!k && st.tx.some((x) => clean(x.name).includes(w))) { r.name = w; r.cat = null; } break; } }
     return r;
   }
+  /* "han bhai" is talk, not something they bought */
+  if (!n && /\b(bhai|bhaijan|dost|jan[iu]?|boss|sir)\b/.test(t) && t.split(' ').every((w) => /^(ha+n?|ji+|jee|ok|okay|acha|achha|suno?|bhai|bhaijan|dost|jan[iu]?|boss|sir|yar|yaar|are|arey|oye|o|na|nahi|nai|theek|thik|sahi|hai|hy|chal|chalo|bolo?|kya|kia|kea|mere|meray|bas|hello|hi)$/.test(w))) return { do: 'unsure' };
   if (!q && plain.length && plain.length <= 3 && !/kitn|how much|total|bach|left|baqi|baaki|hisa/.test(t)) { const w = plain.map(spell); if (w.some((x) => LOOK[x] || (st.learn || {})[x])) return { do: 'askamount', name: cap(w.join(' ')), d: when(t, today) }; }
   return null;
 }
