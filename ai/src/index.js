@@ -130,7 +130,7 @@ function flow(x) {
 /* ---------- receipts: photo in, shop, total and items out. The photo is not kept ---------- */
 const EYE = `Read this receipt or bill, most likely from Pakistan. The first picture is the whole photo. Any pictures after it are close-ups of the same paper from top to bottom, and they overlap a little: read the text from the close-ups, and write a line that shows in two close-ups only once.
 Answer with ONE JSON object and nothing else:
-{"receipt":true,"shop":"","date":"DD-MM-YYYY","items":[{"name":"","qty":1,"tax":0,"amount":0,"category":""}],"extras":[{"name":"","amount":0}],"taxes":[0],"tax_total":0,"discount":0,"total":0,"points":0}
+{"receipt":true,"shop":"","date":"DD-MM-YYYY","status":"","due":"","items":[{"name":"","qty":1,"tax":0,"amount":0,"category":""}],"extras":[{"name":"","amount":0}],"taxes":[0],"tax_total":0,"discount":0,"total":0,"points":0}
 - items: every bought line, in order, none left out, even when two lines have the same name. At most 60.
 - amount: the final price of that line, usually the last number on the right, with the tax if the line shows it. A plain number, with paisa. Never the price of one piece when more were bought.
 - name: what is printed, made readable, without the article number. Keep the size, like "Fine Life White Sugar 1kg". qty is the number of pieces or the weight.
@@ -139,7 +139,8 @@ Answer with ONE JSON object and nothing else:
 - taxes: the GST amounts from the table by tax rate near the end of the bill, one number for each row, [] when there is no such table. tax_total: the GST of the whole bill when it is printed as one number, also when it stands in the totals row under a GST column. Otherwise 0. discount: money taken off the whole bill.
 - total: the final amount due, after tax, fees and discount. Not the subtotal, cash given, change or number of items.
 - points: look at the lines after the total that say how it was paid. A line like "Loyalty Points 241.00", bonus or voucher is the points amount. 0 when there is none.
-- date: the day of buying, day first. Not an expiry date. Today is TODAY.
+- date: the day of buying or paying, day first. Not an expiry date and not a due date. Today is TODAY.
+- status: "unpaid" when the photo says so or it is a utility bill, fee voucher or card bill that still asks for payment. "paid" when it was paid. Shop receipts are "paid". due: the last day to pay, DD-MM-YYYY, "" when none is shown. For an unpaid bill the total is the amount to pay within the due date, not the late one.
 - category is one of Food, Transport, Bills, Shopping, Family, Health, Personal, Other. Groceries, restaurants, milk and snacks are Food. Fuel is Transport. Medicine is Health. Soap, shampoo and cosmetics are Personal. Clothes, shoes, shoe polish, electronics and household things are Shopping. Electricity, gas, internet and phone are Bills.
 - A fuel slip has one item, and its amount is the money paid (like AMOUNT Rs 5000.00), which is also the total. The price per litre is not the amount, and the litres are the qty. A card slip has one item too: what was bought, or the shop's name.
 - The text can be English or Urdu, printed or handwritten. Write names in Latin letters.
@@ -161,8 +162,9 @@ function seenOnReceipt(t) {
   const a = t.indexOf('{'); if (a < 0) return null; let o; const s = t.slice(a);
   try { o = JSON.parse(s.slice(0, s.lastIndexOf('}') + 1)); } catch (e) { try { o = JSON.parse(s.slice(0, s.lastIndexOf('},') + 1) + ']}'); } catch (e2) { return null; } }
   const n = (v) => { v = typeof v === 'string' ? Number(v.replace(/[^\d.]/g, '')) : Math.abs(Number(v)); return isFinite(v) && v > 0 && v < 1e8 ? Math.round(v * 100) / 100 : 0; }, w = (v, k) => String(v || '').replace(/[<>{}*`]/g, '').trim().slice(0, k), list = (v) => (Array.isArray(v) ? v : []);
+  const iso2 = (v) => { const m = String(v || '').match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})$/); return m && +m[2] >= 1 && +m[2] <= 12 && +m[1] >= 1 && +m[1] <= 31 ? (m[3].length < 4 ? '20' : '') + m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0') : /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : ''; };
   const d = String(o.date || '').match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})$/), iso = d && +d[2] >= 1 && +d[2] <= 12 && +d[1] >= 1 && +d[1] <= 31 ? (d[3].length < 4 ? '20' : '') + d[3] + '-' + d[2].padStart(2, '0') + '-' + d[1].padStart(2, '0') : /^\d{4}-\d{2}-\d{2}$/.test(o.date) ? o.date : '';
-  return { receipt: o.receipt !== false, shop: w(o.shop, 40), date: iso, total: n(o.total), tax: taxOf(o, n), discount: n(o.discount), points: n(o.points),
+  return { receipt: o.receipt !== false, shop: w(o.shop, 40), date: iso, due: iso2(o.due) || undefined, unpaid: /^unpaid$/i.test(String(o.status || '').trim()) || undefined, total: n(o.total), tax: taxOf(o, n), discount: n(o.discount), points: n(o.points),
     items: list(o.items).slice(0, 60).map((x) => ({ name: w(x && x.name, 48), qty: Math.round((Number(x && x.qty) || 1) * 1000) / 1000, amount: n(x && x.amount), category: w(x && x.category, 20) })).filter((x) => x.name && x.amount),
     extras: list(o.extras).slice(0, 6).map((x) => ({ name: w(x && x.name, 32), amount: n(x && x.amount) })).filter((x) => x.name && x.amount) };
 }

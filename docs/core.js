@@ -32,21 +32,21 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 
 function fresh() { return { v: 1, setup: false, theme: '', income: 80000, goal: 20000, payday: 1, tx: [], plans: {}, chat: [], learn: {}, remind: { on: true, time: '21:30' }, lastRemind: '', calc: { save: 20000, years: 5, rate: 12, price: 650, times: 3 }, apps: {}, voice: 'ur-PK', lang: 'ur', extras: [], bills: [], limit: 0, log: [], nudged: {}, old: [], know: [], words: {}, taste: {} }; }
 
-/* The month runs from payday to payday. offset 0 is now, -1 the one before. */
+/* The month is the calendar month. People who want it can count from payday to payday (byPay). offset 0 is now, -1 the one before. */
 function paydayIn(y, m, p) { const last = new Date(y, m + 1, 0).getDate(); return new Date(y, m, Math.min(p, last)); }
 function cycle(st, today, offset) {
-  const t = toDate(today); let y = t.getFullYear(), m = t.getMonth();
-  if (paydayIn(y, m, st.payday) > t) m--;
+  const p = st.byPay ? st.payday : 1, t = toDate(today); let y = t.getFullYear(), m = t.getMonth();
+  if (paydayIn(y, m, p) > t) m--;
   m += offset || 0;
-  const s = paydayIn(y, m, st.payday), e = paydayIn(y, m + 1, st.payday);
-  const name = st.payday <= 15 ? s : e;
+  const s = paydayIn(y, m, p), e = paydayIn(y, m + 1, p);
+  const name = p <= 15 ? s : e;
   return { start: day(s), end: day(e), name: MONTHS[name.getMonth()], year: name.getFullYear(), days: diff(day(s), day(e)) };
 }
 function summary(st, today, offset) {
   const c = cycle(st, today, offset), now = !offset;
   const tx = st.tx.filter((x) => x.d >= c.start && x.d < c.end);
   const sum = (f) => tx.filter(f).reduce((a, x) => a + x.amt, 0);
-  const plan = now ? st : (st.plans[c.start] || null);
+  const plan = now ? st : (st.plans[c.start] || st.plans[Object.keys(st.plans).filter((k) => k >= c.start && k < c.end).sort().pop()] || null);
   const salary = sum((x) => x.t === 'in' && x.kind === 'salary');
   const expected = plan ? plan.income : 0, goal = plan ? plan.goal : 0;
   const extraSpend = sum((x) => x.t === 'in' && x.kind !== 'salary' && x.use !== 'save');
@@ -78,7 +78,8 @@ function billsNow(st, today, c, tx) {
   return (st.bills || []).map((b) => {
     const s = toDate(c.start), at = (m) => day(paydayIn(s.getFullYear(), s.getMonth() + m, b.day)); let due = '';
     if (b.day) { due = at(0); if (due < c.start) due = at(1); }
-    const paid = tx.filter((x) => x.bill === b.id), later = !paid.length && !!b.from && b.from > c.start;
+    const paid = tx.filter((x) => x.bill === b.id), /* with calendar months, "starts on the 7th of a month" from before means that month */
+      from = b.from && !st.byPay ? b.from.slice(0, 8) + '01' : b.from, later = !paid.length && !!from && from > c.start;
     /* a bill added after its date starts next month */
     if (later && b.day) { const e = toDate(c.end), n = (m) => day(paydayIn(e.getFullYear(), e.getMonth() + m, b.day)); due = n(0) < c.end ? n(1) : n(0); }
     return Object.assign({}, b, { due, later, paid: paid.length ? paid[paid.length - 1] : null, late: !paid.length && !later && due ? diff(due, today) : -99 });
@@ -92,7 +93,7 @@ function billFor(st, today, name, amt, d) {
   return billsNow(st, today, c, st.tx.filter((x) => x.d >= c.start && x.d < c.end)).find((b) => !b.paid && billWords(b.name).some((x) => w.includes(x)) && (!amt || (amt >= b.amt * 0.25 && amt <= b.amt * 4))) || null;
 }
 /* the record of who changed what: money settings, and expenses that were edited or deleted */
-const snap = (st) => ({ m: { Salary: st.income, 'Savings goal': st.goal, 'Daily limit': st.limit || 'Auto', Payday: 'Day ' + st.payday }, e: st.extras.map((x) => [x.id, x.name, x.amt]), b: st.bills.map((x) => [x.id, x.name, x.amt, x.day]), t: st.tx.map((x) => [x.id, x.name, x.amt, x.d]) });
+const snap = (st) => ({ m: { Salary: st.income, 'Savings goal': st.goal, 'Daily limit': st.limit || 'Auto', Payday: 'Day ' + st.payday, 'Month counts from': st.byPay ? 'Payday' : 'The 1st' }, e: st.extras.map((x) => [x.id, x.name, x.amt]), b: st.bills.map((x) => [x.id, x.name, x.amt, x.day]), t: st.tx.map((x) => [x.id, x.name, x.amt, x.d]) });
 function changes(a, b) {
   const o = [], n = (v) => typeof v === 'number' ? fmt(v) : v; for (const k in b.m) if (a.m[k] !== b.m[k]) o.push([k, n(a.m[k]), n(b.m[k])]);
   const list = (x, y, tag, add) => {
@@ -398,7 +399,7 @@ function dateIn(t, today) {
 /* monthly bills and the daily limit */
 const ALL = /\b(sab|sabhi|saara|saare|sare|sari|saari|all|everything|every thing|poora|pura|poori|puri)\b/, WIPE = /\b(zero|delete|mita\w*|hata\w*|saaf|clear|reset|remove|erase|wipe|naye sire|(dobara|dubara|phir) se|(dobara|dubara) set)\b/;
 /* "rent and bills deyny hy": the fixed bills of a month, asked for one after the other until all have an amount */
-const KINDS = [['Rent', /\b(rent|kiray\w*|kiraa?ya|karaya|kraya)\b/], ['Bijli bill', /\b(bijl\w*|bijly|electric\w*|light)\b/], ['Gas bill', /\bgas\b/], ['Internet bill', /\b(net|internet|wifi|wi-fi|ptcl)\b/], ['Paani bill', /\b(paani|pani|water)\b/], ['Phone bill', /\b(phone|mobile)\b/], ['School fees', /\b(fees?|school|tuition)\b/], ['Committee', /\b(com+[aei]t+(ee|e|i|y)|kamm?[aei]*t[iy]|kamm?[aei]*tee)\b/], ['Installment', /\b(qist\w*|kist|installments?|emi)\b/]];
+const KINDS = [['Rent', /\b(rent|kiray\w*|kiraa?ya|karaya|kraya)\b/], ['Bijli bill', /\b(bijl\w*|bijly|electric\w*|light|iesco|lesco|k-?electric|kesc|gepco|fesco|mepco|hesco|pesco)\b/], ['Gas bill', /\b(gas|sui|sngpl|ssgc)\b/], ['Internet bill', /\b(net|internet|wifi|wi-fi|ptcl)\b/], ['Paani bill', /\b(paani|pani|water)\b/], ['Phone bill', /\b(phone|mobile)\b/], ['School fees', /\b(fees?|school|tuition)\b/], ['Committee', /\b(com+[aei]t+(ee|e|i|y)|kamm?[aei]*t[iy]|kamm?[aei]*tee)\b/], ['Installment', /\b(qist\w*|kist|installments?|emi)\b/]];
 const kindsIn = (t) => KINDS.filter((k) => k[1].test(t)).map((k) => k[0]), OWE = /\b(d[aei]+[iy]*n[iyae]+|dainy|bharn\w*|bhart\w*|pay|payable|due|owe|have to|need to|har mahin\w*|every month|monthly)\b/, PAID = /\b(paid|diya|diye|dia|dediya|dedia|de di\w*|bhar di\w*|bhara|ada|kar diy?a|ho gay?[aei]+|jama)\b/;
 /* which amount belongs to which bill: "rent 45000 bijli 12000 aur gas bhi" and also "45000 rent, 12000 bijli" */
 function billPairs(t, st, today) {
@@ -456,6 +457,10 @@ function plans(text, t, st, today) {
   if (/\b(goal|target)\b/.test(t) && (n || /\b(zero|0)\b/.test(t))) return { do: 'goal', amt: n };
   if (/\bpay ?day\b/.test(t) && (d || /\b\d{1,2}\b/.test(t))) { const p = d || Number(/\b(\d{1,2})\b/.exec(t)[1]); if (p >= 1 && p <= 31) return { do: 'payday', day: p }; }
   if (/\blimit\b/.test(t) && !/\b(credit|card)\b/.test(t)) return /\b(auto|automatic|hata\w*|remove|khatam|off)\b/.test(t) ? { do: 'limit', amt: 0 } : n ? { do: 'limit', amt: n } : { do: 'limit?' };
+  const k1 = kindsIn(t); if (k1.length === 1 && /\b(bills?|due|rent|kiraya|committee|fees?|qist)\b/.test(t) && /\b(due|last date|unpaid|tak|den[aiey]+ (hai|hain|hy|h|he)|dena|bharna|(aaya|aya|aya hua|aaya hua) (hai|hy|h|he)|aa gaya|agaya)\b/.test(t) && !/\b(diya|diye|di|paid|bhar diya|kar diya|ho gaya|karna nahi)\b/.test(t) && !/\?/.test(text)) {
+    const md = new RegExp('\\b(\\d{1,2}) ?(?:st|nd|rd|th)? ?(?:of )?(' + MON.join('|') + ')[a-z]*\\b').exec(t), dd = md ? Number(md[1]) : d, am = amounts((md ? t.replace(md[0], ' ') : t).replace(/\b\d{1,2} ?(st|nd|rd|th|tareekh|tarikh|tareek|tarik|date)\b/, ' ')).filter((x) => x >= 50);
+    if (am.length === 1) return { do: 'billadd', name: k1[0], amt: am[0], day: dd >= 1 && dd <= 31 ? dd : 0, due: 1 };
+  }
   const billy = /\b(bills?|bijli|gas|internet|wifi|electricity)\b/.test(t);
   if (n && it.length === 1 && MONTHLY.test(t) && (billy || !/\b(aat[aei]|aatay|milt[aei]|miltay|earn\w*|kamat[aei]|receive|get|freelanc\w*|income|salary|tankhwa|save|bachat|bachan\w*)\b/.test(t))) {
     const nm = cap(it[0].name.toLowerCase().split(' ').filter((w) => !/^(ha?r|mahin\w*|maah|mah|every|month|monthly|per|mahana|each|ya+r|bhai|main|mein|me|mai|my|i|hun|hoon|hu|hon|hai|hy|h|ko|ki|ka|ke|dey?ta|dey?ti|dena|deni|deyna|jata|jati|jate|hota|hoti|hote|aata|aati|aate|deta|deti|dete|bharta|bharna|bharni|pay|due|bill|bills)$/.test(w)).join(' ')) || 'Bill', own = kindsIn(t).filter((k) => k === 'Rent' || k === 'Committee');
@@ -576,7 +581,7 @@ function valid(o) {
   const s = Object.assign(fresh(), o); const N = (v, d, a, b) => { v = Number(v); return isFinite(v) ? Math.min(b, Math.max(a, v)) : d; };
   s.income = N(s.income, 80000, 0, 1e9); s.extras = (Array.isArray(o.extras) ? o.extras : []).filter((x) => x && isFinite(x.amt) && x.amt > 0).map((x) => ({ id: String(x.id || uid()), name: String(x.name || 'Other income').slice(0, 40), amt: Number(x.amt) }));
   if (typeof o.name === 'string') s.name = o.name.trim().slice(0, 20); else delete s.name;
-  s.goal = N(s.goal, 0, 0, s.income + extra(s)); s.lang = o.lang === 'en' ? 'en' : 'ur'; s.payday = Math.round(N(s.payday, 1, 1, 31));
+  s.goal = N(s.goal, 0, 0, s.income + extra(s)); s.lang = o.lang === 'en' ? 'en' : 'ur'; s.payday = Math.round(N(s.payday, 1, 1, 31)); s.byPay = o.byPay === true;
   s.tx = o.tx.filter((x) => x && ['out', 'in', 'save', 'pay'].includes(x.t) && isFinite(x.amt) && x.amt > 0 && /^\d{4}-\d{2}-\d{2}$/.test(x.d)).map((x) => ({ id: String(x.id || uid()), t: x.t, amt: Number(x.amt), name: String(x.name || '').slice(0, 60), cat: x.t === 'out' ? (CATS.includes(x.cat) ? x.cat : 'Other') : undefined, d: x.d, src: String(x.src || ''), kind: x.kind, use: x.use, bill: x.bill ? String(x.bill) : undefined, rc: x.rc ? String(x.rc).slice(0, 80) : undefined, items: Array.isArray(x.items) ? x.items.filter((y) => Array.isArray(y) && isFinite(y[2])).slice(0, 70).map((y) => [String(y[0]).slice(0, 48), Number(y[1]) || 0, Number(y[2])]) : undefined }));
   const A = (v) => Array.isArray(v) ? v : []; s.limit = N(s.limit, 0, 0, 1e8); s.nudged = o.nudged && typeof o.nudged === 'object' ? o.nudged : {};
   s.bills = A(o.bills).filter((x) => x && isFinite(x.amt) && x.amt > 0).map((x) => ({ id: String(x.id || uid()), name: String(x.name || 'Bill').slice(0, 40), amt: Number(x.amt), day: Math.round(N(x.day, 0, 0, 31)), dup: !!x.dup, from: /^\d{4}-\d{2}-\d{2}$/.test(x.from) ? x.from : '' }));

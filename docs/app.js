@@ -172,7 +172,7 @@ function dayCard() {
 }
 function limitSay() {
   const s = K.summary(st, today(), 0); if (!s.mine) return L('Your daily limit is on Auto, about ' + K.fmt(Math.floor(s.auto / 10) * 10) + ' a day.', 'Daily limit Auto par hai, roz ke taqreeban ' + K.fmt(Math.floor(s.auto / 10) * 10) + '.');
-  return L('Your daily limit is ' + K.fmt(st.limit) + '. ', 'Daily limit ' + K.fmt(st.limit) + ' hai. ') + (s.short ? L('But at that speed your money ends ' + s.short + (s.short === 1 ? ' day' : ' days') + ' before payday.', 'Lekin is speed se paise payday se ' + s.short + ' din pehle khatam ho jayenge.') : L('Now stay under it.', 'Ab is ke andar rehna.'));
+  return L('Your daily limit is ' + K.fmt(st.limit) + '. ', 'Daily limit ' + K.fmt(st.limit) + ' hai. ') + (s.short ? L('But at that speed your money ends ' + s.short + (s.short === 1 ? ' day' : ' days') + ' before ' + (st.byPay ? 'payday' : 'the month does') + '.', 'Lekin is speed se paise ' + (st.byPay ? 'payday' : 'mahine') + ' se ' + s.short + ' din pehle khatam ho jayenge.') : L('Now stay under it.', 'Ab is ke andar rehna.'));
 }
 /* when a bill is due in the next 2 days or late, ask once a month */
 function nudge() {
@@ -311,7 +311,7 @@ async function replyLocal(text) {
   else if (r.do === 'list') { const l = st.tx.slice(-5).reverse(); say(l.length ? L('Here are the last ' + l.length + '. Tap one to change it.', 'Yeh lo, aakhri ' + l.length + '. Badalna ho to us par tap karo.') : L('Nothing written yet.', 'Abhi kuch nahi likha.'), { rows: l.map((x) => x.id) }); }
   else if (r.do === 'alert') { const u = st.chat[st.chat.length - 1]; if (!u.k) u.secret = 1; onAlert(r.a, ''); return ''; }
   else if (r.do === 'goal') { st.goal = Math.min(r.amt, st.income + K.extra(st)); say(L('Savings goal is now ' + K.fmt(st.goal) + ' a month. ', 'Bachat ka goal ab ' + K.fmt(st.goal) + ' mahina hai. ') + leftLine()); }
-  else if (r.do === 'payday') { st.payday = r.day; say(L('OK, your month now starts on the ' + nth(r.day) + '. ', 'Theek hai, mahina ab ' + r.day + ' tareekh se shuru hoga. ') + leftLine()); }
+  else if (r.do === 'payday') { st.payday = r.day; say(L('OK, salary on the ' + nth(r.day) + '. Your month still counts from the 1st. ', 'Theek hai, salary ' + r.day + ' tareekh ko. Mahina 1 tareekh se hi ginunga. ') + leftLine(), r.day > 1 && !st.byPay ? { acts: [[L('Count my month from payday', 'Mahina salary se ginno'), 'bypay', { on: 1 }], [L('Keep the 1st', 'Nahi, 1 tareekh theek hai'), 'hide']] } : null); }
   else if (r.do === 'topday') topDaySay();
   else if (r.do === 'onday') onDaySay(r.d);
   else if (r.do === 'limit') { st.limit = r.amt; say(limitSay()); }
@@ -509,6 +509,8 @@ function act(m, a, p) {
   if (a === 'restore') restore();
   if (a === 'unknow') { st.know = st.know.filter((y) => y.id !== p.id); say(L('Forgotten.', 'Bhool gaya.')); }
   if (a === 'unteach') { delete st.words[p.a]; say(L('OK, forgotten.', 'Theek hai, bhool gaya.')); }
+  if (a === 'bypay') { st.byPay = true; say(L('OK. Your month now runs from payday to payday. ', 'Theek hai. Ab mahina salary se salary tak. ') + leftLine()); }
+  if (a === 'duebill') addDue(p);
   if (a === 'hide') st.ctx = null;
   if (a === 'ai') { st.ai = st.see = !!p; say(p ? L('Done. Now ask me anything about your money.', 'Ho gaya. Ab paison ke bare mein kuch bhi pucho.') : L('Fine, everything stays on this phone.', 'Theek hai, sab kuch isi phone par rahega.')); }
   if (a === 'skip') say('OK, not counted.');
@@ -538,7 +540,7 @@ async function readText(canvas) {
 async function readPhoto(p) {
   if (aiReady() && st.see) try {
     const f = new FormData(), stop = new AbortController(), t = setTimeout(() => stop.abort(), 50000); p.pics.forEach((b, i) => f.append('p', b, i + '.jpg'));
-    try { const a = await fetch(AI + 'see', { method: 'POST', body: f, signal: stop.signal }); if (a.ok) { const o = await a.json(); if (o.receipt === false) return { none: true }; const r = K.photoReceipt(o, st.learn); if (r.total) { r.d = o.date; return r; } } } finally { clearTimeout(t); }
+    try { const a = await fetch(AI + 'see', { method: 'POST', body: f, signal: stop.signal }); if (a.ok) { const o = await a.json(); if (o.receipt === false) return { none: true }; const r = K.photoReceipt(o, st.learn); if (r.total) { r.d = o.date; r.due = o.due || ''; r.unpaid = !!o.unpaid; return r; } } } finally { clearTimeout(t); }
   } catch (e) { /* the phone tries */ }
   return K.parseReceipt(await readText(p.whole), st.learn);
 }
@@ -549,6 +551,8 @@ async function receipt(file) {
   try {
     mine('', { img: p.thumb }); render(true); const r = await readPhoto(p), n = r.d ? K.diff(r.d, today()) : -1, d = n >= 0 && n <= 400 ? r.d : undefined;
     if (r.none) say(L('That does not look like a receipt. Try another photo, or just tell me what you spent.', 'Yeh receipt to nahi lag rahi. Doosri photo do, ya bas bata do kitna kharcha hua.'));
+    else if (r.total && isDue(r)) { const due = r.due || (r.d > today() ? r.d : ''), b = { shop: r.shop, lines: r.lines, total: r.total, paid: r.paid, due, name: dueName(r) };
+      say(L(b.name + ', ' + K.fmt(b.paid) + (due ? ', due ' + niceDay(due) : '') + '. Not paid yet. Shall I put it in your bills?', b.name + ', ' + K.fmt(b.paid) + (due ? ', ' + niceDay(due) + ' tak dena hai' : '') + '. Abhi diya nahi. Bills mein daal doon?'), { bill: Object.assign({ d: due || undefined, isDue: 1 }, b), acts: [[L('Add to my bills', 'Haan, bills mein daalo'), 'duebill', b], [L('Already paid', 'Yeh de diya'), 'rec', Object.assign({}, b, { d: today() })], [L('Fix it', 'Theek karo'), 'fix', b]] }); }
     else if (r.total) { const b = { shop: r.shop, d, lines: r.lines, total: r.total, paid: r.paid, tax: r.taxIn ? r.tax : 0 }, count = r.lines.filter((x) => !x.x).length;
       say((r.ok ? L('I read ' + K.fmt(r.total) + (r.shop ? ' from ' + r.shop : '') + (count > 1 ? ', ' + count + ' items' : '') + '.', (r.shop ? r.shop + ' ka ' : '') + K.fmt(r.total) + ' ka bill' + (count > 1 ? ', ' + count + ' cheezein' : '') + '.') : L('I read ' + K.fmt(r.total) + (r.shop ? ' from ' + r.shop : '') + ', but one line is not clear. Please check it.', (r.shop ? r.shop + ' ka ' : '') + K.fmt(r.total) + ' ka bill, lekin ek line saaf nahi parhi gayi. Zara dekh lo.')) + ' ' + (d ? L('Is this right?', 'Theek hai?') : L('I cannot see the date. Was it today?', 'Tareekh nazar nahi aayi. Aaj ka hai?')),
         { bill: b, acts: [[d ? L('Looks right', 'Haan, theek hai') : L('Yes, today', 'Haan, aaj ka'), 'rec', b], [d ? L('Fix it', 'Theek karo') : L('Fix it or set the date', 'Tareekh ya kuch aur theek karo'), 'fix', b]] }); }
@@ -560,21 +564,37 @@ const money = (v) => (v < 0 ? '−' : '') + Math.abs(v).toLocaleString('en-US', 
 /* the bill as it was read: every line, then fees, tax and points */
 function billCard(b) {
   const li = (n, q, a, c) => h('div', { class: 'bl' + (c ? ' ' + c : '') }, h('span', {}, n, q && q !== 1 ? h('span', { class: 'mut' }, ' × ' + q) : null), h('span', {}, money(a))), got = b.lines.filter((x) => !x.x), more = b.lines.filter((x) => x.x && x.n !== 'Loyalty points'), pts = b.lines.find((x) => x.n === 'Loyalty points');
-  return h('div', { class: 'bill' }, h('div', { class: 'bl b' }, h('span', {}, b.shop || 'Bill'), h('span', { class: 'mut' }, b.d ? niceDay(b.d) : 'No date')), got.map((x) => li(x.n, x.q, x.a)), more.length ? h('div', { class: 'hr' }) : null, more.map((x) => li(x.n, 0, x.a, x.n === 'Not read clearly' ? 'warn' : '')), h('div', { class: 'hr' }), li('Total', 0, b.total, 'b'), b.tax ? h('div', { class: 'mut sm' }, 'Sales tax ' + money(b.tax) + ' is inside the prices') : null, pts ? [li('Loyalty points', 0, pts.a), li('You paid', 0, b.paid, 'b')] : null);
+  return h('div', { class: 'bill' }, h('div', { class: 'bl b' }, h('span', {}, b.shop || 'Bill'), h('span', { class: 'mut' }, b.d ? (b.isDue ? 'Due ' : '') + niceDay(b.d) : 'No date')), got.map((x) => li(x.n, x.q, x.a)), more.length ? h('div', { class: 'hr' }) : null, more.map((x) => li(x.n, 0, x.a, x.n === 'Not read clearly' ? 'warn' : '')), h('div', { class: 'hr' }), li('Total', 0, b.total, 'b'), b.tax ? h('div', { class: 'mut sm' }, 'Sales tax ' + money(b.tax) + ' is inside the prices') : null, pts ? [li('Loyalty points', 0, pts.a), li('You paid', 0, b.paid, 'b')] : null);
+}
+/* a bill that still has to be paid is not an expense yet: it goes to Monthly bills with its date */
+const isDue = (r) => r.unpaid || (r.due && r.due >= today()) || (!!r.d && r.d > today() && (r.lines || []).every((x) => x.c === 'Bills'));
+const dueName = (r) => { const k = K.kindsIn(K.clean([r.shop].concat((r.lines || []).map((x) => x.n)).join(' '))); return k.length ? k[0] : K.cap(r.shop || 'Bill'); };
+function addDue(p, quiet) {
+  const day = p.due ? Number(p.due.slice(8)) : 0, [b] = putBill({ name: p.name || dueName(p), amt: p.paid, day }), c = K.cycle(st, today(), 0);
+  /* the date on the bill decides the month, also when it is already late */
+  b.from = p.due && p.due >= c.end ? c.end : ''; const paid = K.summary(st, today(), 0).bills.find((x) => x.id === b.id).paid; if (quiet) return b;
+  say(L(b.name + ', ' + K.fmt(b.amt) + ', is in your bills' + (p.due ? ', due ' + niceDay(p.due) + '. I will remind you 2 days before. ' : '. ') + (paid ? '' : 'I have hidden that money from you. ') + 'If next month is a different amount, just tell me. ', b.name + ', ' + K.fmt(b.amt) + ', bills mein daal diya' + (p.due ? ', ' + niceDay(p.due) + ' tak dena hai. 2 din pehle yaad dilaunga. ' : '. ') + (paid ? '' : 'Yeh paise abhi se chupa diye. ') + 'Agle mahine alag aaye to bata dena. ') + leftLine());
+  if (!b.day) { st.chat[st.chat.length - 1].text += ' ' + L('Which date is it due?', 'Kis tareekh ko dena hota hai?'); st.ctx = { ask: 'billday', id: b.id }; } return b;
+}
+/* before this was fixed, an unpaid bill was written as spent on a day that has not come yet */
+function repairDue() {
+  const l = st.tx.filter((x) => x.t === 'out' && x.cat === 'Bills' && x.d > today()); if (!l.length) return;
+  st.tx = st.tx.filter((x) => !l.includes(x)); const names = l.map((x) => addDue({ shop: x.name, lines: [{ n: (x.items || []).map((y) => y[0]).join(' '), c: 'Bills' }], paid: x.amt, due: x.d }, 1)).map((b) => b.name + ', ' + K.fmt(b.amt));
+  say(L('I had written ' + names.join(' and ') + ' as already spent, but it is not due yet. I moved it to your bills.', names.join(' aur ') + ' ko maine kharch likh diya tha, lekin woh abhi dena hai. Ab bills mein daal diya.')); save();
 }
 function saveBill(b) {
-  const d = b.d || today(), rc = [K.clean(b.shop || ''), d, b.paid].join('|'); if (!b.sure && st.tx.some((x) => x.rc === rc)) return say(L('This bill is already written. Count it again?', 'Yeh bill pehle se likha hua hai. Dobara ginun?'), { acts: [[L('No', 'Nahi'), 'skip'], [L('Count it again', 'Haan, dobara'), 'rec', Object.assign({}, b, { sure: 1 })]] });
+  const d = b.d && b.d <= today() ? b.d : today(), rc = [K.clean(b.shop || ''), d, b.paid].join('|'); if (!b.sure && st.tx.some((x) => x.rc === rc)) return say(L('This bill is already written. Count it again?', 'Yeh bill pehle se likha hua hai. Dobara ginun?'), { acts: [[L('No', 'Nahi'), 'skip'], [L('Count it again', 'Haan, dobara'), 'rec', Object.assign({}, b, { sure: 1 })]] });
   spend(K.billGroups(b.lines, b.shop).map((g) => Object.assign(g, { d, rc })), 'receipt');
 }
 /* every line can be changed, removed or added, and the total follows */
 function fixReceipt(p, m) {
-  const lines = (p.lines || []).map((x) => Object.assign({}, x)), name = h('input', { value: p.shop || '', placeholder: 'Shop', maxlength: '32' }), d = h('input', { type: 'date', value: p.d || today(), max: today() }), list = h('div', { class: 'fl' }), sum = h('b'), num = (i) => { const v = Number(i.value.replace(/,/g, '').replace('−', '-')); return isFinite(v) ? Math.round(v * 100) / 100 : 0; }; if (!lines.length) lines.push({ n: '', q: 1, a: 0, c: 'Food' });
+  const lines = (p.lines || []).map((x) => Object.assign({}, x)), name = h('input', { value: p.shop || '', placeholder: 'Shop', maxlength: '32' }), d = h('input', { type: 'date', value: p.due || p.d || today(), max: p.due ? '' : today() }), list = h('div', { class: 'fl' }), sum = h('b'), num = (i) => { const v = Number(i.value.replace(/,/g, '').replace('−', '-')); return isFinite(v) ? Math.round(v * 100) / 100 : 0; }; if (!lines.length) lines.push({ n: '', q: 1, a: 0, c: 'Food' });
   const add = () => { sum.textContent = money(Math.round(lines.reduce((v, x) => v + x.a, 0) * 100) / 100); }, row = (x) => {
     const n = h('input', { value: x.n, maxlength: '48', placeholder: 'Item', 'aria-label': 'Item', oninput: () => { x.n = n.value; } }), a = h('input', { class: 'fa', inputmode: 'decimal', value: x.a ? String(x.a) : '', placeholder: '0', 'aria-label': 'Amount', oninput: () => { x.a = num(a); add(); } }), c = h('select', { 'aria-label': 'Category', onchange: () => { x.c = c.value; } }, K.CATS.map((k) => h('option', { value: k }, k))); c.value = x.c;
     return h('div', { class: 'fr' }, h('div', {}, n, x.x ? null : c), a, h('button', { class: 'ic', type: 'button', 'aria-label': 'Remove ' + (x.n || 'line'), onclick: () => { lines.splice(lines.indexOf(x), 1); draw(); } }, ic('x', 20)));
   }, draw = () => { list.replaceChildren(...lines.map(row)); add(); }; draw();
-  sheet('Fix the bill', (close) => [field('Shop', name), field('Date', d), list, h('button', { class: 'pill', type: 'button', onclick: () => { lines.push({ n: '', q: 1, a: 0, c: (lines[0] || {}).c || 'Food' }); draw(); const i = list.lastChild.querySelector('input'); if (i) i.focus(); } }, 'Add a line'), h('div', { class: 'line b' }, h('span', {}, 'You paid'), sum),
-    h('button', { class: 'bigb', onclick: () => { const ok = lines.filter((x) => x.a), v = Math.round(ok.reduce((t, x) => t + x.a, 0) * 100) / 100; if (!(v > 0)) return toast('Write an amount first.'); if (m) m.acts = null; close(); saveBill({ shop: name.value.trim(), d: d.value || today(), lines: ok.map((x) => Object.assign(x, { n: x.n.trim() || 'Item' })), paid: v, total: v, sure: 1 }); save(); render(true); } }, 'Save')]);
+  sheet('Fix the bill', (close) => [field('Shop', name), field(p.due ? 'Due date' : 'Date', d), list, h('button', { class: 'pill', type: 'button', onclick: () => { lines.push({ n: '', q: 1, a: 0, c: (lines[0] || {}).c || 'Food' }); draw(); const i = list.lastChild.querySelector('input'); if (i) i.focus(); } }, 'Add a line'), h('div', { class: 'line b' }, h('span', {}, p.due ? 'To pay' : 'You paid'), sum),
+    h('button', { class: 'bigb', onclick: () => { const ok = lines.filter((x) => x.a), v = Math.round(ok.reduce((t, x) => t + x.a, 0) * 100) / 100; if (!(v > 0)) return toast('Write an amount first.'); if (m) m.acts = null; close(); if (p.due) addDue({ shop: name.value.trim(), name: name.value.trim() === (p.shop || '') ? p.name : K.cap(name.value.trim()), lines: ok, paid: v, due: d.value || p.due }); else saveBill({ shop: name.value.trim(), d: d.value || today(), lines: ok.map((x) => Object.assign(x, { n: x.n.trim() || 'Item' })), paid: v, total: v, sure: 1 }); save(); render(true); } }, 'Save')]);
 }
 /* ---------- voice ---------- */
 let rec = null, heard = '', typed = '', hush = 0;
@@ -832,7 +852,7 @@ function limitBox() {
   const s = K.summary(st, today(), 0), go = (v) => { st.limit = Math.max(0, v); save(); render(); }, auto = Math.max(100, Math.round(s.auto / 100) * 100);
   return h('div', {}, h('div', { class: 'b', style: 'padding-bottom:8px' }, 'Daily spending limit'), h('div', { class: 'seg' }, h('button', { class: s.mine ? '' : 'on', 'aria-pressed': String(!s.mine), onclick: () => go(0) }, 'Auto'), h('button', { class: s.mine ? 'on' : '', 'aria-pressed': String(s.mine), onclick: () => { if (!s.mine) go(auto); } }, 'My limit')),
     s.mine ? step('Each day', st.limit, 100, (v) => { st.limit = Math.max(100, v); }) : null,
-    h('div', { class: 'sm' + (s.short ? '' : ' mut'), style: 'padding-top:8px' + (s.short ? ';color:var(--red)' : '') }, !s.mine ? 'About ' + K.fmt(Math.floor(s.auto / 10) * 10) + ' a day. It changes with what is left until payday.' : s.short ? 'Spending this much every day, your money ends ' + s.short + (s.short === 1 ? ' day' : ' days') + ' before payday. Auto says ' + K.fmt(Math.floor(s.auto / 10) * 10) + '.' : 'This fits. Your money lasts until payday.'));
+    h('div', { class: 'sm' + (s.short ? '' : ' mut'), style: 'padding-top:8px' + (s.short ? ';color:var(--red)' : '') }, !s.mine ? 'About ' + K.fmt(Math.floor(s.auto / 10) * 10) + ' a day. It changes with what is left ' + (st.byPay ? 'until payday.' : 'this month.') : s.short ? 'Spending this much every day, your money ends ' + s.short + (s.short === 1 ? ' day' : ' days') + ' before ' + (st.byPay ? 'payday' : 'the month does') + '. Auto says ' + K.fmt(Math.floor(s.auto / 10) * 10) + '.' : 'This fits. Your money lasts until payday.'));
 }
 function editBill(x) {
   const has = x && K.summary(st, today(), 0).bills.find((b) => b.id === x.id), name = h('input', { value: x ? x.name : '', placeholder: 'Rent, electricity, card bill', maxlength: '40' }), amt = h('input', { inputmode: 'numeric', value: x ? String(x.amt) : '', placeholder: '30000' }), d = h('input', { inputmode: 'numeric', value: x && x.day ? String(x.day) : '', placeholder: '5', maxlength: '2' });
@@ -1100,15 +1120,15 @@ function welcomeTab() {
     canLogin ? googB() : null, h('button', { class: canLogin ? 'bigb soft' : 'bigb', onclick: go }, canLogin ? 'Use without login' : 'Start'), link, canLogin ? h('div', { class: 'mut', style: 'font-size:13px;line-height:19px;text-align:center' }, 'If you log in, we save your name, email and records. You can delete them any time. ', h('a', { href: 'privacy.html', target: '_blank', rel: 'noopener', style: 'color:inherit' }, 'Privacy')) : null, file);
 }
 function setupTab() {
-  const first = !st.setup, v = { income: st.income, goal: st.goal, payday: st.payday, spent: 0 }, out = h('div', { class: 'yel', style: 'display:flex;align-items:center;gap:16px' }), more = h('div');
-  const calcu = () => Object.assign(K.fresh(), { extras: st.extras, bills: st.bills, income: v.income, goal: Math.min(v.goal, v.income + K.extra(st)), payday: v.payday, tx: first ? (v.spent ? [{ t: 'out', amt: v.spent, cat: 'Other', d: K.cycle(v, today(), 0).start }] : []) : st.tx });
+  const first = !st.setup, v = { income: st.income, goal: st.goal, payday: st.payday, byPay: !!st.byPay, spent: 0 }, out = h('div', { class: 'yel', style: 'display:flex;align-items:center;gap:16px' }), more = h('div');
+  const calcu = () => Object.assign(K.fresh(), { extras: st.extras, bills: st.bills, income: v.income, goal: Math.min(v.goal, v.income + K.extra(st)), payday: v.payday, byPay: v.byPay, tx: first ? (v.spent ? [{ t: 'out', amt: v.spent, cat: 'Other', d: K.cycle(v, today(), 0).start }] : []) : st.tx });
   const draw = () => { const s = K.summary(calcu(), today(), 0); out.replaceChildren(face(84), h('div', {}, 'You can spend', h('div', { style: 'font-size:32px;line-height:38px;font-weight:600;letter-spacing:-.8px' }, K.fmt(s.left)), 'about ' + K.fmt(Math.floor(s.auto / 10) * 10) + ' a day until ' + niceDay(s.c.end))); };
   const set = (k) => (x) => { v[k] = x; if (k === 'payday') ask(); draw(); };
-  const ask = () => { const gone = K.diff(K.cycle(v, today(), 0).start, today()); if (first && gone > 1) { if (!more.firstChild) more.replaceChildren(own('Already spent since payday', 'spent', 0, 200000, 1000, K.fmt, 1e8)); } else { v.spent = 0; more.replaceChildren(); } };
+  const ask = () => { const gone = K.diff(K.cycle(v, today(), 0).start, today()); if (first && gone > 1) { if (!more.firstChild) more.replaceChildren(own(v.byPay ? 'Already spent since payday' : 'Already spent this month', 'spent', 0, 200000, 1000, K.fmt, 1e8)); } else { v.spent = 0; more.replaceChildren(); } };
   function own(l, k, a, b, s, f, hard) { const w = h('div'), mk = () => { const el = slider(l, v[k], a, b, s, f, set(k), hard); el.querySelector('button').onclick = null; return el; }; const put = () => { const el = mk(), old = el.querySelector('button'), nb = old.cloneNode(true); old.replaceWith(nb); el.querySelector('input').addEventListener('input', () => { nb.firstChild.textContent = f(v[k]); }); nb.addEventListener('click', () => typeNum(l, v[k], a, hard || b, (x) => { set(k)(x); put(); })); w.replaceChildren(el); }; put(); return w; }
   ask(); draw();
-  return h('div', { class: 'body', style: 'gap:20px;padding-left:20px;padding-right:20px;padding-bottom:calc(24px + env(safe-area-inset-bottom))' }, h('h1', { style: 'font-size:32px;line-height:38px;letter-spacing:-.7px' }, 'Set up your month'), h('div', { class: 'mut sm', style: 'margin-top:-12px' }, 'Slide, or tap a number to type it.'), own('I earn every month', 'income', 10000, 500000, 5000, K.fmt, 1e8), own('I want to save', 'goal', 0, 200000, 5000, K.fmt, 1e8), own('My salary comes on day', 'payday', 1, 31, 1, String), more, out,
-    h('button', { class: 'bigb dk', style: 'margin-top:auto', onclick: () => { st.income = v.income; st.goal = Math.min(v.goal, v.income + K.extra(st)); st.payday = v.payday; if (first && v.spent) addTx({ t: 'out', amt: v.spent, name: 'Before Kanjoos', cat: 'Other', d: K.cycle(st, today(), 0).start, src: 'setup' }); st.setup = true; if (first) { st.lastRemind = today(); st.calc.save = Math.min(100000, Math.max(1000, st.goal || 1000)); } save(); pushRemind(); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { }); ping(); tab = N && first && !N.alertsAllowed() ? 'allow' : 'chat'; if (N && first) N.askNotifications(); render(); if (first) offerOnce(); } }, first ? 'Start' : 'Save'));
+  return h('div', { class: 'body', style: 'gap:20px;padding-left:20px;padding-right:20px;padding-bottom:calc(24px + env(safe-area-inset-bottom))' }, h('h1', { style: 'font-size:32px;line-height:38px;letter-spacing:-.7px' }, 'Set up your month'), h('div', { class: 'mut sm', style: 'margin-top:-12px' }, 'Slide, or tap a number to type it.'), own('I earn every month', 'income', 10000, 500000, 5000, K.fmt, 1e8), own('I want to save', 'goal', 0, 200000, 5000, K.fmt, 1e8), own('My salary comes on day', 'payday', 1, 31, 1, String), h('div', { class: 'line', style: 'min-height:44px' }, h('span', {}, 'Count my month from payday', h('br'), h('span', { class: 'mut sm' }, 'Off: from the 1st, like the calendar')), swI('Count my month from payday', v.byPay, (x) => { v.byPay = x; more.replaceChildren(); ask(); draw(); })), more, out,
+    h('button', { class: 'bigb dk', style: 'margin-top:auto', onclick: () => { st.income = v.income; st.goal = Math.min(v.goal, v.income + K.extra(st)); st.payday = v.payday; st.byPay = v.byPay; if (first && v.spent) addTx({ t: 'out', amt: v.spent, name: 'Before Kanjoos', cat: 'Other', d: K.cycle(st, today(), 0).start, src: 'setup' }); st.setup = true; if (first) { st.lastRemind = today(); st.calc.save = Math.min(100000, Math.max(1000, st.goal || 1000)); } save(); pushRemind(); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { }); ping(); tab = N && first && !N.alertsAllowed() ? 'allow' : 'chat'; if (N && first) N.askNotifications(); render(); if (first) offerOnce(); } }, first ? 'Start' : 'Save'));
 }
 function isDark() { return st.theme ? st.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; }
 /* the bar behind the clock takes the page colour, so there is no line between them */
@@ -1161,7 +1181,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if
 addEventListener('storage', (e) => { if (e.key === KEY) { st = load(); shot = K.snap(st); render(); } });
 setInterval(() => { if (!document.hidden && reminder() && tab === 'chat' && !$('#layer').firstChild && document.activeElement.id !== 'say') render(true); }, 30000);
 window.goBack = () => { if (shutDrawer) { shutDrawer(); return true; } if ($('#layer').firstChild) { $('#layer').replaceChildren(); return true; } if (st.setup && (tab === 'data' || tab === 'priv')) { tab = 'set'; render(); return true; } if (st.setup && tab !== 'chat') { tab = 'chat'; back = 0; render(true); return true; } return false; };
-try { shot = st.setup ? K.snap(st) : null; reminder(); if (nudge()) save(); render(true); pull(); moved(); landed().catch(() => { logging = false; render(); toast('That login did not finish. Please try again.'); }); sync(); ping(); nameOnce(); offerOnce(); } catch (e) {
+try { if (st.setup) repairDue(); shot = st.setup ? K.snap(st) : null; reminder(); if (nudge()) save(); render(true); pull(); moved(); landed().catch(() => { logging = false; render(); toast('That login did not finish. Please try again.'); }); sync(); ping(); nameOnce(); offerOnce(); } catch (e) {
   /* never leave a blank screen */
   $('#app').replaceChildren(h('div', { class: 'body', style: 'justify-content:center;text-align:center;padding:24px' }, h('div', {}, 'Kanjoos could not open this screen. Your records are safe.'), h('button', { class: 'bigb', onclick: () => location.reload() }, 'Open again')));
 }

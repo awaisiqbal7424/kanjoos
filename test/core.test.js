@@ -48,7 +48,7 @@ test('receipt', () => {
   eq(K.parseReceipt('blurry ??').total, 0);
 });
 test('month from payday', () => {
-  const s = Object.assign(K.fresh(), { payday: 25 }); eq(K.cycle(s, T, 0), { start: '2026-12-25', end: '2027-01-25', name: 'January', year: 2027, days: 31 });
+  const s = Object.assign(K.fresh(), { payday: 25, byPay: true }); eq(K.cycle(s, T, 0), { start: '2026-12-25', end: '2027-01-25', name: 'January', year: 2027, days: 31 });
   s.payday = 31; eq([K.cycle(s, '2027-02-28', 0).start, K.cycle(s, '2027-02-27', 0).start], ['2027-02-28', '2027-01-31']);
 });
 test('sums', () => {
@@ -128,7 +128,7 @@ test('monthly bills are set aside until paid', () => {
   eq(K.billFor(f, T, 'Ghar ka kiraya', 30000, T).id, 'r'); eq(K.billFor(f, T, 'Electricity bill', 9500, T).id, 'b'); eq(K.billFor(f, T, 'Burger', 900, T), null); eq(K.billFor(f, T, 'Bijli bill', 100, T), null);
   f.tx.push({ id: '1', t: 'out', amt: 9500, name: 'Bijli', cat: 'Bills', d: T, bill: 'b' }); s = K.summary(f, T, 0); eq([s.reserved, s.left, s.spentToday], [30000, 40500, 0]); eq(K.billFor(f, T, 'Bijli bill', 9500, T), null);
   f.tx.push({ id: '2', t: 'pay', amt: 15000, name: 'Card bill', d: T, bill: 'c' }); eq(K.summary(f, T, 0).left, 40500);
-  f.payday = 25; eq(K.summary(f, '2027-01-28', 0).bills.find((b) => b.id === 'r').due, '2027-02-05');
+  f.payday = 25; f.byPay = true; eq(K.summary(f, '2027-01-28', 0).bills.find((b) => b.id === 'r').due, '2027-02-05');
 });
 test('bills and limit by chat', () => {
   const f = K.fresh(), p = (t, c) => { f.ctx = c; const r = K.parse(t, f, T); return [r.do, r.name, r.amt, r.day].filter((x) => x !== undefined); };
@@ -271,4 +271,18 @@ test('a committee every month, and no code in the chat', () => {
 test('han bhai is talk, not a purchase', () => {
   const s = Object.assign(K.fresh(), { setup: true }); for (const t of ['han bhai', 'ok bhai', 'bhai', 'suno bhai', 'acha yar bhai']) eq(K.parse(t, s, '2027-01-01').do, 'unsure', t);
   eq(K.parse('bhai ko 500 diye', s, '2027-01-01').do, 'spend'); eq(K.parse('burger', s, '2027-01-01').do, 'askamount'); eq(K.parse('yar chai', s, '2027-01-01').do, 'askamount');
+});
+
+test('the month follows the calendar, whatever the payday is', () => {
+  const s = Object.assign(K.fresh(), { setup: true, income: 190000, goal: 40000, payday: 7, plans: { '2026-12-07': { income: 190000, goal: 40000 } } });
+  const c = K.cycle(s, '2027-01-01', 0); eq([c.name, c.start, c.end, c.days], ['January', '2027-01-01', '2027-02-01', 31]); eq(K.cycle(s, '2027-01-01', -1).name, 'December'); eq(K.cycle(s, '2026-12-31', 0).name, 'December');
+  s.tx = [{ id: 'a', t: 'out', amt: 500, name: 'Chai', cat: 'Food', d: '2026-12-31' }]; eq([K.summary(s, '2027-01-01', 0).spent, K.summary(s, '2027-01-01', -1).spent, K.summary(s, '2027-01-01', -1).income], [0, 500, 190000]);
+  /* a bill that was to start with the month of 7 January is for January now */
+  s.bills = [{ id: 'b', name: 'Rent', amt: 30000, day: 5, from: '2027-01-07' }]; eq(K.summary(s, '2027-01-01', 0).bills[0].later, false); s.bills[0].from = '2027-02-01'; eq(K.summary(s, '2027-01-01', 0).bills[0].later, true);
+  eq(K.valid(Object.assign({}, s, { byPay: 1 })).byPay, false);
+});
+test('a bill that is still to be paid goes to the bills', () => {
+  const s = Object.assign(K.fresh(), { setup: true, income: 190000 }), f = (t) => { const r = K.parse(t, s, '2027-01-01'); return [r.do, r.name, r.amt, r.day]; };
+  for (const t of ['bijli ka bill 36723 aaya hai 13 tareekh tak dena hai', 'iesco bill 36723 due 13 jan', 'electricity bill 36,723 due on 13 january', 'bijli bill 36723 last date 13 jan']) eq(f(t), ['billadd', 'Bijli bill', 36723, 13], t);
+  eq(f('gas ka bill 5000 abhi dena hai'), ['billadd', 'Gas bill', 5000, 0]); for (const t of ['bijli ka bill 8000 diya', 'bijli bill 8000', 'gas bill 3000 paid', 'light 500']) eq(f(t)[0], 'spend', t); eq(f('bijli ka bill kitna dena hai?')[0] === 'billadd', false);
 });
