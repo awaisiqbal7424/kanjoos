@@ -1,6 +1,6 @@
 /* Keeps the app working with no internet. Raise V when any file changes. */
-const V = 'kanjoos-48';
-const FILES = ['./', 'index.html', 'app.css', 'theme.js', 'ai.js', 'core.js', 'brain.js', 'paper.js', 'card.js', 'app.js', 'manifest.webmanifest', 'fonts/rubik.woff2', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
+const V = 'kanjoos-49';
+const FILES = ['./', 'index.html', 'app.css', 'theme.js', 'ai.js', 'core.js', 'brain.js', 'mind.js', 'paper.js', 'card.js', 'app.js', 'manifest.webmanifest', 'fonts/rubik.woff2', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(V).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('kanjoos-') && k !== V && k !== 'kanjoos-ocr').map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', (e) => {

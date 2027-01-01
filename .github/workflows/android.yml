@@ -15,7 +15,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - name: Test the money logic
-        run: node --test test/core.test.js test/brain.test.js test/ai.test.mjs test/account.test.mjs
+        run: node --test test/core.test.js test/brain.test.js test/mind.test.js test/ai.test.mjs test/account.test.mjs
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
