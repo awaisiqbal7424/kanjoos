@@ -9,10 +9,12 @@ document.documentElement.classList.toggle('ios', iOS && standalone);
 let st = load(), tab = 'chat', calc = 'in', back = 0, pick = '', yearSeen = 0, busy = false, draft = '', saveOk = true;
 const today = () => K.day(new Date());
 
-function load() { try { const s = JSON.parse(localStorage.getItem(KEY)); return (s && K.valid(s)) || K.fresh(); } catch (e) { return K.fresh(); } }
+function load() { try { const s = JSON.parse(localStorage.getItem(KEY)); return money0((s && K.valid(s)) || K.fresh()); } catch (e) { return K.fresh(); } }
+/* the money logic counts in this person's currency from now on */
+function money0(s) { K.setCur(s.cur); return s; }
 /* every saved change to salary, goal, limit, bills or an old expense goes into the History by itself */
 let shot = null;
-function record() { if (!st.setup) { shot = null; return; } const now = K.snap(st); if (shot) K.note(st, K.changes(shot, now), Date.now()); shot = now; }
+function record() { K.setCur(st.cur); if (!st.setup) { shot = null; return; } const now = K.snap(st); if (shot) K.note(st, K.changes(shot, now), Date.now()); shot = now; }
 function save() {
   record();
   st.chat = st.chat.slice(-200);
@@ -29,6 +31,7 @@ function h(tag, p, ...kids) {
   return e;
 }
 const P = {
+  check: '<path d="M5 12.5l4.5 4.5L19 7.500"/>', coin: '<circle cx="12" cy="12" r="8"/><path d="M9.500 8v8M14.500 8l-4.500 4 4.500 4"/>',
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5h4"/>', spark: '<path d="M12 4l1.8 5.2L19 11l-5.2 1.8L12 18l-1.8-5.2L5 11l5.2-1.8z"/>', folder: '<path d="M5 7.5A2.5 2.5 0 0 1 7.5 5H10l2 2.5h4.5A2.5 2.5 0 0 1 19 10v6.5a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 16.5z"/>', lock: '<rect x="5.5" y="11" width="13" height="9" rx="3"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/>',
   out: '<path d="M13 5H8a2.5 2.5 0 0 0-2.5 2.5v9A2.5 2.5 0 0 0 8 19h5M11 12h9M17 8.5l3.5 3.5-3.5 3.5"/>', clock: '<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>', down: '<path d="M12 4v11M7.5 11L12 15.5 16.5 11M5 20h14"/>', upl: '<path d="M12 16V5M7.5 9L12 4.5 16.5 9M5 20h14"/>', grid: '<rect x="5" y="4" width="14" height="16" rx="3"/><path d="M5 10h14M5 15h14M11 10v10"/>', bin: '<path d="M5 7h14M10 7V4.5h4V7M7 7l1 12.5h8L17 7"/>',
   chat: '<path d="M20 11.5a8 8 0 0 1-11.6 7.1L4 20l1.4-4.2A8 8 0 1 1 20 11.5z"/>', month: '<path d="M5 20V11M12 20V4M19 20v-6"/>',
@@ -48,7 +51,7 @@ function face(size) { const e = svg(WALLET, size); e.setAttribute('viewBox', '56
 let tt; function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('on'), 3200); }
 
 /* ---------- chat ---------- */
-const say = (text, o) => { st.chat.push(Object.assign({ k: 1, text, d: today() }, o)); };
+const say = (text, o) => { st.chat.push(Object.assign({ k: 1, text: K.unit(text), d: today() }, o)); };
 const mine = (text, o) => { st.chat.push(Object.assign({ text, d: today() }, o)); };
 function addTx(x) {
   const t = Object.assign({ id: K.uid(), d: today(), src: 'chat' }, x), b = t.t === 'out' && !t.bill && t.src !== 'setup' ? K.billFor(st, today(), t.name, t.amt, t.d) : null;
@@ -143,7 +146,7 @@ function billAdded(b) {
 /* asks for rent and bills in one go, saves what is told, asks for what is missing, then goes on with the plan */
 const low = (l) => { const a = l.map((x) => (x === 'Rent' ? 'rent' : x.replace(/ bill$/, '').toLowerCase())); return a.length > 1 ? a.slice(0, -1).join(', ') + L(' and ', ' aur ') + a[a.length - 1] : a[0]; };
 function askBills(want, any, plan, lead) {
-  const eg = L('Write them together, like "rent 30000, bijli 8000, gas 2000". A guess is fine.', 'Ek saath likh do, jaise "rent 30000, bijli 8000, gas 2000". Andaza bhi chalega.'), rent = want.includes('Rent') || (any && !want.length && !st.bills.some((b) => b.name === 'Rent')), rest = want.filter((x) => x !== 'Rent');
+  const eg = K.eg(L('Write them together, like "rent 30000, bijli 8000, gas 2000". A guess is fine.', 'Ek saath likh do, jaise "rent 30000, bijli 8000, gas 2000". Andaza bhi chalega.')), rent = want.includes('Rent') || (any && !want.length && !st.bills.some((b) => b.name === 'Rent')), rest = want.filter((x) => x !== 'Rent');
   say((lead || '') + (any || (rent && !want.length) ? (rent ? L('How much is the rent? And which bills do you pay: ', 'Rent kitna hai? Aur bills kaun kaun se hain: ') : L('Which bills do you pay: ', 'Bills kaun kaun se hain: ')) + (rest.length ? low(rest) : L('electricity, gas, internet, phone', 'bijli, gas, internet, phone')) + '? ' + eg : want.length > 1 ? L('How much is each every month: ' + low(want) + '? ', 'Har mahine kitna jata hai: ' + low(want) + '? ') + eg : L('How much is the ' + low(want) + ' every month? A guess is fine.', K.cap(low(want)) + ' har mahine kitna jata hai? Andaza bhi chalega.')), { acts: want.length && !any ? undefined : [[L('I have no bills', 'Koi bill nahi'), 'ask', L('no bills', 'koi bill nahi')]] });
   st.ctx = { ask: 'bills', want: rent && !want.includes('Rent') ? ['Rent'].concat(want) : want, plan };
 }
@@ -177,7 +180,7 @@ function dayCard() {
     h('button', { class: 'line', style: 'padding:0 6px', onclick: () => open(b.top) }, h('span', {}, h('span', { class: 'mut sm' }, 'Most expensive day'), h('br'), longDay(b.top)), h('span', { class: 'b' }, K.fmt(b.amt))));
 }
 function limitSay() {
-  const s = K.summary(st, today(), 0); if (!s.mine) return L('Your daily limit is on Auto, about ' + K.fmt(Math.floor(s.auto / 10) * 10) + ' a day.', 'Daily limit Auto par hai, roz ke taqreeban ' + K.fmt(Math.floor(s.auto / 10) * 10) + '.');
+  const s = K.summary(st, today(), 0); if (!s.mine) return L('Your daily limit is on Auto, about ' + K.fmt(K.low(s.auto)) + ' a day.', 'Daily limit Auto par hai, roz ke taqreeban ' + K.fmt(K.low(s.auto)) + '.');
   return L('Your daily limit is ' + K.fmt(st.limit) + '. ', 'Daily limit ' + K.fmt(st.limit) + ' hai. ') + (s.short ? L('But at that speed your money ends ' + s.short + (s.short === 1 ? ' day' : ' days') + ' before ' + (st.byPay ? 'payday' : 'the month does') + '.', 'Lekin is speed se paise ' + (st.byPay ? 'payday' : 'mahine') + ' se ' + s.short + ' din pehle khatam ho jayenge.') : L('Now stay under it.', 'Ab is ke andar rehna.'));
 }
 /* when a bill is due in the next 2 days or late, ask once a month */
@@ -320,16 +323,31 @@ function own(text, busyAsk) {
   const x = Mind.fixed(text, st), y = x && find(x.id);
   if (x && x.none) { st.ctx = null; say(L('I cannot find ' + K.fmt(x.none) + ' anywhere, so I changed nothing. Tap the one to fix.', K.fmt(x.none) + ' mujhe kahin nahi mila, is liye kuch nahi badla. Jo theek karna hai us par tap karo.'), { rows: st.tx.slice(-5).reverse().map((z) => z.id), list: 1 }); return true; }
   if (y) { st.ctx = null; y.amt = x.now; say(L('Fixed. ' + y.name + ' is now ' + K.fmt(x.now) + ', not ' + K.fmt(x.was) + '. ', 'Theek kar diya. ' + y.name + ' ab ' + K.fmt(x.now) + ' hai, ' + K.fmt(x.was) + ' nahi. ') + leftLine(), { rows: [y.id] }); return true; }
-  const m = Mind.money(text, st); if (!m) return false; st.ctx = null;
-  if (m.do === 'currency') { say(L('I only count in rupees. How much was it in rupees?', 'Main sirf rupay ginta hoon. Yeh rupay mein kitne bane?')); st.ctx = { ask: 'amount', name: m.name }; return true; }
-  if (m.do === 'have') { const d = Math.max(1, K.summary(st, today(), 0).daysLeft), per = K.fmt(Math.floor(m.amt / d / 10) * 10), meal = K.fmt(Math.max(50, Math.min(800, Math.floor(m.amt * 0.01) * 10))); say(m.food ? L('With ' + K.fmt(m.amt) + ' in hand, keep the meal under ' + meal + '. Anda paratha at home costs less than the ride to the restaurant.', K.fmt(m.amt) + ' hain to khana ' + meal + ' se neeche rakho. Ghar ka anda paratha restaurant ke rickshaw se bhi sasta hai.') : L(K.fmt(m.amt) + ' for ' + d + ' days is about ' + per + ' a day. Bills first, food second, wishes last. I have not written it anywhere.', K.fmt(m.amt) + ', ' + d + ' din ke liye, yani roz ke taqreeban ' + per + '. Pehle bills, phir khana, shauq sab se aakhir mein. Maine yeh kahin likha nahi hai.')); return true; }
+  const m = Mind.money(text, st, today()); if (!m) return false; st.ctx = null;
+  if (m.do === 'currency') { askRate(m); return true; }
+  if (m.do === 'have') { const d = Math.max(1, K.summary(st, today(), 0).daysLeft), per = K.fmt(K.low(m.amt / d)), meal = K.fmt(Math.max(K.u(50), Math.min(K.u(800), K.low(m.amt * 0.1)))); say(m.food ? L('With ' + K.fmt(m.amt) + ' in hand, keep the meal under ' + meal + '. Anda paratha at home costs less than the ride to the restaurant.', K.fmt(m.amt) + ' hain to khana ' + meal + ' se neeche rakho. Ghar ka anda paratha restaurant ke rickshaw se bhi sasta hai.') : L(K.fmt(m.amt) + ' for ' + d + ' days is about ' + per + ' a day. Bills first, food second, wishes last. I have not written it anywhere.', K.fmt(m.amt) + ', ' + d + ' din ke liye, yani roz ke taqreeban ' + per + '. Pehle bills, phir khana, shauq sab se aakhir mein. Maine yeh kahin likha nahi hai.')); return true; }
   if (m.do === 'lent') { const z = addTx({ t: 'out', amt: m.amt, name: m.name, cat: 'Other' }); say(L('Written. ' + K.fmt(m.amt) + ' is with ' + m.who + ' now, and I am not sleeping until it is back. When it comes, say "' + m.who + ' returned ' + m.amt + '". ', 'Likh liya. ' + K.fmt(m.amt) + ' ab ' + m.who + ' ke paas hain, wapas aane tak mujhe neend nahi aayegi. Mil jayen to kehna "' + m.who + ' ne ' + m.amt + ' wapas kiye". ') + leftLine(), { rows: [z.id] }); return true; }
   const z = addTx({ t: 'in', kind: 'extra', use: 'spend', amt: m.amt, name: m.name });
   say(m.debt ? L(K.fmt(m.amt) + ' from ' + m.who + ', written. This is not income, it goes back one day.', m.who + ' se ' + K.fmt(m.amt) + ', likh liya. Yeh kamai nahi, ek din wapas jayegi.') : m.back ? L('It came back! ' + K.fmt(m.amt) + ' from ' + m.who + '. Save it or spend it?', 'Wapas aa gaye! ' + m.who + ' se ' + K.fmt(m.amt) + '. Bachayen ya kharch karen?') : L(K.fmt(m.amt) + ' from ' + m.who + '. Very nice. Save it or spend it?', m.who + ' ne ' + K.fmt(m.amt) + ' diye. Kya baat hai. Bachayen ya kharch karen?'), { rows: [z.id], acts: m.debt ? undefined : [[L('Save it', 'Bachao'), 'use', { id: z.id, u: 'save' }], [L('Spend it', 'Kharch karo'), 'use', { id: z.id, u: 'spend' }]] }); return true;
 }
+/* "20 dollars ka game": written in the person's own currency, with the rate they give */
+const urdu = (c) => c.one === 'rupee' ? 'rupay' : c.one, tell = (text, o) => { st.chat.push(Object.assign({ k: 1, text, d: today() }, o)); };
+function askRate(m) {
+  const c = K.CUR[m.cur], o = K.cur(), list = m.list || [], n = list.reduce((a, x) => a + x.amt, 0); if (!list.length) { st.ctx = null; tell(L('That is in ' + c.many + ', and I count in ' + o.many + '. Tell me the amount in ' + o.many + '.', 'Yeh ' + urdu(c) + ' mein hai, aur main ' + urdu(o) + ' ginta hoon. Amount ' + urdu(o) + ' mein batao.')); return; }
+  const r = st.rates[m.cur], flip = c.r < o.r; st.ctx = { ask: 'rate', cur: m.cur, list, inn: m.inn, flip };
+  tell(flip ? L('I count in ' + o.many + '. How many ' + c.many + ' for 1 ' + o.one + '? Or tell me what it cost in ' + o.many + '.', 'Main ' + urdu(o) + ' ginta hoon. 1 ' + o.one + ' ke kitne ' + urdu(c) + ' thay? Ya seedha ' + urdu(o) + ' mein batao kitne lage.') : L('I count in ' + o.many + '. What was 1 ' + c.one + ' worth? Or tell me the whole amount in ' + o.many + '.', 'Main ' + urdu(o) + ' ginta hoon. 1 ' + c.one + ' kitne ' + urdu(o) + ' ka tha? Ya seedha batao kul kitne ' + urdu(o) + ' bane.'), r ? { acts: [[L('Same as last time, ', 'Pichli dafa wala, ') + (flip ? '1 ' + o.code + ' = ' + K.rnd2(1 / r) + ' ' + c.code : '1 ' + c.code + ' = ' + K.rnd2(r) + ' ' + o.code), 'rate', { r }]] } : null);
+}
+function gotRate(c, r) {
+  const k = K.CUR[c.cur], rows = []; st.ctx = null; if (!(r > 0)) return; st.rates[c.cur] = r;
+  c.list.forEach((x) => { const amt = K.rnd(x.amt * r); if (amt > 0) rows.push(addTx(c.inn ? { t: 'in', kind: 'extra', use: 'spend', amt, name: x.name === 'Expense' ? 'Extra income' : x.name, d: x.d || today() } : { t: 'out', amt, name: x.name, cat: x.cat || K.category(x.name, st.learn), d: x.d || today() })); });
+  const n = c.list.reduce((a, x) => a + x.amt, 0), v = K.fmt(rows.reduce((a, x) => a + x.amt, 0)), w = K.rnd2(n) + ' ' + (n === 1 ? k.one : k.many), wu = K.rnd2(n) + ' ' + urdu(k); tell(c.inn ? L(w + ' is ' + v + '. Written as income. ', wu + ' yani ' + v + '. Income mein likh diya. ') + leftLine() : L(w + ' is ' + v + '. Written. ', wu + ' yani ' + v + '. Likh liya. ') + leftLine(), { rows: rows.map((x) => x.id) });
+}
+/* a rate or the whole amount? Whichever is nearer to what that money is roughly worth */
+function rateFrom(c, v) { const rough = K.CUR[c.cur].r / K.cur().r, n = c.list.reduce((a, x) => a + x.amt, 0), one = c.flip ? 1 / v : v, far = (a, b) => Math.abs(Math.log(a / b)); return far(one, rough) <= far(v / n, rough) ? one : v / n; }
 async function replyLocal(text) {
   text = Brain.swap(Mind.urdu(text), st.words);
   if (/^(meri |mera |my |monthly |kanjoos |last month |pichle mahine ki )*(report|wrapped)( dikhao| dikha do| do| share karo)?$/.test(K.clean(text))) { const off = !/last|pichl/.test(K.clean(text)) && reportOf(0) ? 0 : reportOf(-1) ? -1 : null; if (off !== null) { const q = reportOf(off); st.ctx = null; say(L(q.month + ': ' + q.n + ' times ' + q.name + '. Make a picture of it?', q.month + ': ' + q.n + ' dafa ' + q.name + '. Tasveer bana dun?'), { acts: [[L('Show my report', 'Report dikhao'), 'report', { d: K.cycle(st, today(), off).start }]] }); return 'talk'; } }
+  if (st.ctx && st.ctx.ask === 'rate') { const c = st.ctx, v = K.amounts(text); if (v.length && text.trim().split(/\s+/).length < 8 && !K.items(text, st, today()).some((x) => K.category(x.name, st.learn) !== 'Other')) { gotRate(c, rateFrom(c, v[v.length - 1])); return 'talk'; } st.ctx = null; }
   if (Brain.danger(text)) { st.ctx = null; say(Brain.talk(text, null, st, today(), mind()).text); keepMind(); return 'talk'; }
   if (!(st.ctx && /^(amount|bill|billday|bills|salary|name|place|meal)$/.test(st.ctx.ask)) && !Brain.worried(st) && memory(text)) { st.ctx = null; return 'talk'; }
   if (!Brain.worried(st) && own(text, st.ctx && st.ctx.ask)) return 'talk';
@@ -415,12 +433,12 @@ async function replyLocal(text) {
   return r.do;
 }
 function planText(r, s) {
-  const over = r.amt - Math.max(0, s.leftToday), left = s.left - r.amt, per = s.daysLeft > 1 ? K.fmt(Math.max(0, Math.floor(left / (s.daysLeft - 1) / 10) * 10)) : '';
+  const over = r.amt - Math.max(0, s.leftToday), left = s.left - r.amt, per = s.daysLeft > 1 ? K.fmt(Math.max(0, K.low(left / (s.daysLeft - 1)))) : '';
   if (left < 0) return L(r.name + ' for ' + K.fmt(r.amt) + '? You only have ' + K.fmt(s.left) + '. Dreams are free, enjoy those.', r.name + ' ' + K.fmt(r.amt) + ' ki? Jeb mein sirf ' + K.fmt(s.left) + ' hain. Khwab dekho, woh free hain.');
   return L(r.name + ' for ' + K.fmt(r.amt) + '? ' + (over > 0 ? 'That is ' + K.fmt(over) + ' over today. ' : '') + 'You would have ' + K.fmt(left) + ' left' + (per ? ', about ' + per + ' a day. ' : '. ') + 'Still doing it?', r.name + ' ' + K.fmt(r.amt) + ' ki? ' + (over > 0 ? 'Aaj ka budget ' + K.fmt(over) + ' se phat jayega. ' : '') + 'Baad mein ' + K.fmt(left) + ' bachenge' + (per ? ', yani roz ke ' + per + '. ' : '. ') + 'Phir bhi karna hai?');
 }
 function afford(r, s) {
-  const after = s.left - r.amt, per = Math.max(0, after / s.daysLeft), p = K.fmt(Math.floor(per / 10) * 10);
+  const after = s.left - r.amt, per = Math.max(0, after / s.daysLeft), p = K.fmt(K.low(per));
   if (after < 0) return L('No way. You only have ' + K.fmt(s.left) + ' until ' + niceDay(s.c.end) + '.', 'Bilkul nahi. ' + niceDay(s.c.end) + ' tak sirf ' + K.fmt(s.left) + ' hain.');
   const end = s.daysLeft === 1 ? L(' The new month starts tomorrow, so whatever you do not spend is saved.', ' Kal naya mahina hai, jo nahi kharcha woh bachat.') : L(' That leaves about ' + p + ' a day for ' + s.daysLeft + ' days.', ' Phir roz ke taqreeban ' + p + ' bachenge, ' + s.daysLeft + ' din ke liye.');
   return (per < s.left / s.daysLeft * 0.6 ? L('You can, but it will hurt. ', 'Le sakte ho, lekin dard hoga. ') : L('Yes, you can. ', 'Haan, le sakte ho. ')) + L('You would have ' + K.fmt(after) + ' left.', 'Baad mein ' + K.fmt(after) + ' bachenge.') + end + L(' But do you need it?', ' Waise zaroorat hai kya?');
@@ -468,33 +486,34 @@ async function readSpend(text, items) {
   if (ids.length === 1) follow(find(ids[0])); return true;
 }
 /* some amounts are fine to say even if they are not in the records: years, and simple sums from the plan */
-const planNums = (p) => { const o = []; for (const k in p) if (typeof p[k] === 'number') o.push(p[k], p[k] * 12, p[k] * 6, p[k] * 3, p[k] * 2, Math.round(p[k] / 2)); return o; };
+const planNums = (p) => { const o = []; for (const k in p) if (typeof p[k] === 'number') o.push(p[k], p[k] * 12, p[k] * 6, p[k] * 3, p[k] * 2, Math.round(p[k] / 2)); return K.home() ? o : o.concat(o.map(K.rnd)); };
 /* keep every sentence whose amounts are known, and drop only the others */
 function honest(t, ok) {
   let n = 0; return t.split('\n').map((l) => { const list = /^\s*(\d+[.)]|[-•])\s+/.exec(l), body = list ? l.slice(list[0].length) : l, keep = body.replace(/([.!?])\s+/g, '$1\u0001').split('\u0001').filter(ok).join(' ').trim(); return !keep ? '' : list && /\d/.test(list[1]) ? ++n + '. ' + keep : list ? '- ' + keep : keep; }).filter(Boolean).join('\n');
 }
 /* real line breaks, one step on each line */
-const lines = (t) => t.replace(/(Rs\.?\s?-?|PKR\s?)?\b(\d{1,3}(?:,\d{3})+)\b/gi, (m, a, b) => a ? m : 'Rs ' + b).replace(/\\+n/g, '\n').replace(/([.!?:])\s+(?=\d[.)]\s+\S)/g, '$1\n').replace(/\n{2,}/g, '\n');
+const lines = (t) => t.replace(K.home() ? /(Rs\.?\s?-?|PKR\s?)?\b(\d{1,3}(?:,\d{3})+)\b/gi : K.own().bare, (m, a, b) => a ? m : K.fmt(Number(b.replace(/,/g, '')))).replace(/\\+n/g, '\n').replace(/([.!?:])\s+(?=\d[.)]\s+\S)/g, '$1\n').replace(/\n{2,}/g, '\n');
 /* the free AI is one daily amount for everybody, so each person gets a fair share of it. The phone's own replies have no limit */
 const SHARE = 30, VOICE = 60, utc = () => new Date().toISOString().slice(0, 10), boss = () => !!(me && me.owner);
 const usedToday = (k) => { const v = kept(k); return v && v.d === utc() ? v.n : 0; }, useUp = (k, n) => kept(k, { d: utc(), n: usedToday(k) + n });
 const dry = () => { const v = kept('-dry'); return !!v && v.d === utc() && Date.now() - v.at < 3600000; };
 const canAI = () => !!AI && !!st.ai && navigator.onLine && !dry() && (boss() || usedToday('-ai') < SHARE);
 const SLOW = /^(My brain is slow|Dimagh thora slow|The free AI did not|AI ne is baar jawab)/;
+const tidyNums = (o) => JSON.parse(JSON.stringify(o, (k, v) => typeof v === 'number' ? K.rnd2(v) : v));
 async function askAI(text, local, guess, plan) {
   if (asked || !canAI()) return null; asked = true; useUp('-ai', 1);
   const s = K.summary(st, today(), 0), stop = new AbortController(); let t = setTimeout(() => stop.abort(), /* the app has its own answer for these, so do not wait long */ local || guess || plan ? 7000 : 13000); live = ''; halt = () => stop.abort();
-  const g = guess ? K.summary(Object.assign({}, st, { tx: st.tx.concat(guess.map((y) => { const b = K.billFor(st, today(), y.name, y.amt); return { t: b && b.dup ? 'pay' : 'out', amt: y.amt, cat: y.cat, name: y.name, d: y.d || today(), bill: b ? b.id : undefined }; })) }), today(), 0) : null, later = (left) => s.daysLeft > 1 ? Math.max(0, Math.floor(left / (s.daysLeft - 1) / 10) * 10) : 0, often = {};
+  const g = guess ? K.summary(Object.assign({}, st, { tx: st.tx.concat(guess.map((y) => { const b = K.billFor(st, today(), y.name, y.amt); return { t: b && b.dup ? 'pay' : 'out', amt: y.amt, cat: y.cat, name: y.name, d: y.d || today(), bill: b ? b.id : undefined }; })) }), today(), 0) : null, later = (left) => s.daysLeft > 1 ? Math.max(0, K.low(left / (s.daysLeft - 1))) : 0, often = {};
   st.tx.forEach((x) => { if (x.t === 'out' && x.d >= K.addDays(today(), -30)) { const k = x.name, o = often[k] = often[k] || [0, 0]; o[0]++; o[1] += x.amt; } });
   const habits = Object.keys(often).filter((k) => often[k][0] > 1).sort((x, y) => often[y][0] - often[x][0]).slice(0, 5).map((k) => k + ': ' + often[k][0] + ' times, ' + often[k][1]);
-  const facts = { name: first() || undefined, alreadySaved: lastBatch().ago < 12 && lastBatch().rows.length ? lastBatch().rows.map((id) => find(id)).map((x) => x.name + ' ' + K.fmt(x.amt)) : undefined, remember: st.know.length ? st.know.slice(-8).map((x) => x.text) : undefined, today: today(), newMonthStarts: s.c.end, perDayFromTomorrow: later(s.left), habits, afterGuess: g ? { leftToday: g.leftToday, leftThisMonth: g.left, perDayFromTomorrow: later(g.left) } : undefined, billsSetAside: s.reserved, mostExpensiveDay: (() => { const b = K.byDay(st, today(), 0); return b.top ? { date: longDay(b.top), amount: b.amt } : null; })(), bills: s.bills.map((b) => ({ name: b.name, amount: b.amt, due: b.due, paid: !!b.paid, startsNextMonth: b.later })), dailyLimitIsMine: s.mine, income: s.income, savingsGoal: st.goal, spent: s.spent, saved: s.saved, leftThisMonth: s.left, leftToday: s.leftToday, dailyLimit: Math.round(s.perDay), daysLeft: s.daysLeft, byCategory: s.cats, yearPlan: plan || undefined, recent: s.tx.slice(-10).map((x) => [x.d, x.t === 'out' ? x.cat : x.t === 'in' ? 'Income' : x.t === 'pay' ? 'Card payment' : 'Saved', x.name, x.amt]) };
+  const facts = { currency: K.home() ? undefined : K.cur().code, name: first() || undefined, alreadySaved: lastBatch().ago < 12 && lastBatch().rows.length ? lastBatch().rows.map((id) => find(id)).map((x) => x.name + ' ' + K.fmt(x.amt)) : undefined, remember: st.know.length ? st.know.slice(-8).map((x) => x.text) : undefined, today: today(), newMonthStarts: s.c.end, perDayFromTomorrow: later(s.left), habits, afterGuess: g ? { leftToday: g.leftToday, leftThisMonth: g.left, perDayFromTomorrow: later(g.left) } : undefined, billsSetAside: s.reserved, mostExpensiveDay: (() => { const b = K.byDay(st, today(), 0); return b.top ? { date: longDay(b.top), amount: b.amt } : null; })(), bills: s.bills.map((b) => ({ name: b.name, amount: b.amt, due: b.due, paid: !!b.paid, startsNextMonth: b.later })), dailyLimitIsMine: s.mine, income: s.income, savingsGoal: st.goal, spent: s.spent, saved: s.saved, leftThisMonth: s.left, leftToday: s.leftToday, dailyLimit: K.rnd(s.perDay), daysLeft: s.daysLeft, byCategory: s.cats, yearPlan: plan || undefined, recent: s.tx.slice(-10).map((x) => [x.d, x.t === 'out' ? x.cat : x.t === 'in' ? 'Income' : x.t === 'pay' ? 'Card payment' : 'Saved', x.name, x.amt]) };
   const chat = st.chat.filter((m) => m.text && !m.secret && !SLOW.test(m.text)).slice(-14).filter((m) => m.text !== text && m.text !== local).slice(-8).map((m) => [m.k ? 1 : 0, m.text.slice(0, 240)]);
   try {
-    const a = await fetch(AI, { method: 'POST', headers: { 'content-type': 'application/json' }, signal: stop.signal, body: JSON.stringify({ text: text.slice(0, 400), lang: st.lang, local, facts, chat, stream: 1, coach: plan ? 1 : undefined, guess: guess ? guess.map((y) => [y.amt, y.name, y.cat]) : undefined }) });
+    const a = await fetch(AI, { method: 'POST', headers: { 'content-type': 'application/json' }, signal: stop.signal, body: JSON.stringify({ cur: K.home() ? undefined : { c: K.cur().code, s: K.cur().sym, n: K.cur().name, m: K.cur().many }, text: text.slice(0, 400), lang: st.lang, local, facts: K.home() ? facts : tidyNums(facts), chat, stream: 1, coach: plan ? 1 : undefined, guess: guess ? guess.map((y) => [y.amt, y.name, y.cat]) : undefined }) });
     if (!a.ok) { const why = await a.json().catch(() => ({})); if (why.error === 'limit') kept('-dry', { d: utc(), at: Date.now() }); return null; } aiSaid = true; const nums = (x) => (String(x).replace(/(\d),(?=\d{3})/g, '$1').match(/\d+(\.\d+)?/g) || []).map(Number);
     /* a reply with a money figure the app does not know is thrown away */
-    const known = new Set(nums(JSON.stringify(facts) + ' ' + local + ' ' + text + ' ' + chat.map((m) => m[1]).join(' '))); K.items(text, st, today()).forEach((x) => known.add(x.amt));
-    if (plan) planNums(plan).forEach((n) => known.add(n)); for (let y = 2024; y < 2040; y++) known.add(y); known.delete(NaN); const fine = (x) => !nums(x).some((n) => n >= 100 && !known.has(n));
+    const known = new Set(nums(JSON.stringify(K.home() ? facts : tidyNums(facts)) + ' ' + local + ' ' + text + ' ' + chat.map((m) => m[1]).join(' '))); K.items(text, st, today()).forEach((x) => known.add(x.amt));
+    if (plan) planNums(plan).forEach((n) => known.add(n)); for (let y = 2024; y < 2040; y++) known.add(y); known.delete(NaN); const fine = (x) => !nums(x).some((n) => n >= 100 && !known.has(n)) && (K.home() || !nums((String(x).match(K.own().tag) || []).join(' ')).some((n) => !known.has(n)));
     /* show the words as they come, but only while every amount in them is known and nothing false is claimed */
     let all = ''; const plain = () => !/^\s*(```\w*\s*)?\{/.test(all);
     /* the AI is asked for a fixed form, but in a long chat it may simply talk. That is an answer too */
@@ -556,6 +575,7 @@ function act(m, a, p) {
   if (a === 'report') { for (let i = 0; i > -13; i--) if (K.cycle(st, today(), i).start === p.d) return openReport(i); return toast('That month is too far back.'); }
   if (a === 'teach') return teachSheet(p.t); if (a === 'know') return knowSheet();
   const acts = m.acts; m.acts = null; const x = p && p.id && st.tx.find((t) => t.id === p.id);
+  if (a === 'rate' && st.ctx && st.ctx.ask === 'rate') gotRate(st.ctx, p.r);
   if (a === 'use' && x) { x.use = p.u; say(p.u === 'save' ? L('Good choice. It is locked in savings.', 'Yeh hui na baat! Bachat mein band kar diye.') : L('OK, OK. ', 'Chalo theek hai. ') + leftLine()); }
   if (a === 'cat' && x) { x.cat = p.c; learn(x.name, p.c); say(L('OK, ' + p.c + '. I will remember ' + x.name + '. ', 'Theek hai, ' + p.c + '. ' + x.name + ' ab yaad rahega. ') + leftLine()); }
   if (a === 'inc') income({ kind: p.kind, amt: p.amt, d: p.d, name: p.name });
@@ -608,7 +628,7 @@ async function readText(canvas) {
 async function readPhoto(p) {
   if (aiReady() && st.see) try {
     const f = new FormData(), stop = new AbortController(), t = setTimeout(() => stop.abort(), 50000); p.pics.forEach((b, i) => f.append('p', b, i + '.jpg'));
-    try { const a = await fetch(AI + 'see', { method: 'POST', body: f, signal: stop.signal }); if (a.ok) { const o = await a.json(); if (o.receipt === false) return { none: true }; const r = K.photoReceipt(o, st.learn); if (r.total) { r.d = o.date; r.due = o.due || ''; r.unpaid = !!o.unpaid; return r; } } } finally { clearTimeout(t); }
+    try { const a = await fetch(AI + 'see' + (K.home() ? '' : '?c=' + K.cur().code), { method: 'POST', body: f, signal: stop.signal }); if (a.ok) { const o = await a.json(); if (o.receipt === false) return { none: true }; const r = K.photoReceipt(o, st.learn); if (r.total) { r.d = o.date; r.due = o.due || ''; r.unpaid = !!o.unpaid; return r; } } } finally { clearTimeout(t); }
   } catch (e) { /* the phone tries */ }
   return K.parseReceipt(await readText(p.whole), st.learn);
 }
@@ -624,8 +644,8 @@ async function receipt(file, hint) {
     else if (r.total) { const b = { shop: r.shop, d, lines: r.lines, total: r.total, paid: r.paid, tax: r.taxIn ? r.tax : 0 }, count = r.lines.filter((x) => !x.x).length;
       say((r.ok ? L('I read ' + K.fmt(r.total) + (r.shop ? ' from ' + r.shop : '') + (count > 1 ? ', ' + count + ' items' : '') + '.', (r.shop ? r.shop + ' ka ' : '') + K.fmt(r.total) + ' ka bill' + (count > 1 ? ', ' + count + ' cheezein' : '') + '.') : L('I read ' + K.fmt(r.total) + (r.shop ? ' from ' + r.shop : '') + ', but one line is not clear. Please check it.', (r.shop ? r.shop + ' ka ' : '') + K.fmt(r.total) + ' ka bill, lekin ek line saaf nahi parhi gayi. Zara dekh lo.')) + ' ' + (d ? L('Is this right?', 'Theek hai?') : L('I cannot see the date. Was it today?', 'Tareekh nazar nahi aayi. Aaj ka hai?')),
         { bill: b, acts: [[d ? L('Looks right', 'Haan, theek hai') : L('Yes, today', 'Haan, aaj ka'), 'rec', b], [d ? L('Fix it', 'Theek karo') : L('Fix it or set the date', 'Tareekh ya kuch aur theek karo'), 'fix', b]] }); }
-    else say(L('I could not find the total. Try a flat, bright photo, or type it like "1,370 groceries".', 'Total nahi mila. Seedhi aur roshan photo lo, ya likh do, jaise "1,370 groceries".'), { acts: [[L('Type the total', 'Total likho'), 'fix', { lines: [], total: 0, shop: r.shop }]] });
-  } catch (e) { say(navigator.onLine ? L('I could not read that photo. Type it instead, like "1,370 groceries".', 'Yeh photo nahi parh saka. Likh do, jaise "1,370 groceries".') : L('No internet right now. Type it, like "1,370 groceries".', 'Abhi internet nahi hai. Likh do, jaise "1,370 groceries".')); }
+    else say(L('I could not find the total. Try a flat, bright photo, or type it like "' + K.eg('1,370') + ' groceries".', 'Total nahi mila. Seedhi aur roshan photo lo, ya likh do, jaise "' + K.eg('1,370') + ' groceries".'), { acts: [[L('Type the total', 'Total likho'), 'fix', { lines: [], total: 0, shop: r.shop }]] });
+  } catch (e) { say(navigator.onLine ? L('I could not read that photo. Type it instead, like "' + K.eg('1,370') + ' groceries".', 'Yeh photo nahi parh saka. Likh do, jaise "' + K.eg('1,370') + ' groceries".') : L('No internet right now. Type it, like "' + K.eg('1,370') + ' groceries".', 'Abhi internet nahi hai. Likh do, jaise "' + K.eg('1,370') + ' groceries".')); }
   busy = false; save(); render(true);
 }
 const money = (v) => (v < 0 ? '−' : '') + Math.abs(v).toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: v % 1 ? 2 : 0 });
@@ -805,7 +825,7 @@ function edit(x) {
     h('button', { class: 'bigb', onclick: () => { const v = Number(amt.value.replace(/,/g, '')); if (!(v > 0)) return toast('Write an amount first.'); if (cat !== x.cat) learn(name.value, cat); Object.assign(x, { amt: v, name: name.value.trim() || x.name, d: d.value || x.d, cat }); close(); save(); render(); } }, 'Save'),
     h('button', { class: 'bigb red', onclick: () => { st.tx = st.tx.filter((t) => t !== x); close(); save(); render(); toast('Deleted.'); } }, 'Delete')]);
 }
-function typeNum(title, val, min, max, ok) { const i = h('input', { inputmode: 'numeric', value: String(val) }); sheet(title, (close) => [field('Number', i), h('button', { class: 'bigb', onclick: () => { const v = Number(i.value.replace(/,/g, '')); if (!isFinite(v) || i.value === '') return toast('Write a number.'); close(); ok(Math.min(max, Math.max(min, v))); } }, 'OK')]); }
+function typeNum(title, val, min, max, ok) { const i = h('input', { inputmode: 'decimal', value: String(val) }); sheet(title, (close) => [field('Number', i), h('button', { class: 'bigb', onclick: () => { const v = Number(i.value.replace(/,/g, '')); if (!isFinite(v) || i.value === '') return toast('Write a number.'); close(); ok(Math.min(max, Math.max(min, v))); } }, 'OK')]); }
 
 /* ---------- pieces ---------- */
 function slider(label, val, min, max, step, show, set, hard) {
@@ -816,9 +836,9 @@ function slider(label, val, min, max, step, show, set, hard) {
 function kbubble(m) {
   const rows = (m.rows || []).map((id) => st.tx.find((t) => t.id === id)).filter(Boolean);
   return h('div', { class: 'k' }, face(34), h('div', {}, (m.wait === 1 && (thinking || busy || !m.text)) ? live ? h('div', { class: 'live' }, live) : h('div', { class: 'live dots', 'aria-label': 'Kanjoos is thinking' }, h('i'), h('i'), h('i')) : m.j && m === st.chat[st.chat.length - 1] && !thinking ? h('div', { class: 'joke' }, h('div', {}, m.text), h('button', { class: 'shr', 'aria-label': 'Share this insult', onclick: () => shareSheet(m.j) }, h('span', {}, ic('send', 19)))) : h('div', {}, m.text),
-    rows.map((x) => h('button', { class: 'row', 'aria-label': 'Edit ' + x.name, onclick: () => edit(x) }, h('span', {}, x.name + ' ', x.t === 'out' ? h('span', { class: 'mut' }, x.cat) : null), h('span', {}, x.amt.toLocaleString('en-US')))),
+    rows.map((x) => h('button', { class: 'row', 'aria-label': 'Edit ' + x.name, onclick: () => edit(x) }, h('span', {}, x.name + ' ', x.t === 'out' ? h('span', { class: 'mut' }, x.cat) : null), h('span', {}, K.raw(x.amt)))),
     m.bill ? billCard(m.bill) : null,
-    (m.show || []).map((g) => h('div', { class: 'row' }, h('span', {}, g[0] + ' ', h('span', { class: 'mut' }, g[1])), h('span', {}, g[2].toLocaleString('en-US')))),
+    (m.show || []).map((g) => h('div', { class: 'row' }, h('span', {}, g[0] + ' ', h('span', { class: 'mut' }, g[1])), h('span', {}, K.raw(g[2])))),
     m.acts ? h('div', { class: 'wrap' }, m.acts.map((a, i) => h('button', { class: 'pill' + (i === 0 && m.acts.length < 4 ? ' dk' : ''), onclick: () => act(m, a[1], a[2]) }, a[0]))) : null, m.l && m === st.chat[st.chat.length - 1] && !thinking ? rate(m) : m.ai && !m.wait ? h('div', { class: 'ths' }, flag(m)) : null));
 }
 /* every reply of the online AI can be reported, without leaving the app */
@@ -857,7 +877,7 @@ function monthly() {
   st.nudged.report = c.start; say(L('Your ' + r.month + ' report is ready. ' + r.n + ' times ' + r.name + '. Your friends should know.', r.month + ' ki report tayyar hai. ' + r.n + ' dafa ' + r.name + '. Doston ko bhi pata chalna chahiye.'), { acts: [[L('Show my report', 'Report dikhao'), 'report', { d: K.cycle(st, today(), -1).start }], [L('Not now', 'Abhi nahi'), 'hide']] }); return true;
 }
 function chatTab() {
-  if (!st.chat.length && !busy) return h('div', { class: 'body' }, h('div', { class: 'hero' }, face(140), h('h1', {}, first() ? first() + ', what did you spend today?' : 'What did you spend today?'), h('div', { class: 'wrap' }, ['200 chai', '500 petrol', 'How can I save more?'].map((t) => h('button', { class: 'pill', onclick: () => { if (/afford|How/.test(t)) return send(t); const i = $('#say'); draft = t; render(); const j = $('#say'); j.focus({ preventScroll: true }); } }, t)))));
+  if (!st.chat.length && !busy) return h('div', { class: 'body' }, h('div', { class: 'hero' }, face(140), h('h1', {}, first() ? first() + ', what did you spend today?' : 'What did you spend today?'), h('div', { class: 'wrap' }, [K.eg('200 chai'), K.eg('500 petrol'), 'How can I save more?'].map((t) => h('button', { class: 'pill', onclick: () => { if (/afford|How/.test(t)) return send(t); const i = $('#say'); draft = t; render(); const j = $('#say'); j.focus({ preventScroll: true }); } }, t)))));
   let d = ''; const log = h('div', { class: 'log' });
   st.chat.slice(-60).forEach((m) => { if (m.d !== d) { d = m.d; log.append(h('div', { class: 'when' }, K.cap(niceDay(d)))); } log.append(m.k ? kbubble(m) : h('div', { class: 'me' }, m.img ? h('img', { src: m.img, alt: 'Your receipt photo' }) : m.text)); });
   if (busy || (thinking && !(st.chat[st.chat.length - 1] || {}).wait)) log.append(kbubble({ wait: 1 }));
@@ -882,7 +902,7 @@ function monthGrid() {
   return h('div', { class: 'mg' }, l.map((x) => h('button', { class: (x.off === back ? 'on' : '') + (x.any ? ' dot' : ''), disabled: x.ahead, 'aria-label': x.name + ' ' + c.year + (x.any ? ', has records' : ''), 'aria-pressed': String(x.off === back), onclick: () => goMonth(x.off) }, x.name.slice(0, 3))));
 }
 function yearView() {
-  const q = (n) => Math.round(n).toLocaleString('en-US'), years = K.yearsOf(st, today()), now = K.cycle(st, today(), 0).year, y = years.includes(yearSeen) ? yearSeen : now, l = K.yearOf(st, today(), y), some = l.filter((x) => x.any), real = some.filter((x) => x.spent > 0 || x.off === 0), sum = (k, a) => a.reduce((v, x) => v + x[k], 0), inc = sum('income', some), sp = sum('spent', some), sv = sum('saved', real), top = Math.max(1, ...l.map((x) => Math.max(x.income, x.spent)));
+  const q = K.num, years = K.yearsOf(st, today()), now = K.cycle(st, today(), 0).year, y = years.includes(yearSeen) ? yearSeen : now, l = K.yearOf(st, today(), y), some = l.filter((x) => x.any), real = some.filter((x) => x.spent > 0 || x.off === 0), sum = (k, a) => a.reduce((v, x) => v + x[k], 0), inc = sum('income', some), sp = sum('spent', some), sv = sum('saved', real), top = Math.max(1, ...l.map((x) => Math.max(x.income, x.spent)));
   /* the newest month of that year that has something in it */
   const go = (v) => { yearSeen = v; const m = K.yearOf(st, today(), v).filter((x) => !x.ahead), h2 = m.filter((x) => x.any).pop() || m[m.length - 1]; back = h2.off; render(); }, early = years[0] - 1;
   return h('div', { class: 'body' }, h('div', { class: 'yp' }, years.slice(-6).map((v) => h('button', { class: 'pill' + (v === y ? ' sel' : ''), 'aria-pressed': String(v === y), onclick: () => go(v) }, String(v))), early > now - 10 ? h('button', { class: 'pill add', 'aria-label': 'Add the year ' + early, onclick: () => { st.years = (st.years || []).concat(early); save(); go(early); } }, ic('plus', 16), String(early)) : null),
@@ -895,23 +915,23 @@ function yearView() {
 /* a month that is over can still be filled in and corrected */
 const monthEnd = (c) => { const e = K.addDays(c.end, -1); return e > today() ? today() : e; };
 function addPast(c) {
-  const name = h('input', { placeholder: 'Shopping', maxlength: '40' }), amt = h('input', { inputmode: 'decimal', placeholder: '5000' }), d = h('input', { type: 'date', value: monthEnd(c), min: c.start, max: monthEnd(c) }); let cat = '';
+  const name = h('input', { placeholder: 'Shopping', maxlength: '40' }), amt = h('input', { inputmode: 'decimal', placeholder: K.eg('5000') }), d = h('input', { type: 'date', value: monthEnd(c), min: c.start, max: monthEnd(c) }); let cat = '';
   const pills = h('div'), draw = () => pills.replaceChildren(chips(() => cat || K.category(name.value, st.learn), (v) => { cat = v; })); name.oninput = draw; draw();
   sheet('Add to ' + c.name + ' ' + c.year, (close) => [field('What was it', name), field('Amount', amt), field('Date', d), pills,
     h('button', { class: 'bigb', onclick: () => { const v = Number(amt.value.replace(/,/g, '')), n = K.cap(name.value.trim()) || 'Expense'; if (!(v > 0)) return toast('Write an amount first.'); const day = d.value >= c.start && d.value <= monthEnd(c) ? d.value : monthEnd(c); if (cat && n !== 'Expense') learn(n, cat); addTx({ t: 'out', amt: v, name: n, cat: cat || K.category(n, st.learn), d: day, src: 'past' }); close(); save(); render(); toast('Saved in ' + c.name + '.'); } }, 'Save')]);
 }
 function pastIncome(c, was) {
-  const i = h('input', { inputmode: 'numeric', value: was ? String(Math.round(was)) : '', placeholder: '90000' });
+  const i = h('input', { inputmode: 'decimal', value: was ? String(K.rnd(was)) : '', placeholder: String(K.fresh().income) });
   sheet('Income in ' + c.name + ' ' + c.year, (close) => [field('All income of that month', i), h('div', { class: 'mut sm' }, 'Only ' + c.name + ' ' + c.year + ' changes. Your salary now stays the same.'), h('button', { class: 'bigb', onclick: () => { const v = Number(i.value.replace(/,/g, '')); if (!isFinite(v) || v < 0 || i.value.trim() === '') return toast('Write an amount first.'); const old = K.setPastIncome(st, today(), back, v); K.note(st, [['Income, ' + c.name + ' ' + c.year, old ? K.fmt(old) : 'Not set', K.fmt(v)]], Date.now()); close(); save(); render(); toast('Saved.'); } }, 'Save')]);
 }
 function pastTools(s) {
   const c = s.c, file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: (e) => { const f = e.target.files[0]; e.target.value = ''; pick = ''; const end = monthEnd(c); back = 0; receipt(f, end); } });
   return [h('div', { style: 'display:flex;gap:8px' }, h('button', { class: 'pill dk past', onclick: () => addPast(c) }, 'Add expense'), h('button', { class: 'pill past', onclick: () => file.click() }, 'Add a bill photo'), file),
-    h('div', { class: 'due', style: 'padding:4px 18px' }, h('div', { class: 'line', style: 'min-height:60px' }, h('span', {}, 'Income', h('br'), h('span', { class: 'mut sm' }, 'Only for ' + c.name + ' ' + c.year)), h('span', { style: 'display:flex;align-items:center;gap:12px' }, h('span', { class: s.income ? 'b' : 'mut', style: 'white-space:nowrap' }, s.income ? Math.round(s.income).toLocaleString('en-US') : 'Not set'), h('button', { class: 'pill', style: 'background:var(--bg)', 'aria-label': 'Edit income of ' + c.name, onclick: () => pastIncome(c, s.income) }, s.income ? 'Edit' : 'Add'))))];
+    h('div', { class: 'due', style: 'padding:4px 18px' }, h('div', { class: 'line', style: 'min-height:60px' }, h('span', {}, 'Income', h('br'), h('span', { class: 'mut sm' }, 'Only for ' + c.name + ' ' + c.year)), h('span', { style: 'display:flex;align-items:center;gap:12px' }, h('span', { class: s.income ? 'b' : 'mut', style: 'white-space:nowrap' }, s.income ? K.num(s.income) : 'Not set'), h('button', { class: 'pill', style: 'background:var(--bg)', 'aria-label': 'Edit income of ' + c.name, onclick: () => pastIncome(c, s.income) }, s.income ? 'Edit' : 'Add'))))];
 }
 function monthTab() {
   if (pick === 'y') return yearView();
-  const t = today(), s = K.summary(st, t, back), q = (n) => Math.round(n).toLocaleString('en-US');
+  const t = today(), s = K.summary(st, t, back), q = K.num;
   const box = h('div', { class: 'body' }); if (pick === 'm') box.append(monthGrid());
   if (back && !s.spent) box.append(h('div', { style: 'padding:0 4px' }, h('h1', { style: 'font-size:34px;line-height:40px;letter-spacing:-.8px' }, 'Nothing written yet'), h('div', { class: 'mut', style: 'margin-top:6px' }, 'Add what you remember from ' + s.c.name + ' ' + s.c.year + '. ' + K.cycle(st, t, 0).name + ' does not change.')), ...pastTools(s));
   else {
@@ -939,8 +959,8 @@ function monthTab() {
 function txList(tx) {
   let d = ''; const out = [];
   tx.map((x, i) => [x, i]).sort((a, b) => a[0].d === b[0].d ? b[1] - a[1] : a[0].d < b[0].d ? 1 : -1).forEach(([x]) => {
-    if (x.d !== d) { d = x.d; const sum = tx.filter((y) => y.d === d && y.t === 'out').reduce((a, y) => a + y.amt, 0); out.push(h('div', { class: 'dayh' }, h('span', {}, (K.diff(d, today()) < 2 ? K.cap(niceDay(d)) + ', ' : '') + longDay(d)), h('span', {}, sum ? Math.round(sum).toLocaleString('en-US') : ''))); }
-    out.push(h('button', { class: 'tx', 'aria-label': 'Edit ' + x.name, onclick: () => edit(x) }, h('span', {}, x.name, h('br'), h('span', { class: 'mut sm' }, x.t === 'out' ? x.cat : x.t === 'save' ? 'Moved to savings' : x.t === 'pay' ? 'Card payment, not counted again' : x.use === 'save' ? 'Income, saved' : 'Income')), h('span', { class: 'b', style: x.t === 'out' ? '' : x.t === 'pay' ? 'color:var(--mut)' : 'color:var(--g)' }, (x.t === 'in' ? '+' : '') + x.amt.toLocaleString('en-US'))));
+    if (x.d !== d) { d = x.d; const sum = tx.filter((y) => y.d === d && y.t === 'out').reduce((a, y) => a + y.amt, 0); out.push(h('div', { class: 'dayh' }, h('span', {}, (K.diff(d, today()) < 2 ? K.cap(niceDay(d)) + ', ' : '') + longDay(d)), h('span', {}, sum ? K.num(sum) : ''))); }
+    out.push(h('button', { class: 'tx', 'aria-label': 'Edit ' + x.name, onclick: () => edit(x) }, h('span', {}, x.name, h('br'), h('span', { class: 'mut sm' }, x.t === 'out' ? x.cat : x.t === 'save' ? 'Moved to savings' : x.t === 'pay' ? 'Card payment, not counted again' : x.use === 'save' ? 'Income, saved' : 'Income')), h('span', { class: 'b', style: x.t === 'out' ? '' : x.t === 'pay' ? 'color:var(--mut)' : 'color:var(--g)' }, (x.t === 'in' ? '+' : '') + K.raw(x.amt))));
   });
   return out;
 }
@@ -952,7 +972,7 @@ function calcTab() {
   box.append(h('div', { class: 'seg main' }, [['in', 'Income'], ['cost', 'Expenses'], ['grow', 'Savings']].map((x) => h('button', { class: calc === x[0] ? 'on' : '', 'aria-pressed': String(calc === x[0]), onclick: () => { calc = x[0]; $('.body').scrollTop = 0; render(); $('.body').scrollTop = 0; } }, x[1]))));
   if (calc === 'in') { box.append(hero('You earn this month', sm.income, K.fmt(st.goal) + ' is saved first' + (sm.bills.length ? ', ' + K.fmt(sm.bills.reduce((a, b) => a + (b.dup || b.later ? 0 : b.paid ? b.paid.amt : b.amt), 0)) + ' is for bills' : '')), incomeBox()); return box; }
   if (calc === 'cost') { const fix = st.bills.reduce((a, b) => a + (b.dup ? 0 : b.amt), 0); box.append(hero('Fixed every month', fix, sm.bills.length ? (sm.reserved ? K.fmt(sm.reserved) + ' still to pay' : sm.bills.some((b) => b.later) ? 'Nothing more to pay this month' : 'All paid this month') : 'Add your rent and bills below'), billsBox(), limitBox(), h('div', { class: 'b', style: 'padding-top:10px;margin-bottom:-6px' }, 'What a small habit costs')); }
-  else box.append(h('div', {}, step('Savings goal', st.goal, 5000, (v) => { st.goal = Math.min(v, st.income + K.extra(st)); if (st.goal) c.save = st.goal; })));
+  else box.append(h('div', {}, step('Savings goal', st.goal, K.u(5000), (v) => { st.goal = Math.min(v, st.income + K.extra(st)); if (st.goal) c.save = st.goal; })));
   box.append(live);
   const upd = (k) => (v) => { c[k] = v; draw(); clearTimeout(upd.t); upd.t = setTimeout(save, 300); };
   function draw() {
@@ -968,30 +988,30 @@ function calcTab() {
       foot.replaceChildren(h('div', { class: 'green' }, 'Do it half as often and invest the rest at 12%. In 5 years you could have', h('div', { style: 'font-size:28px;line-height:36px;font-weight:600' }, K.big(half))));
     }
   }
-  if (calc === 'grow') { box.append(slider('I save every month', c.save, 1000, 100000, 1000, K.fmt, upd('save'), 1e8), slider('For', c.years, 1, 30, 1, (v) => v + (v === 1 ? ' year' : ' years'), upd('years')), slider('Yearly return, like a mutual fund', c.rate, 0, 25, 1, (v) => v + '%', upd('rate'), 50), h('div', { class: 'mut', style: 'font-size:13px;line-height:18px;padding:0 4px' }, 'An estimate. Fund returns change and can be negative.')); }
-  else box.append(slider('One time costs', c.price, 50, 5000, 50, K.fmt, upd('price'), 1e6), slider('Times a week', c.times, 1, 7, 1, String, upd('times')), foot);
+  if (calc === 'grow') { box.append(slider('I save every month', c.save, K.u(1000), K.u(100000), K.u(1000), K.fmt, upd('save'), 1e8), slider('For', c.years, 1, 30, 1, (v) => v + (v === 1 ? ' year' : ' years'), upd('years')), slider('Yearly return, like a mutual fund', c.rate, 0, 25, 1, (v) => v + '%', upd('rate'), 50), h('div', { class: 'mut', style: 'font-size:13px;line-height:18px;padding:0 4px' }, 'An estimate. Fund returns change and can be negative.')); }
+  else box.append(slider('One time costs', c.price, K.u(50), K.u(5000), K.u(50), K.fmt, upd('price'), 1e6), slider('Times a week', c.times, 1, 7, 1, String, upd('times')), foot);
   draw(); return box;
 }
 function sw(label, sub, on, set) { return h('label', { class: 'line' }, h('span', {}, label, sub ? [h('br'), h('span', { class: 'mut sm' }, sub)] : null), h('input', { type: 'checkbox', class: 'sw', checked: !!on, onchange: (e) => { set(e.target.checked); save(); } })); }
 const lineB = (t, f, red) => h('button', { class: 'line', style: red ? 'color:var(--red)' : '', onclick: f }, t);
 function step(label, val, by, set) {
-  const go = (v) => { set(Math.max(0, v)); save(); render(); };
-  return h('div', { class: 'line' }, h('span', {}, label), h('span', { class: 'stp' }, h('button', { 'aria-label': label + ' less', onclick: () => go(val - by) }, '\u2212'), h('button', { class: 'b v', 'aria-label': label + ': type a number', onclick: () => typeNum(label, val, 0, 1e8, go) }, val.toLocaleString('en-US')), h('button', { 'aria-label': label + ' more', onclick: () => go(val + by) }, '+')));
+  const go = (v) => { set(Math.max(0, K.rnd2(v))); save(); render(); };
+  return h('div', { class: 'line' }, h('span', {}, label), h('span', { class: 'stp' }, h('button', { 'aria-label': label + ' less', onclick: () => go(val - by) }, '\u2212'), h('button', { class: 'b v', 'aria-label': label + ': type a number', onclick: () => typeNum(label, val, 0, 1e8, go) }, K.raw(val)), h('button', { 'aria-label': label + ' more', onclick: () => go(val + by) }, '+')));
 }
 function addIncome(x) {
-  const name = h('input', { value: x ? x.name : '', placeholder: 'Freelance, rent, family', maxlength: '40' }), amt = h('input', { inputmode: 'numeric', value: x ? String(x.amt) : '', placeholder: '20000' }), mon = h('input', { type: 'checkbox', class: 'sw', checked: !!x });
+  const name = h('input', { value: x ? x.name : '', placeholder: 'Freelance, rent, family', maxlength: '40' }), amt = h('input', { inputmode: 'decimal', value: x ? String(x.amt) : '', placeholder: K.eg('20000') }), mon = h('input', { type: 'checkbox', class: 'sw', checked: !!x });
   sheet(x ? 'Edit monthly income' : 'Add other income', (close) => [field('From where', name), field('Amount', amt), x ? null : h('label', { class: 'line' }, h('span', {}, 'It comes every month', h('br'), h('span', { class: 'mut sm' }, 'Off means it came one time')), mon),
     h('button', { class: 'bigb', onclick: () => { const v = Number(amt.value.replace(/,/g, '')), nm = name.value.trim() || 'Other income'; if (!(v > 0)) return toast('Write the amount first.'); close(); if (x) Object.assign(x, { name: nm, amt: v }); else if (mon.checked) st.extras.push({ id: K.uid(), name: nm, amt: v }); else addTx({ t: 'in', kind: 'extra', use: 'spend', amt: v, name: nm }); save(); render(); toast('Saved.'); } }, 'Save'),
     x ? h('button', { class: 'bigb red', onclick: () => { st.extras = st.extras.filter((y) => y !== x); st.goal = Math.min(st.goal, st.income + K.extra(st)); close(); save(); render(); } }, 'Delete') : null]);
 }
 function limitBox() {
-  const s = K.summary(st, today(), 0), go = (v) => { st.limit = Math.max(0, v); save(); render(); }, auto = Math.max(100, Math.round(s.auto / 100) * 100);
+  const s = K.summary(st, today(), 0), go = (v) => { st.limit = Math.max(0, v); save(); render(); }, auto = Math.max(K.u(100), K.near(s.auto, 100));
   return h('div', {}, h('div', { class: 'b', style: 'padding-bottom:8px' }, 'Daily spending limit'), h('div', { class: 'seg' }, h('button', { class: s.mine ? '' : 'on', 'aria-pressed': String(!s.mine), onclick: () => go(0) }, 'Auto'), h('button', { class: s.mine ? 'on' : '', 'aria-pressed': String(s.mine), onclick: () => { if (!s.mine) go(auto); } }, 'My limit')),
-    s.mine ? step('Each day', st.limit, 100, (v) => { st.limit = Math.max(100, v); }) : null,
-    h('div', { class: 'sm' + (s.short ? '' : ' mut'), style: 'padding-top:8px' + (s.short ? ';color:var(--red)' : '') }, !s.mine ? 'About ' + K.fmt(Math.floor(s.auto / 10) * 10) + ' a day. It changes with what is left ' + (st.byPay ? 'until payday.' : 'this month.') : s.short ? 'Spending this much every day, your money ends ' + s.short + (s.short === 1 ? ' day' : ' days') + ' before ' + (st.byPay ? 'payday' : 'the month does') + '. Auto says ' + K.fmt(Math.floor(s.auto / 10) * 10) + '.' : 'This fits. Your money lasts until payday.'));
+    s.mine ? step('Each day', st.limit, K.u(100), (v) => { st.limit = Math.max(K.u(100), v); }) : null,
+    h('div', { class: 'sm' + (s.short ? '' : ' mut'), style: 'padding-top:8px' + (s.short ? ';color:var(--red)' : '') }, !s.mine ? 'About ' + K.fmt(K.low(s.auto)) + ' a day. It changes with what is left ' + (st.byPay ? 'until payday.' : 'this month.') : s.short ? 'Spending this much every day, your money ends ' + s.short + (s.short === 1 ? ' day' : ' days') + ' before ' + (st.byPay ? 'payday' : 'the month does') + '. Auto says ' + K.fmt(K.low(s.auto)) + '.' : 'This fits. Your money lasts until payday.'));
 }
 function editBill(x) {
-  const has = x && K.summary(st, today(), 0).bills.find((b) => b.id === x.id), name = h('input', { value: x ? x.name : '', placeholder: 'Rent, electricity, card bill', maxlength: '40' }), amt = h('input', { inputmode: 'numeric', value: x ? String(x.amt) : '', placeholder: '30000' }), d = h('input', { inputmode: 'numeric', value: x && x.day ? String(x.day) : '', placeholder: '5', maxlength: '2' });
+  const has = x && K.summary(st, today(), 0).bills.find((b) => b.id === x.id), name = h('input', { value: x ? x.name : '', placeholder: 'Rent, electricity, card bill', maxlength: '40' }), amt = h('input', { inputmode: 'decimal', value: x ? String(x.amt) : '', placeholder: K.eg('30000') }), d = h('input', { inputmode: 'numeric', value: x && x.day ? String(x.day) : '', placeholder: '5', maxlength: '2' });
   const dup = h('input', { type: 'checkbox', class: 'sw', checked: x ? !!x.dup : true }), paid = h('input', { type: 'checkbox', class: 'sw', checked: !!(has && has.paid) });
   const card = h('label', { class: 'line' }, h('span', {}, 'I write my card shopping in Kanjoos', h('br'), h('span', { class: 'mut sm' }, 'Then this bill is not counted a second time')), dup), show = () => { card.style.display = /\bcard\b/i.test(name.value) ? '' : 'none'; }; name.addEventListener('input', show); show();
   sheet(x ? 'Edit bill' : 'Add a monthly bill', (close) => [x ? null : h('div', { class: 'wrap' }, ['Rent', 'Electricity', 'Gas', 'Internet', 'Card bill', 'School fees'].map((n) => h('button', { class: 'pill', onclick: () => { name.value = n; show(); amt.focus({ preventScroll: true }); } }, n))), field('Name', name), field('About how much', amt), field('Due on day (1 to 31)', d), card, h('label', { class: 'line' }, h('span', {}, 'Paid this month'), paid),
@@ -1004,14 +1024,14 @@ function editBill(x) {
     x ? h('button', { class: 'bigb red', onclick: () => { st.bills = st.bills.filter((b) => b !== x); close(); save(); render(); toast('Bill deleted.'); } }, 'Delete') : null]);
 }
 function paySheet(b) {
-  const amt = h('input', { inputmode: 'numeric', value: String(b.amt) });
+  const amt = h('input', { inputmode: 'decimal', value: String(b.amt) });
   sheet('Pay ' + b.name, (close) => [field('How much was it', amt), h('button', { class: 'bigb', onclick: () => { const v = Number(amt.value.replace(/,/g, '')); if (!(v > 0)) return toast('Write the amount first.'); payBill(b.id, v); close(); save(); render(); toast(b.name + ' paid.'); } }, 'Paid')]);
 }
 const billSub = (b) => b.later ? 'Starts ' + K.toDate(b.due || K.cycle(st, today(), 0).end).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }) : b.paid ? 'Paid ' + niceDay(b.paid.d) : !b.due ? 'Not paid yet' : b.late > 0 ? 'Late by ' + b.late + (b.late === 1 ? ' day' : ' days') : b.late === 0 ? 'Due today' : 'Due ' + K.toDate(b.due).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
 function billsBox() {
   const s = K.summary(st, today(), 0);
   return h('div', {}, h('div', { class: 'b' }, 'Monthly bills'), h('div', { class: 'mut sm' }, s.bills.length ? 'This money is set aside until you pay, so it never looks free to spend.' : 'Rent, electricity, gas, card bill. Kanjoos sets the money aside first and reminds you.'),
-    s.bills.map((b) => h('button', { class: 'line', 'aria-label': 'Edit ' + b.name, onclick: () => editBill(st.bills.find((y) => y.id === b.id)) }, h('span', {}, b.name, h('br'), h('span', { class: 'mut sm', style: !b.paid && b.late > 0 ? 'color:var(--red)' : '' }, billSub(b))), h('span', { class: 'b' }, (b.paid ? b.paid.amt : b.amt).toLocaleString('en-US')))),
+    s.bills.map((b) => h('button', { class: 'line', 'aria-label': 'Edit ' + b.name, onclick: () => editBill(st.bills.find((y) => y.id === b.id)) }, h('span', {}, b.name, h('br'), h('span', { class: 'mut sm', style: !b.paid && b.late > 0 ? 'color:var(--red)' : '' }, billSub(b))), h('span', { class: 'b' }, K.raw(b.paid ? b.paid.amt : b.amt)))),
     s.bills.length ? h('div', { class: 'line b' }, h('span', {}, 'Still set aside'), h('span', {}, K.fmt(s.reserved))) : null,
     h('div', { class: 'wrap', style: 'padding-top:8px' }, h('button', { class: 'pill dk', onclick: () => editBill() }, 'Add a bill'), s.bills.some((b) => b.day) && !N ? h('button', { class: 'pill', onclick: billCalendar }, 'Add to Calendar') : null));
 }
@@ -1029,9 +1049,9 @@ function history() {
 }
 function incomeBox() {
   const s = K.summary(st, today(), 0), once = s.tx.filter((x) => x.t === 'in' && x.kind !== 'salary');
-  return h('div', {}, step('Salary', st.income, 5000, (v) => { st.income = v; st.goal = Math.min(st.goal, v + K.extra(st)); }),
-    st.extras.map((x) => h('button', { class: 'line', 'aria-label': 'Edit ' + x.name, onclick: () => addIncome(x) }, h('span', {}, x.name, h('br'), h('span', { class: 'mut sm' }, 'Every month')), h('span', { class: 'b', style: 'color:var(--g)' }, '+' + x.amt.toLocaleString('en-US')))),
-    once.map((x) => h('button', { class: 'line', 'aria-label': 'Edit ' + x.name, onclick: () => edit(x) }, h('span', {}, x.name, h('br'), h('span', { class: 'mut sm' }, 'One time, ' + niceDay(x.d))), h('span', { class: 'b', style: 'color:var(--g)' }, '+' + x.amt.toLocaleString('en-US')))),
+  return h('div', {}, step('Salary', st.income, K.u(5000), (v) => { st.income = v; st.goal = Math.min(st.goal, v + K.extra(st)); }),
+    st.extras.map((x) => h('button', { class: 'line', 'aria-label': 'Edit ' + x.name, onclick: () => addIncome(x) }, h('span', {}, x.name, h('br'), h('span', { class: 'mut sm' }, 'Every month')), h('span', { class: 'b', style: 'color:var(--g)' }, '+' + K.raw(x.amt)))),
+    once.map((x) => h('button', { class: 'line', 'aria-label': 'Edit ' + x.name, onclick: () => edit(x) }, h('span', {}, x.name, h('br'), h('span', { class: 'mut sm' }, 'One time, ' + niceDay(x.d))), h('span', { class: 'b', style: 'color:var(--g)' }, '+' + K.raw(x.amt)))),
     h('div', { class: 'line b' }, h('span', {}, 'Total this month'), h('span', {}, K.fmt(s.income))), h('div', { class: 'wrap' }, h('button', { class: 'pill dk', onclick: () => addIncome() }, 'Add other income'), h('button', { class: 'pill', onclick: () => { tab = 'setup'; render(); } }, 'Payday: day ' + st.payday)));
 }
 /* one line of the settings: icon, name, a short note, and a switch, a choice or an arrow */
@@ -1063,10 +1083,37 @@ function setTab() {
     setCard(setRow('bell', 'Daily reminder', st.remind.on ? 'Every day at ' + niceTime() : 'Off', swI('Daily reminder', st.remind.on, flip), { tap: remindSheet }),
       AI ? setRow('spark', 'Kanjoos AI', 'Chat, voice and receipts', swI('Kanjoos AI', st.ai && st.see, ai)) : null,
       AI ? setRow('chat', 'Kanjoos ko sikhao', st.teach ? 'On. Thank you for helping' : 'Help it understand people better', swI('Kanjoos ko sikhao', !!st.teach, teachSwitch)) : null),
+    setCard(setRow('coin', 'Currency', K.cur().sym + ', ' + K.cur().name, 'go', { tap: () => curSheet() })),
     canAdd && !added ? setCard(setRow('home', 'Add to Home Screen', 'Opens like an app, full screen', 'go', { tap: offer ? install : addSheet })) : null,
     NA ? h('div', { class: 'sc', style: 'padding-top:14px;padding-bottom:14px' }, nativeAlerts()) : null,
     setCard(setRow('folder', 'My data', 'History, backup, Excel, delete', 'go', { tap: page('data') }), setRow('spark', 'What Kanjoos learned', 'See it or delete it', 'go', { tap: knowSheet }), setRow('lock', 'Privacy', 'What is saved and who sees it', 'go', { tap: page('priv') }),
       me && me.owner ? setRow('month', 'Kanjoos stats', 'Only you can see this', 'go', { tap: stats }) : null, me ? setRow('out', 'Log out', '', '', { tap: logout }) : null));
+}
+/* ---------- currency ---------- */
+const curName = (c) => c.sym + (c.sym === c.code ? '' : ' (' + c.code + ')');
+function curSheet() {
+  sheet('Currency', (close) => {
+    const find = h('input', { placeholder: 'Search', 'aria-label': 'Search currencies', autocomplete: 'off', oninput: () => draw() }), list = h('div', { class: 'curs' }), all = Object.values(K.CUR);
+    const draw = () => { const q = find.value.trim().toLowerCase(), l = all.filter((c) => !q || (c.code + ' ' + c.name + ' ' + c.words.join(' ')).toLowerCase().includes(q)); list.replaceChildren(...(l.length ? l.map((c) => h('button', { class: 'line', 'aria-pressed': String(c === K.cur()), onclick: () => { if (c === K.cur()) return close(); close(); newCur(c); } }, h('span', {}, c.name), h('span', { class: c === K.cur() ? 'b' : 'mut', style: 'display:flex;align-items:center;gap:8px' }, c.sym === c.code ? c.code : c.sym + '  ' + c.code, c === K.cur() ? ic('check', 18) : null))) : [h('div', { class: 'mut' }, 'Not in the list yet.')])); }; draw();
+    const z = kept('-cur'); return [h('label', { class: 'fld' }, find), list, st.setup && z && z.now === st.cur ? h('button', { class: 'pill', style: 'align-self:flex-start', onclick: () => { close(); if (K.undoCur(st, z)) { kept('-cur', null); afterCur(z.now, z.was); toast('Back to ' + K.cur().name + '.'); } } }, 'Undo, back to ' + K.CUR[z.was].name) : null];
+  }, 'Close');
+}
+function afterCur(was, now) { shot = null; st.ctx = null; st.chat.forEach((m) => { m.acts = null; }); K.note(st, [['Currency', K.CUR[was].name, K.CUR[now].name]], Date.now()); save(); render(); }
+function newCur(c) {
+  const o = K.cur(), set = (by) => { const z = K.switchCur(st, c.code, by); kept('-cur', z); afterCur(z.was, z.now); toast(by ? 'Done. Everything is in ' + c.many + ' now.' : 'Kanjoos counts in ' + c.many + ' now.'); };
+  /* nothing written yet: only the starting numbers change */
+  if (!st.setup) { const f = (K.setCur(c.code), K.fresh()); Object.assign(st, { cur: c.code, income: f.income, goal: f.goal, calc: f.calc }); save(); return render(); }
+  sheet('Change to ' + c.name, (close) => [h('div', {}, 'What should happen to the amounts you already have?'),
+    h('button', { class: 'bigb dk', onclick: () => { close(); convSheet(c, set); } }, 'Convert my records'), h('div', { class: 'mut sm', style: 'margin-top:-6px;text-align:center' }, 'You type the rate. For when you moved, or are paid in ' + c.many + ' now.'),
+    h('button', { class: 'bigb soft', onclick: () => { close(); set(0); } }, 'Only change the symbol'), h('div', { class: 'mut sm', style: 'margin-top:-6px;text-align:center' }, show(o, 500) + ' becomes ' + show(c, 500) + '. For when the wrong currency was picked.')]);
+}
+const show = (c, n) => { const was = K.cur().code; K.setCur(c.code); const t = K.fmt(n); K.setCur(was); return t; };
+function convSheet(c, set) {
+  /* the dearer money is the 1, so the rate is a number people know: 1 AED = 76 Rs */
+  const o = K.cur(), big = c.r >= o.r, a = big ? c : o, b = big ? o : c, rough = a.r / b.r, out = h('div', { class: 'mut' }), i = h('input', { inputmode: 'decimal', placeholder: 'For example ' + Number(rough.toPrecision(rough < 10 ? 2 : 3)), oninput: () => draw() });
+  const rate = () => { const v = Number(i.value.replace(/,/g, '')); return v > 0 && isFinite(v) ? v : 0; }, by = () => big ? 1 / rate() : rate();
+  const draw = () => { const r = rate(), odd = r && (r > rough * 3 || r < rough / 3); out.replaceChildren(...(r ? [h('div', {}, 'Your salary, ' + show(o, st.income) + ', becomes ', h('b', {}, show(c, st.income * by())), '.'), odd ? h('div', { style: 'color:var(--red);margin-top:6px' }, 'This looks far from the usual rate. Check it once more.') : ''] : ['Every expense, bill, income and your goal will be changed with this one rate. You can undo it.'])); }; draw();
+  sheet('What is the rate?', (close) => [field('1 ' + a.code + ' = how many ' + b.code, i), out, h('button', { class: 'bigb', onclick: () => { if (!rate()) return toast('Write the rate first.'); close(); set(by()); } }, 'Convert')]); i.focus({ preventScroll: true });
 }
 function dataTab() {
   const file = restoreFile();
@@ -1166,7 +1213,7 @@ async function sync() {
   return ok;
 }
 const syncText = (ok) => ok || sent ? 'Records saved in your account' : navigator.onLine ? 'Saving to your account' : 'No internet, I will save later';
-function wipe() { const th = st.theme; me = null; sent = 0; clearTimeout(soon); st = K.fresh(); shot = null; st.theme = th; for (const k of ['', '-me', '-base', '-go', '-id', '-ping', '-n']) kept(k, null); if (N) N.clearAll(); tab = 'chat'; back = 0; render(); }
+function wipe() { const th = st.theme; me = null; sent = 0; clearTimeout(soon); st = K.fresh(); shot = null; st.theme = th; for (const k of ['', '-me', '-base', '-go', '-id', '-ping', '-n', '-cur']) kept(k, null); if (N) N.clearAll(); tab = 'chat'; back = 0; render(); }
 function logout() {
   sheet('Log out?', (close) => [h('div', {}, 'Your records stay in your account and are removed from this phone. Log in again to get them back.'), h('button', { class: 'bigb', onclick: async (e) => {
     const b = e.target; b.disabled = true; b.textContent = 'Saving first...'; for (let i = 0; i < 20 && syncing; i++) await new Promise((r) => setTimeout(r, 500));
@@ -1267,14 +1314,14 @@ function welcomeTab() {
     canLogin ? googB() : null, h('button', { class: canLogin ? 'bigb soft' : 'bigb', onclick: go }, canLogin ? 'Use without login' : 'Start'), link, canLogin ? h('div', { class: 'mut', style: 'font-size:13px;line-height:19px;text-align:center' }, 'If you log in, we save your name, email and records. You can delete them any time. ', h('a', { href: 'privacy.html', target: '_blank', rel: 'noopener', style: 'color:inherit' }, 'Privacy')) : null, file);
 }
 function setupTab() {
-  const first = !st.setup, v = { income: st.income, goal: st.goal, payday: st.payday, byPay: !!st.byPay, spent: 0 }, out = h('div', { class: 'yel', style: 'display:flex;align-items:center;gap:16px' }), more = h('div');
+  const top = (n) => K.u(n) * (K.cur().f >= 10 ? 2 : 1), first = !st.setup, v = { income: st.income, goal: st.goal, payday: st.payday, byPay: !!st.byPay, spent: 0 }, out = h('div', { class: 'yel', style: 'display:flex;align-items:center;gap:16px' }), more = h('div');
   const calcu = () => Object.assign(K.fresh(), { extras: st.extras, bills: st.bills, income: v.income, goal: Math.min(v.goal, v.income + K.extra(st)), payday: v.payday, byPay: v.byPay, tx: first ? (v.spent ? [{ t: 'out', amt: v.spent, cat: 'Other', d: K.cycle(v, today(), 0).start }] : []) : st.tx });
-  const draw = () => { const s = K.summary(calcu(), today(), 0); out.replaceChildren(face(84), h('div', {}, 'You can spend', h('div', { style: 'font-size:32px;line-height:38px;font-weight:600;letter-spacing:-.8px' }, K.fmt(s.left)), 'about ' + K.fmt(Math.floor(s.auto / 10) * 10) + ' a day until ' + niceDay(s.c.end))); };
+  const draw = () => { const s = K.summary(calcu(), today(), 0); out.replaceChildren(face(84), h('div', {}, 'You can spend', h('div', { style: 'font-size:32px;line-height:38px;font-weight:600;letter-spacing:-.8px' }, K.fmt(s.left)), 'about ' + K.fmt(K.low(s.auto)) + ' a day until ' + niceDay(s.c.end))); };
   const set = (k) => (x) => { v[k] = x; if (k === 'payday') ask(); draw(); };
-  const ask = () => { const gone = K.diff(K.cycle(v, today(), 0).start, today()); if (first && gone > 1) { if (!more.firstChild) more.replaceChildren(own(v.byPay ? 'Already spent since payday' : 'Already spent this month', 'spent', 0, 200000, 1000, K.fmt, 1e8)); } else { v.spent = 0; more.replaceChildren(); } };
+  const ask = () => { const gone = K.diff(K.cycle(v, today(), 0).start, today()); if (first && gone > 1) { if (!more.firstChild) more.replaceChildren(own(v.byPay ? 'Already spent since payday' : 'Already spent this month', 'spent', 0, top(200000), K.u(1000), K.fmt, 1e8)); } else { v.spent = 0; more.replaceChildren(); } };
   function own(l, k, a, b, s, f, hard) { const w = h('div'), mk = () => { const el = slider(l, v[k], a, b, s, f, set(k), hard); el.querySelector('button').onclick = null; return el; }; const put = () => { const el = mk(), old = el.querySelector('button'), nb = old.cloneNode(true); old.replaceWith(nb); el.querySelector('input').addEventListener('input', () => { nb.firstChild.textContent = f(v[k]); }); nb.addEventListener('click', () => typeNum(l, v[k], a, hard || b, (x) => { set(k)(x); put(); })); w.replaceChildren(el); }; put(); return w; }
   ask(); draw();
-  return h('div', { class: 'body', style: 'gap:20px;padding-left:20px;padding-right:20px;padding-bottom:calc(24px + env(safe-area-inset-bottom))' }, h('h1', { style: 'font-size:32px;line-height:38px;letter-spacing:-.7px' }, 'Set up your month'), h('div', { class: 'mut sm', style: 'margin-top:-12px' }, 'Slide, or tap a number to type it.'), own('I earn every month', 'income', 10000, 500000, 5000, K.fmt, 1e8), own('I want to save', 'goal', 0, 200000, 5000, K.fmt, 1e8), own('My salary comes on day', 'payday', 1, 31, 1, String), h('div', { class: 'line', style: 'min-height:44px' }, h('span', {}, 'Count my month from payday', h('br'), h('span', { class: 'mut sm' }, 'Off: from the 1st, like the calendar')), swI('Count my month from payday', v.byPay, (x) => { v.byPay = x; more.replaceChildren(); ask(); draw(); })), more, out,
+  return h('div', { class: 'body', style: 'gap:20px;padding-left:20px;padding-right:20px;padding-bottom:calc(24px + env(safe-area-inset-bottom))' }, h('h1', { style: 'font-size:32px;line-height:38px;letter-spacing:-.7px' }, 'Set up your month'), h('div', { class: 'mut sm', style: 'margin-top:-12px' }, 'Slide, or tap a number to type it.'), h('button', { class: 'line', onclick: () => curSheet() }, h('span', {}, 'Currency', h('br'), h('span', { class: 'mut sm' }, K.cur().name)), h('span', { class: 'b', style: 'display:flex;align-items:center;gap:6px' }, K.cur().sym, h('span', { class: 'mut', style: 'display:flex' }, ic('right', 18)))), own('I earn every month', 'income', K.u(10000), top(500000), K.u(5000), K.fmt, 1e8), own('I want to save', 'goal', 0, top(200000), K.u(5000), K.fmt, 1e8), own('My salary comes on day', 'payday', 1, 31, 1, String), h('div', { class: 'line', style: 'min-height:44px' }, h('span', {}, 'Count my month from payday', h('br'), h('span', { class: 'mut sm' }, 'Off: from the 1st, like the calendar')), swI('Count my month from payday', v.byPay, (x) => { v.byPay = x; more.replaceChildren(); ask(); draw(); })), more, out,
     h('button', { class: 'bigb dk', style: 'margin-top:auto', onclick: () => { st.income = v.income; st.goal = Math.min(v.goal, v.income + K.extra(st)); st.payday = v.payday; st.byPay = v.byPay; if (first && v.spent) addTx({ t: 'out', amt: v.spent, name: 'Before Kanjoos', cat: 'Other', d: K.cycle(st, today(), 0).start, src: 'setup' }); st.setup = true; if (first) { st.lastRemind = today(); st.calc.save = Math.min(100000, Math.max(1000, st.goal || 1000)); } save(); pushRemind(); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { }); ping(); tab = N && first && !N.alertsAllowed() ? 'allow' : 'chat'; if (N && first) N.askNotifications(); render(); if (first) offerOnce(); } }, first ? 'Start' : 'Save'));
 }
 function isDark() { return st.theme ? st.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; }
@@ -1285,6 +1332,7 @@ function edge(dark, again) {
   requestAnimationFrame(() => { const e = h('div', { class: 'edge', 'aria-hidden': 'true' }); document.body.append(e); edgeT = setTimeout(() => e.remove(), 600); });
 }
 function render(end) {
+  K.setCur(st.cur);
   const app = $('#app'), old = $('.body'), at = old && old.dataset.tab === tab ? old.scrollTop : 0, dark = isDark();
   document.documentElement.classList.toggle('dark', dark); { const c = dark ? '#121317' : '#FFFFFF', o = $('meta[name=theme-color]'); if (o.content !== c) { const n = o.cloneNode(); n.content = c; o.replaceWith(n); } } if (N) N.setDark(dark); edge(dark);
   const s = K.summary(st, today(), 0), inApp = st.setup && ['chat', 'month', 'calc', 'set', 'data', 'priv'].includes(tab), sub = inApp && (tab === 'data' || tab === 'priv');

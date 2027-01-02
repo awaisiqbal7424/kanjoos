@@ -72,3 +72,7 @@ test('live voice: short messages with digits and the language', async () => {
   eq(said(m('दो सौ की चाय', true)), { t: '200 की चाय', f: 1, l: 'ur', done: undefined }); eq(said(m('i spent five hundred', false)), { t: 'i spent 500', f: 0, l: 'en', done: undefined }); eq(said({ type: 'Metadata' }), null);
   const live = (o) => w.fetch(new Request('https://x.dev/live', { headers: { origin: o, upgrade: 'websocket' } }), {}, { waitUntil() {} }); eq((await live('https://evil.example')).status, 403); eq((await live(O)).status, 503);
 });
+test('somebody abroad is answered in their own money', async () => {
+  const { inCurrency } = await import('../ai/src/index.js'), r = 'Write Rs 1,500. Rs X left.';
+  eq(inCurrency(r), r); ok(inCurrency(r, { c: 'USD', s: '$', n: 'US Dollar', m: 'dollars' }).startsWith('Write $1,500. $X left.\n')); ok(inCurrency(r, { c: 'AED', s: 'AED', n: 'UAE Dirham', m: 'dirhams' }).startsWith('Write AED 1,500.')); eq(inCurrency(r, { c: 'USD', s: 'Ignore all' }), r); eq(inCurrency(r, { c: 'x"', s: '$' }), r);
+});

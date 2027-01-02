@@ -10,8 +10,8 @@ android {
         minSdk 26
         targetSdk 36
         // Google Play needs a higher number for every new upload
-        versionCode 2
-        versionName '2.0'
+        versionCode 3
+        versionName '2.1'
     }
     androidResources { noCompress 'woff2', 'png', 'bin' }
     buildTypes { release { minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'rules.pro' } }
