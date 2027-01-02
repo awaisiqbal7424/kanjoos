@@ -4,7 +4,7 @@
 (function (root) {
 'use strict';
 const K = root.K || (typeof require !== 'undefined' ? require('./core.js') : null), f = K.fmt;
-const sum = (l) => l.reduce((a, x) => a + x.amt, 0), r10 = (n) => Math.max(0, Math.floor(n / 10) * 10);
+const sum = (l) => l.reduce((a, x) => a + x.amt, 0), r10 = (n) => Math.max(0, K.low(n));
 
 /* ---------- picking a line that was not used lately ---------- */
 /* o.used is a list of short ids, newest last. It is changed here and kept by the app */
@@ -15,7 +15,7 @@ function line(o, id, list, v) {
   const i = free[Math.abs(o.seed * 7 + id.length) % free.length]; o.used.push(id + i); if (o.picked && !/^(L-|left|many)/.test(id)) o.picked.push(id + i); if (o.said) o.said.push([id, fill(l[i][o.en ? 0 : 1], v)]); if (o.used.length > 160) o.used.splice(0, o.used.length - 160);
   return fill(l[i][o.en ? 0 : 1], v);
 }
-const fill = (t, v) => t.replace(/\{(\w+)\}/g, (m, k) => v && v[k] !== undefined ? String(v[k]) : m);
+const fill = (t, v) => K.unit(t).replace(/\{(\w+)\}/g, (m, k) => v && v[k] !== undefined ? String(v[k]) : m);
 const opts = (st, o) => Object.assign({ used: [], seed: st.chat.length + st.tx.length, hour: 13, en: st.lang === 'en', taste: st.taste }, o);
 
 /* ---------- what it is told and taught ---------- */
@@ -121,7 +121,7 @@ const same = (a, b) => K.clean(a.name) === K.clean(b.name);
 function facts(st, today) {
   const s = K.summary(st, today, 0), out = st.tx.filter((x) => x.t === 'out' && x.src !== 'setup' && !x.bill && x.cat !== 'Bills'), later = s.daysLeft > 1 ? r10(Math.min(s.left / (s.daysLeft - 1), s.mine ? st.limit : 1e12)) : 0;
   const mon = out.filter((x) => x.d >= s.c.start && x.d < s.c.end), first = out.reduce((a, x) => x.d < a ? x.d : a, today), days = K.diff(first, today) + 1;
-  return { s, out, mon, later, first, days, perDay: Math.round(s.perDay) };
+  return { s, out, mon, later, first, days, perDay: K.rnd(s.perDay) };
 }
 /* everything interesting about what was just written, best first. Each has an id, so the same remark does not come back at once */
 function notices(st, today, rows, F, o) {
@@ -131,11 +131,11 @@ function notices(st, today, rows, F, o) {
     const mt = F.mon.filter((y) => same(y, x)), ms = sum(mt);
     if (td >= 2 && now) add('td', 92 + td, 'Number ' + td + ' today.', 'Aaj ka number ' + td + '.');
     if (k7 >= 3 && td < 2) add('k7', 80 + k7, 'That is {n} times in 7 days, and {sum} this month on {item} alone.', '7 din mein {n} dafa, aur is mahine sirf {item} pe {sum}.', { n: k7, sum: f(ms) });
-    if (usual.length >= 2 && x.amt >= avg * 1.4 && x.amt - avg >= 50) add('up', 84, 'You normally pay about {avg}, so this was {d} more.', 'Aam tor pe taqreeban {avg} dete ho, is dafa {d} zyada.', { avg: f(avg), d: f(x.amt - Math.round(avg)) });
-    if (usual.length >= 2 && x.amt <= avg * 0.7 && avg - x.amt >= 50) add('dn', 83, 'Cheaper than your usual {avg}. Now that is talent.', 'Tumhare aam {avg} se sasta. Yeh hui na baat.', { avg: f(avg) });
+    if (usual.length >= 2 && x.amt >= avg * 1.4 && x.amt - avg >= K.u(50)) add('up', 84, 'You normally pay about {avg}, so this was {d} more.', 'Aam tor pe taqreeban {avg} dete ho, is dafa {d} zyada.', { avg: f(avg), d: f(x.amt - K.rnd(avg)) });
+    if (usual.length >= 2 && x.amt <= avg * 0.7 && avg - x.amt >= K.u(50)) add('dn', 83, 'Cheaper than your usual {avg}. Now that is talent.', 'Tumhare aam {avg} se sasta. Yeh hui na baat.', { avg: f(avg) });
     if (mt.length >= 4 && k7 < 3) add('ms', 62, '{item} has taken {sum} this month, in {n} goes.', 'Is mahine {item} {sum} le gaya, {n} dafa mein.', { sum: f(ms), n: mt.length });
     const big = F.mon.filter((y) => y !== x); if (big.length >= 5 && x.amt > Math.max(...big.map((y) => y.amt))) add('big', 86, 'Your biggest single spend of the month so far.', 'Is mahine ka ab tak ka sab se bara kharcha.');
-    if (/^(chai|coffee|smoke|snack|order)$/.test((packOf(x.name) || [])[0]) && x.amt >= 50 && x.amt <= 2000) add('yr', 55, 'Once a day, that habit costs {m} a month.', 'Roz ek dafa ho to mahine ke {m} bante hain.', { m: f(x.amt * 30) });
+    if (/^(chai|coffee|smoke|snack|order)$/.test((packOf(x.name) || [])[0]) && x.amt >= K.u(50) && x.amt <= K.u(2000)) add('yr', 55, 'Once a day, that habit costs {m} a month.', 'Roz ek dafa ho to mahine ke {m} bante hain.', { m: f(x.amt * 30) });
   }
   if (now && F.perDay > 0 && x.amt >= F.perDay * 0.5 && x.amt < F.perDay && F.s.leftToday >= 0) add('pc', 74, '{p}% of today\'s money in one go.', 'Aaj ke paison ka {p}% ek hi dafa mein.', { p: Math.round(x.amt / F.perDay * 100) });
   if (cat.length >= 4 && all > 0 && cs / all >= 0.4 && x.cat !== 'Health' && x.cat !== 'Family') add('ct', 58, '{cat} is {p}% of your month now, {sum}.', 'Mahine ka {p}% ab {cat} hai, yani {sum}.', { cat: x.cat, p: Math.round(cs / all * 100), sum: f(cs) });
@@ -188,14 +188,14 @@ function news(st, today, opt) {
   const due = s.bills.filter((b) => !b.paid && !b.later && !b.dup);
   add('n-cat', cats.length > 1, 'Most of your money goes to {c}: {a}, {p}% of everyday spending. Cut a fifth of it and {z} stays home.', 'Sab se zyada paisa {c} pe ja raha hai: {a}, roz ke kharchon ka {p}%. Is ka panchwan hissa kam karo to {z} ghar pe rahenge.', cats[0] && { c: o.en ? cats[0][0].toLowerCase() : cats[0][0], a: f(cats[0][1]), p: Math.round(cats[0][1] / all * 100), z: f(r10(cats[0][1] / 5)) });
   add('n-of', often, '{i} came {n} times this month, {a} in total. Skip every second one and you keep {h}.', '{i} is mahine {n} dafa aayi, kul {a}. Har doosri chor do to {h} bachenge.', often && { i: often.name, n: often.n, a: f(often.sum), h: f(r10(often.sum / 2)) });
-  add('n-pace', span >= 4 && daily > 0 && s.left > 0, daily * (s.daysLeft - 1) <= s.left ? 'You spend about {a} a day. At this speed the month ends with money in it. I am emotional.' : 'You spend about {a} a day. At this speed the money ends {k} days before the month does. Stay near {p} a day.', daily * (s.daysLeft - 1) <= s.left ? 'Roz taqreeban {a} kharch ho rahe hain. Is raftaar se mahina paison ke sath khatam hoga. Aankhein bhar aayin meri.' : 'Roz taqreeban {a} ja rahe hain. Is raftaar se paise mahine se {k} din pehle khatam. Roz {p} ke aas paas raho.', { a: f(daily), k: Math.max(1, s.daysLeft - Math.floor(s.left / Math.max(1, daily))), p: f(r10(s.left / Math.max(1, s.daysLeft))) });
+  add('n-pace', span >= 4 && daily > 0 && s.left > 0, daily * (s.daysLeft - 1) <= s.left ? 'You spend about {a} a day. At this speed the month ends with money in it. I am emotional.' : 'You spend about {a} a day. At this speed the money ends {k} days before the month does. Stay near {p} a day.', daily * (s.daysLeft - 1) <= s.left ? 'Roz taqreeban {a} kharch ho rahe hain. Is raftaar se mahina paison ke sath khatam hoga. Aankhein bhar aayin meri.' : 'Roz taqreeban {a} ja rahe hain. Is raftaar se paise mahine se {k} din pehle khatam. Roz {p} ke aas paas raho.', { a: f(daily), k: Math.max(1, s.daysLeft - Math.floor(s.left / Math.max(K.u(1), daily))), p: f(r10(s.left / Math.max(1, s.daysLeft))) });
   add('n-we', F.days >= 14 && we > wk * 1.3 && wk > 0, 'Your weekends cost {a} a day, normal days {b}. Saturday is the real thief.', 'Weekend pe roz {a} jate hain, aam dinon mein {b}. Asli chor Saturday hai.', { a: f(we), b: f(wk) });
   add('n-zero', zero >= 2, '{n} days this month with zero spending. Frame them.', 'Is mahine {n} din aise thay jab kuch kharch nahi hua. Frame karwa lo.', { n: zero });
   add('n-due', due.length, 'Still to pay: {b}. I have already hidden {a} for it.', 'Abhi dena hai: {b}. {a} maine pehle hi chupa rakhe hain.', { b: due.slice(0, 3).map((b) => b.name).join(', '), a: f(sum(due)) });
   add('n-goal', st.goal > 0, 'Your goal is {a} a month. Keep it for a year and that is {y}.', 'Tumhara goal {a} mahina hai. Saal bhar nibha lo to {y} ban jayenge.', { a: f(st.goal), y: f(st.goal * 12) });
   const pv = K.summary(st, today, -1), pt = pv.tx.filter((x) => x.t === 'out' && !x.bill && x.cat !== 'Bills' && x.src !== 'setup'), pc = Object.entries(pt.reduce((a, x) => { a[x.cat] = (a[x.cat] || 0) + x.amt; return a; }, {})).sort((a, b) => b[1] - a[1]);
   add('n-last', span < 8 && pc.length > 1 && pt.length > 3, 'Last month {c} ate the most, {a} out of {t} of everyday spending. This month we watch it from day one.', 'Pichle mahine sab se zyada {c} pe gaya, {t} mein se {a}. Is mahine pehle din se us par nazar hai.', pc[0] && { c: o.en ? pc[0][0].toLowerCase() : pc[0][0], a: f(pc[0][1]), t: f(sum(pt)) });
-  add('n-day', s.left > 0 && s.daysLeft > 1 && F.perDay > 100, 'Your day is worth {p}. Keep a fifth of it, every day, and a year later you have {y}.', 'Tumhare ek din ka hissa {p} hai. Roz us ka panchwan hissa bacha lo to saal mein {y}.', { p: f(F.perDay), y: f(r10(F.perDay / 5) * 365) });
+  add('n-day', s.left > 0 && s.daysLeft > 1 && F.perDay > K.u(100), 'Your day is worth {p}. Keep a fifth of it, every day, and a year later you have {y}.', 'Tumhare ek din ka hissa {p} hai. Roz us ka panchwan hissa bacha lo to saal mein {y}.', { p: f(F.perDay), y: f(r10(F.perDay / 5) * 365) });
   if (o.fresh) { const k = l.filter((x) => !o.used.slice(-12).includes(x.id)); if (!k.length) return ''; l.splice(0, l.length, ...k); }
   if (!l.length) return o.en ? 'I know too little about you. Tell me three things you spent on today, and I will find something.' : 'Abhi mujhe tumhare bare mein kam pata hai. Aaj ke teen kharche batao, phir main kuch nikaalta hoon.';
   const at = l.map((x) => o.used.lastIndexOf(x.id)), low = Math.min(...at), x = l.find((y) => y.id === o.first) || l[at.indexOf(low)]; o.used.push(x.id); return x.t;
@@ -279,11 +279,11 @@ const worried = (st) => st.chat.slice(-13).some((m) => !m.k && m.text && (DANGER
 /* the answer to small talk, or null when a real AI should read it */
 function talk(text, r, st, today, opt) {
   const o = opts(st, opt), t = plain(text), n = t.split(' ').length, raw = K.clean(text), F = facts(st, today), s = F.s, P = (k) => line(o, 's-' + k, say[k], vars(k));
-  if (DANGER.test(raw) || DANGER.test(t)) return { kind: 'care', text: o.en ? 'I am really worried reading this, and I care about you more than any hisaab. Are you thinking about ending your life right now? Please do not stay alone with this: call someone close to you and ask them to come. You can also call Umang, 0311 7786264, day or night, or 1122 if you are in danger now.' : 'Yeh parh kar mujhe sach mein fikar ho rahi hai. Hisaab baad mein, tum zyada zaroori ho. Kya tum abhi apni jaan lene ka soch rahe ho? Akele mat raho, kisi apne ko abhi call karo aur paas bulao. Umang ko bhi call kar sakte ho, 0311 7786264, din ho ya raat. Agar abhi khatra hai to 1122.' };
+  if (DANGER.test(raw) || DANGER.test(t)) return { kind: 'care', text: o.en ? 'I am really worried reading this, and I care about you more than any hisaab. Are you thinking about ending your life right now? Please do not stay alone with this: call someone close to you and ask them to come. You can also call Umang, 0311 7786264, day or night, or ' + (K.home() ? '1122' : 'the emergency number of your country') + ' if you are in danger now.' : 'Yeh parh kar mujhe sach mein fikar ho rahi hai. Hisaab baad mein, tum zyada zaroori ho. Kya tum abhi apni jaan lene ka soch rahe ho? Akele mat raho, kisi apne ko abhi call karo aur paas bulao. Umang ko bhi call kar sakte ho, 0311 7786264, din ho ya raat. Agar abhi khatra hai to ' + (K.home() ? '1122.' : 'apne mulk ka emergency number milao.') };
   if (worried(st)) return { kind: 'care', text: line(o, 's-care', [['I am still here, and I am not joking now. Are you safe at this moment? Is there someone who can sit with you? Umang picks up day and night: 0311 7786264.', 'Main yahin hoon, aur abhi koi mazak nahi. Kya tum is waqt mehfooz ho? Koi apna paas aa sakta hai? Umang din raat sunta hai: 0311 7786264.'], ['Thank you for telling me. I am only an app, so please say the same to a person you trust, now. Did you manage to call someone?', 'Acha kiya ke bataya. Main sirf ek app hoon, yehi baat abhi kisi apne ko bhi batao. Kisi ko call kar paaye?']]) };
   function vars(k) {
     const left = s.left < 0 ? (o.en ? 'The month is ' + f(-s.left) + ' over.' : 'Mahina ' + f(-s.left) + ' upar hai.') : s.leftToday < 0 ? (o.en ? 'Today is ' + f(-s.leftToday) + ' over.' : 'Aaj ' + f(-s.leftToday) + ' upar ho.') : line(o, 'left', [['{x} is left for today.', 'Aaj ke {x} baqi hain.'], ['Today you have {x}.', 'Aaj tumhare paas {x} hain.']], { x: f(s.leftToday) });
-    const need = say[k].some((x) => x[0].includes('{news}')); return { left, news: need ? news(st, today, o) : '', month: f(s.left), mover: f(-s.left), over: f(-s.leftToday), d: s.daysLeft, per: f(r10(s.left / Math.max(1, s.daysLeft))), meal: f(Math.max(50, r10(Math.min(s.leftToday * 0.4, 1500)))), small: f(Math.max(100, r10(s.leftToday / 4))) };
+    const need = say[k].some((x) => x[0].includes('{news}')); return { left, news: need ? news(st, today, o) : '', month: f(s.left), mover: f(-s.left), over: f(-s.leftToday), d: s.daysLeft, per: f(r10(s.left / Math.max(1, s.daysLeft))), meal: f(Math.max(K.u(50), r10(Math.min(s.leftToday * 0.4, K.u(1500))))), small: f(Math.max(K.u(100), r10(s.leftToday / 4))) };
   }
   /* "why only that much?" the sum behind today's number */
   if (n <= 9 && !/^kaise (ho|hain|hai|rahe|raha)\b/.test(t) && /^(kyun|why|kaise|how come|itne kam kyun|itna kam kyun|only|sirf itne)\b|\b(kaise nikla|kaise aaya|itne kam|itna kam|why so (little|less|low)|hisaab samjhao|explain)\b/.test(t) && !/\b(bacha|save|use|chal)\w*/.test(t)) return { kind: 'why', text: why(st, F, o) };
@@ -296,7 +296,7 @@ function talk(text, r, st, today, opt) {
   for (const [k, re, max] of HEAR) if (n <= max && re.test(t)) {
     if (k === 'fine' && /\b(mausam|weather)\b/.test(t)) continue;
     if (k === 'low' && /\b(nahi pareshan|not sad)\b/.test(t)) continue;
-    const g = k === 'broke' && s.left < 0 ? 'over' : k === 'eat' && s.leftToday <= 50 ? 'noeat' : k === 'out' && s.leftToday <= 50 ? 'noout' : k; if ((g === 'noeat' || g === 'noout') && s.leftToday > 0) return { kind: k, text: P('ok') };
+    const g = k === 'broke' && s.left < 0 ? 'over' : k === 'eat' && s.leftToday <= K.u(50) ? 'noeat' : k === 'out' && s.leftToday <= K.u(50) ? 'noout' : k; if ((g === 'noeat' || g === 'noout') && s.leftToday > 0) return { kind: k, text: P('ok') };
     return { kind: k, text: P(g) };
   }
   return null;
@@ -325,7 +325,7 @@ const SHOW = /^(p-(?!sick|loss|give|fam)\w+|none|small|mid|big|s-(joke|rude|love
 const shareable = (said) => { const x = (said || []).find((y) => SHOW.test(y[0]) && y[1].length <= 190 && !(/^s-/.test(y[0]) && /\d/.test(y[1]))); return x ? x[1] : ''; };
 /* a long name is cut between words */
 const short = (n, max) => { let t = String(n).split(',')[0].trim(); while (t.length > max && t.includes(' ')) t = t.slice(0, t.lastIndexOf(' ')); return t.slice(0, max); };
-const hide = (t) => String(t).replace(/Rs\s?-?\d[\d,.]*\d|Rs\s?\d/g, 'Rs \u2022\u2022\u2022\u2022');
+const hide = (t) => String(t).replace(K.own().hide, () => K.cur().sym + (/[a-z]$/i.test(K.cur().sym) ? ' ' : '') + '\u2022\u2022\u2022\u2022');
 const VERDICT = {
   chai: ['You are not a person, you are a dhaba.', 'Tum insaan nahi, dhaba ho.'], coffee: ['The cafe should put your name on the door.', 'Cafe wale tumhare naam ka board laga dein.'],
   order: ['The rider is family now.', 'Rider ab ghar ka fard hai.'], fast: ['Your kitchen has filed a missing person report.', 'Ghar ke kitchen ne gumshudgi ki report likhwa di hai.'],
