@@ -1,0 +1,13 @@
+V2 Signer: certificate SHA-256 digest: 5892c5d74075128372689bb19c5be40a015af174dfd66cd0e7ac25bd7c4aa2f3
+Performing Streamed Install
+Success
+Performing Streamed Install
+Success
+    versionName=2.1
+Starting: Intent { cmp=com.kanjoosai.app/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: com.kanjoosai.app/.MainActivity
+TotalTime: 1563
+WaitTime: 1573
+Complete
